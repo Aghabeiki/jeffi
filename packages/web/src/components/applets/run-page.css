@@ -1,0 +1,224 @@
+/* ------------------------------------------------------------------ one run */
+
+.run-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+	margin-bottom: 16px;
+}
+
+.run-head .applet-actions {
+	margin-left: auto;
+}
+
+.run-badge.run-ok {
+	color: var(--green);
+	border-color: var(--green);
+}
+
+.run-badge.run-failed {
+	color: var(--red);
+	border-color: var(--red);
+}
+
+.run-badge.run-running {
+	color: var(--blue);
+	border-color: var(--blue);
+}
+
+.run-facts {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 12px 16px;
+	margin: 0;
+}
+
+.run-facts > :last-child {
+	grid-column: span 2;
+}
+
+.run-facts dd {
+	margin: 2px 0 0;
+}
+
+.run-data {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px 16px;
+	margin-top: 12px;
+}
+
+.run-data code {
+	flex: 1 1 260px;
+	min-width: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.applet-pre {
+	margin: 0;
+	max-height: 240px;
+	overflow: auto;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	font-size: 0.8rem;
+}
+
+.run-log {
+	max-height: 360px;
+	padding: 10px 14px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--bg-sunken);
+}
+
+.step-log {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	font-size: 0.85rem;
+}
+
+.step-row {
+	display: grid;
+	grid-template-columns: 100px 16px minmax(0, 2fr) minmax(0, 3fr) 56px;
+	gap: 2px 10px;
+	align-items: start;
+	padding: 8px 12px;
+}
+
+.step-row + .step-row {
+	border-top: 1px solid var(--border);
+}
+
+.step-row.failing {
+	background: var(--red-bg);
+}
+
+.step-row.nested .step-name {
+	padding-left: 16px;
+}
+
+.step-name {
+	font-weight: 700;
+}
+
+.step-not-run .step-name,
+.step-person .step-other {
+	font-weight: 400;
+}
+
+.step-other {
+	grid-column: 3 / -1;
+}
+
+.mark-ok {
+	color: var(--green);
+}
+
+.mark-failed {
+	color: var(--red);
+}
+
+.step-calls,
+.step-call {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.step-ms {
+	text-align: right;
+}
+
+.call-content {
+	min-width: 0;
+	word-break: break-all;
+}
+
+.call-content summary {
+	cursor: pointer;
+	min-height: 24px;
+}
+
+.run-pair {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: 16px;
+	align-items: start;
+}
+
+.run-own {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+}
+
+@container applets (max-width: 759px) {
+	.run-head .applet-actions {
+		width: auto;
+		order: 0;
+	}
+	.run-facts {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 4px;
+	}
+	.run-facts > div {
+		display: grid;
+		grid-template-columns: 100px minmax(0, 1fr);
+		align-items: baseline;
+	}
+	.run-facts > :last-child {
+		grid-column: auto;
+	}
+	.step-row {
+		grid-template-columns: 16px minmax(0, 1fr) auto;
+		grid-template-areas:
+			"mark name ms"
+			"calls calls calls";
+	}
+	.step-time {
+		display: none;
+	}
+	.step-mark {
+		grid-area: mark;
+	}
+	.step-name {
+		grid-area: name;
+	}
+	.step-ms {
+		grid-area: ms;
+	}
+	.step-calls {
+		grid-area: calls;
+	}
+	.step-not-run .step-calls {
+		grid-area: ms;
+	}
+	.step-row.loose {
+		grid-template-areas: "mark calls ms";
+	}
+	.step-row.loose .step-name {
+		display: none;
+	}
+	.step-other {
+		grid-column: 2 / -1;
+		grid-row: 1;
+	}
+	.call-content summary {
+		min-height: 44px;
+	}
+	.run-pair {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0;
+	}
+}
+
+/* In the top bar, outside the pane: up to here the run's three crumbs do not fit beside an open menu. */
+@media (max-width: 1023px) {
+	.applet-crumbs.on-run .crumb-list {
+		display: none;
+	}
+}

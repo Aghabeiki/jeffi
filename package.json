@@ -1,0 +1,41 @@
+{
+  "name": "jeffi",
+  "private": true,
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsgo --noEmit -p architecture/tsconfig.json",
+    "test": "npm run test --workspaces --if-present",
+    "test:unit": "npm run test:unit --workspaces --if-present",
+    "test:integration": "npm run test:integration --workspaces --if-present",
+    "dev:server": "npm run dev -w @jeffi/server",
+    "dev:web": "npm run dev -w @jeffi/web",
+    "dev:faux": "AGENT_DEV_FAUX=1 npm run dev -w @jeffi/server",
+    "rig": "rig/up.sh",
+    "e2e": "npm run e2e -w @jeffi/e2e",
+    "test:ha-component": "scripts/test-ha-component.sh",
+    "gate": "node scripts/quality-gate.ts",
+    "gate:tighten": "node scripts/quality-gate.ts --tighten",
+    "knip": "knip --no-progress",
+    "lint": "eslint packages/shared/src packages/server/src packages/web/src architecture scripts",
+    "check:fast": "node scripts/quality-gate.ts && npm run typecheck",
+    "check:rust": "export PATH=\"$HOME/.cargo/bin:$PATH\"; if command -v cargo >/dev/null 2>&1; then cd gatekeeper && cargo fmt --check && cargo clippy -- -D warnings && cargo test --quiet; fi",
+    "check": "npm run check:fast && npm run knip && npm run lint && npm run test:unit && npm run check:rust"
+  },
+  "devDependencies": {
+    "@typescript/native-preview": "^7.0.0-dev.20260707.2",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "knip": "^6.55.0",
+    "typescript-eslint": "^8.75.0",
+    "@types/node": "^24.0.0"
+  }
+}

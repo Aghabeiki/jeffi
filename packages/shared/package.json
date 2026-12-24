@@ -1,0 +1,9 @@
+{
+  "name": "@jeffi/shared",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./protocol": "./src/protocol.ts" },
+  "scripts": { "typecheck": "tsgo --noEmit -p tsconfig.json" },
+  "devDependencies": { "typescript": "^5.9.3" }
+}

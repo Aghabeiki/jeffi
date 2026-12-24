@@ -1,0 +1,107 @@
+/* Settings → Account (AccountScreen.tsx). Shares settings.css; only the bits it adds. */
+
+.account-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 1ch;
+	font-size: 0.85rem;
+	margin: 2px 0 8px;
+	overflow-wrap: anywhere;
+}
+
+.account-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px 14px;
+	margin-top: 10px;
+}
+
+.account-actions-inline {
+	margin-top: 0;
+}
+
+.export-code {
+	min-width: 0;
+	overflow-wrap: anywhere;
+	user-select: all;
+}
+
+.account-note {
+	margin: 8px 0 0;
+	font-size: 0.78rem;
+	color: var(--text-dim);
+}
+
+.account-list {
+	margin: 6px 0 0;
+	padding-left: 18px;
+	font-size: 0.78rem;
+	overflow-wrap: anywhere;
+}
+
+.account-form {
+	max-width: 520px;
+}
+
+@media (max-width: 759px) {
+	.account-form > span:empty {
+		display: none;
+	}
+	.account-form .account-actions-inline {
+		margin-top: 6px;
+	}
+	.ep-error.account-flat,
+	.ep-notice.account-flat {
+		padding-left: 0;
+	}
+	.account-actions .btn {
+		min-height: 44px;
+	}
+}
+
+/* Connected services (ConnectedServices.tsx). */
+.connected-service .prov-line {
+	flex-wrap: wrap;
+}
+.connected-paste {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 6px;
+	min-width: 0;
+}
+.connected-paste ol {
+	margin: 0;
+	padding-left: 1.2rem;
+}
+.connected-paste input {
+	width: 100%;
+	box-sizing: border-box;
+	min-width: 0;
+}
+.connected-service code {
+	overflow-wrap: anywhere;
+}
+
+/* The import file picker is a 44px tap target. */
+.account-form input[type="file"],
+input[data-testid="import-file"] {
+	min-height: 44px;
+}
+
+/* Import your data (DataImport.tsx). */
+.data-import h4 {
+	margin: 18px 0 8px;
+	font-size: 0.85rem;
+}
+.data-import input {
+	min-width: 0;
+	max-width: 100%;
+	min-height: 44px;
+	box-sizing: border-box;
+}
+.import-link {
+	min-height: 44px;
+}

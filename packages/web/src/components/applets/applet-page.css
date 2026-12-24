@@ -1,0 +1,396 @@
+/* ------------------------------------------------------------------ an applet's page: header, tabs, overview, runs */
+
+.applet-header-top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+}
+
+.applet-header-top .applet-title {
+	min-width: 0;
+}
+
+.applet-state {
+	margin-left: auto;
+}
+
+.applet-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.applet-header-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 8px;
+}
+
+.applet-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-top: 12px;
+	padding: 8px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+}
+
+.bar-info {
+	background: var(--bg-hover);
+}
+
+.applet-bar-text {
+	flex: 1;
+	min-width: 0;
+}
+
+.bar-warn {
+	border-color: var(--amber-border);
+	background: var(--amber-bg);
+}
+
+.bar-warn > .applet-bar-text > [aria-hidden] {
+	color: var(--amber);
+}
+
+.bar-error {
+	border-color: var(--red);
+	background: var(--red-bg);
+}
+
+.bar-error .side-h {
+	color: var(--red);
+}
+
+.bar-error .applet-bar-text {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.applet-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	margin: 16px 0;
+	border-bottom: 1px solid var(--border);
+}
+
+.applet-tab {
+	padding: 8px 16px;
+	min-height: 40px;
+	color: var(--text-dim);
+	border-bottom: 2px solid transparent;
+}
+
+.applet-tab.on {
+	color: inherit;
+	font-weight: 700;
+	border-bottom-color: var(--accent);
+}
+
+.applet-description {
+	margin: 0 0 16px;
+}
+
+.applet-overview {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: 16px;
+	align-items: start;
+}
+
+h2.applet-section-head {
+	display: block;
+	margin-bottom: 6px;
+}
+
+.applet-steps,
+.applet-sensors,
+.applet-facts-list {
+	list-style: none;
+	margin: 0;
+}
+
+.applet-steps li {
+	display: grid;
+	grid-template-columns: 24px minmax(0, 1fr) fit-content(65%);
+	gap: 0 8px;
+	padding: 3px 0;
+}
+
+.applet-step-calls {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	text-align: right;
+}
+
+.call-ai {
+	color: var(--accent);
+}
+
+.applet-last {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
+}
+
+.applet-last > * {
+	max-width: 100%;
+}
+
+.applet-last-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+/* A long result, error or value scrolls inside its box. */
+.applet-scroll {
+	max-height: 320px;
+	overflow-y: auto;
+}
+
+.applet-link {
+	color: var(--accent);
+	font-weight: 700;
+	min-height: 32px;
+}
+
+.applet-sensors li {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 24px;
+	padding: 3px 0;
+}
+
+.applet-entity {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.applet-value {
+	min-width: 0;
+	flex: 1 1 200px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.run-status .dot {
+	background: currentColor;
+}
+
+.run-ok {
+	color: var(--green);
+}
+
+.run-failed {
+	color: var(--red);
+}
+
+.run-running {
+	color: var(--blue);
+}
+
+/* ------------------------------------------------------------------ dialogs */
+
+.applet-facts-list {
+	margin: 6px 0 12px;
+	padding: 0;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+}
+
+.applet-facts-list li {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 7px 11px;
+	overflow-wrap: anywhere;
+}
+
+.applet-facts-list li > .dim {
+	flex: none;
+}
+
+.applet-facts-list li + li {
+	border-top: 1px solid var(--border);
+}
+
+.applet-dialog-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 16px;
+}
+
+/* ------------------------------------------------------------------ runs */
+
+.applet-runs-note {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 4px 16px;
+	margin: 0 0 12px;
+}
+
+.run-table {
+	margin-top: 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--bg-raised);
+}
+
+.run-row {
+	display: grid;
+	grid-template-columns: 70px minmax(0, 1.3fr) 108px minmax(0, 1.7fr) 72px 84px 10px;
+	gap: 2px 10px;
+	align-items: center;
+	width: 100%;
+	min-height: 44px;
+	padding: 10px 14px;
+	font-size: 0.85rem;
+}
+
+.run-row-head {
+	margin: 0;
+	min-height: 0;
+	font-size: 0.7rem;
+}
+
+button.run-row:hover {
+	background: var(--bg-hover);
+}
+
+.run-row.failing {
+	background: var(--red-bg);
+}
+
+.run-day {
+	margin: 0;
+	padding: 8px 14px;
+	background: var(--bg-sunken);
+}
+
+.run-table li + li {
+	border-top: 1px solid var(--border);
+}
+
+.run-trigger {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 8px;
+}
+
+.run-result {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.run-older {
+	display: flex;
+	justify-content: flex-end;
+	margin-top: 8px;
+}
+
+/* ------------------------------------------------------------------ phone */
+
+@container applets (max-width: 759px) {
+	.applet-state {
+		margin-left: 0;
+	}
+	.applet-version-state {
+		display: none;
+	}
+	/* Name and version on the first line, the state and its buttons on the next. */
+	.applet-header-top::after {
+		content: "";
+		order: 1;
+		width: 100%;
+		margin-top: -8px;
+	}
+	.applet-state {
+		order: 2;
+		flex: 1;
+		min-width: 0;
+	}
+	.applet-header-top > .applet-actions {
+		order: 3;
+		justify-content: flex-end;
+	}
+	.applet-actions .btn,
+	.applet-bar .btn,
+	.applet-dialog-actions .btn,
+	.applet-link,
+	.applet-tab {
+		min-height: 44px;
+	}
+	/* The text and its ✕ on one line, the buttons full width under them. */
+	.applet-bar > .btn {
+		order: 1;
+		width: 100%;
+	}
+	.applet-bar > .icon-btn {
+		min-width: 44px;
+		min-height: 44px;
+		margin-left: auto;
+	}
+	.applet-bar-text {
+		flex-basis: calc(100% - 52px);
+	}
+	.applet-tab {
+		padding: 8px 12px;
+	}
+	.applet-overview {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.call-prefix {
+		display: none;
+	}
+	.applet-value {
+		flex-basis: 100%;
+	}
+	.run-row-head,
+	.run-tokens,
+	.run-row .applet-chevron {
+		display: none;
+	}
+	.run-row {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-areas:
+			"time trigger state"
+			"result result duration";
+		gap: 4px 10px;
+	}
+	.run-time {
+		grid-area: time;
+	}
+	.run-trigger {
+		grid-area: trigger;
+	}
+	.run-state {
+		grid-area: state;
+		justify-self: end;
+	}
+	.run-result {
+		grid-area: result;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.run-duration {
+		grid-area: duration;
+		justify-self: end;
+	}
+}

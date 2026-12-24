@@ -1,0 +1,89 @@
+/* Home Assistant tool cards: entity pills, camera still, config change with Undo. */
+.ha-body {
+	display: grid;
+	gap: 6px;
+}
+
+.ha-pills {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	min-width: 0;
+}
+
+.ha-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 100%;
+	min-width: 0;
+	padding: 4px 10px;
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	background: var(--bg-raised);
+	font-size: 0.78rem;
+	overflow-wrap: anywhere;
+}
+
+.ha-pill-dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	flex: none;
+	background: var(--text-faint);
+}
+
+.ha-pill-on .ha-pill-dot {
+	background: var(--green);
+}
+
+.ha-pill-bad .ha-pill-dot {
+	background: var(--amber);
+}
+
+.ha-pill-name {
+	min-width: 0;
+}
+
+.ha-pill-area,
+.ha-pill-off .ha-pill-state {
+	color: var(--text-dim);
+}
+
+.ha-pill-state {
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.ha-camera-btn {
+	display: block;
+	padding: 0;
+	border: 0;
+	background: none;
+	max-width: 100%;
+}
+
+.ha-camera {
+	display: block;
+	max-width: 100%;
+	border-radius: var(--radius);
+	border: 1px solid var(--border);
+	cursor: zoom-in;
+}
+
+.ha-camera-full {
+	width: 100%;
+	cursor: zoom-out;
+}
+
+.ha-undo-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-top: 6px;
+}
+
+.ha-raw-toggle {
+	margin-top: 4px;
+}

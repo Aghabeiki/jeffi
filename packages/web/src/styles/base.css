@@ -1,0 +1,214 @@
+/* Jeffi — dark, calm, monospace-first. Colour is for meaning only. */
+
+:root {
+	color-scheme: dark;
+	--font: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+	--fs: 0.9375rem;
+	--lh: 1.62;
+
+	--bg: #141413;
+	--bg-raised: #1b1b19;
+	--bg-sunken: #10100f;
+	--bg-hover: #232320;
+	--bg-active: #2a2926;
+	--border: #2e2d2a;
+	--border-strong: #6a6863;
+	--text: #e8e5dc;
+	--text-dim: #9c988d;
+	--text-faint: #8e897e;
+
+	--accent: #df8e5e; /* warm ember: assistant marker, brand */
+	--accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+	--green: #8cc47a;
+	--green-bg: color-mix(in srgb, var(--green) 13%, transparent);
+	--green-strong: color-mix(in srgb, var(--green) 24%, transparent);
+	--red: #ec7a72;
+	--red-bg: color-mix(in srgb, var(--red) 13%, transparent);
+	--red-strong: color-mix(in srgb, var(--red) 24%, transparent);
+	--amber: #e9b75a;
+	--amber-bg: color-mix(in srgb, var(--amber) 9%, transparent);
+	--amber-border: color-mix(in srgb, var(--amber) 55%, transparent);
+	--blue: #84a9d9;
+	--teal: #6fbfb1;
+
+	--prod: #ff6b62;
+	--staging: #e9b75a;
+	--lab: #6fbfb1;
+
+	--ansi-black: #4a4844;
+	--ansi-red: #ec7a72;
+	--ansi-green: #8cc47a;
+	--ansi-yellow: #e9b75a;
+	--ansi-blue: #84a9d9;
+	--ansi-magenta: #c895d6;
+	--ansi-cyan: #6fbfb1;
+	--ansi-white: #d6d2c8;
+	--ansi-bright-black: #75726b;
+	--ansi-bright-red: #ff8f86;
+	--ansi-bright-green: #a7dc93;
+	--ansi-bright-yellow: #f6cd7a;
+	--ansi-bright-blue: #a2c2ee;
+	--ansi-bright-magenta: #ddb0e9;
+	--ansi-bright-cyan: #8ad8ca;
+	--ansi-bright-white: #f4f1e8;
+
+	/* What the app must keep clear: the device's own insets, or those Home Assistant reports. */
+	--safe-top: env(safe-area-inset-top, 0px);
+	--safe-right: env(safe-area-inset-right, 0px);
+	--safe-bottom: env(safe-area-inset-bottom, 0px);
+	--safe-left: env(safe-area-inset-left, 0px);
+
+	--col: 880px;
+	--radius: 6px;
+	--side-w: 292px;
+	--focus: 0 0 0 2px var(--bg), 0 0 0 4px color-mix(in srgb, var(--accent) 75%, transparent);
+	--ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+	--border-focus: #908e87;
+	--accent-hover: #e9a075;
+	--text-strong: #fffaf0;
+	--on-accent: #1c0f07;
+	--on-red: #1a0705;
+	--on-amber: #1e1505;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+	height: 100%;
+	margin: 0;
+}
+
+body {
+	background: var(--bg);
+	color: var(--text);
+	font-family: var(--font);
+	font-size: var(--fs);
+	line-height: var(--lh);
+	font-feature-settings: "calt" 0, "liga" 0;
+	font-variant-ligatures: none;
+	-webkit-font-smoothing: antialiased;
+	-webkit-text-size-adjust: 100%;
+	text-rendering: optimizeLegibility;
+	overscroll-behavior: none;
+}
+
+button,
+input,
+textarea {
+	font: inherit;
+	color: inherit;
+	line-height: inherit;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+	accent-color: var(--accent);
+}
+
+button {
+	cursor: pointer;
+	background: none;
+	border: 0;
+	padding: 0;
+	text-align: inherit;
+}
+
+button:disabled {
+	cursor: default;
+}
+
+code,
+pre,
+kbd {
+	font-family: var(--font);
+}
+
+::selection {
+	background: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+:focus {
+	outline: none;
+}
+
+:focus-visible {
+	box-shadow: var(--focus);
+	border-radius: 4px;
+}
+
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+.skip-link {
+	position: absolute;
+	left: 8px;
+	top: -40px;
+	z-index: 100;
+	background: var(--bg-raised);
+	padding: 6px 10px;
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius);
+	color: var(--text);
+}
+
+.skip-link:focus {
+	top: 8px;
+}
+
+.dim {
+	color: var(--text-dim);
+}
+.faint {
+	color: var(--text-faint);
+}
+.accent {
+	color: var(--accent);
+}
+.green {
+	color: var(--green);
+}
+.red {
+	color: var(--red);
+}
+.amber {
+	color: var(--amber);
+}
+.small {
+	font-size: 0.78rem;
+}
+
+/* ------------------------------------------------------------------ layout */
+
+.app {
+	display: flex;
+	height: 100dvh;
+	overflow: hidden;
+	padding-left: var(--safe-left);
+	padding-right: var(--safe-right);
+}
+
+.main {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	position: relative;
+}
+
+.col {
+	width: 100%;
+	max-width: var(--col);
+	margin: 0 auto;
+	padding: 0 24px;
+}
+

@@ -1,0 +1,60 @@
+/* ------------------------------------------------------------------ animation */
+
+@keyframes blink {
+	to {
+		visibility: hidden;
+	}
+}
+
+@keyframes pulse {
+	50% {
+		opacity: 0.45;
+	}
+}
+
+@keyframes glow {
+	50% {
+		box-shadow: 0 0 0 4px color-mix(in srgb, var(--amber) 25%, transparent);
+	}
+}
+
+@keyframes fade {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes rise {
+	from {
+		opacity: 0;
+		transform: translate(var(--tx, 0), 6px);
+	}
+}
+
+.jump-pill {
+	--tx: -50%;
+}
+
+@keyframes shimmer {
+	to {
+		background-position: -200% 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.001ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.001ms !important;
+		scroll-behavior: auto !important;
+	}
+	.marker-running,
+	.marker-pending,
+	.marker-streaming,
+	.streaming .md > :last-child::after {
+		animation: none !important;
+	}
+}
+

@@ -1,0 +1,260 @@
+/* Guided tour (Tour.tsx) and the Get started checklist (GetStarted.tsx). */
+
+/* ------------------------------------------------------------------ tour */
+
+.tour {
+	position: fixed;
+	inset: 0;
+	z-index: 200; /* above settings sheets, dialogs and toasts */
+	pointer-events: none;
+}
+
+.tour-block {
+	position: fixed;
+	inset: 0;
+	pointer-events: auto; /* the app underneath is inert while the tour runs */
+}
+
+.tour-dim {
+	background: rgba(0, 0, 0, 0.62);
+	animation: fade 0.18s var(--ease);
+}
+
+.tour-spot {
+	position: fixed;
+	border-radius: 8px;
+	border: 2px solid var(--accent);
+	box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.62);
+	transition:
+		top 0.2s var(--ease),
+		left 0.2s var(--ease),
+		width 0.2s var(--ease),
+		height 0.2s var(--ease);
+}
+
+.tour-card {
+	position: fixed;
+	pointer-events: auto;
+	box-sizing: border-box;
+	max-height: calc(100dvh - 24px);
+	overflow-y: auto;
+	background: var(--bg-raised);
+	border: 1px solid var(--border-strong);
+	border-top: 2px solid var(--accent);
+	border-radius: 10px;
+	padding: 14px 16px 12px;
+	box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+	font-size: 0.85rem;
+	line-height: 1.55;
+	transition:
+		top 0.2s var(--ease),
+		left 0.2s var(--ease);
+}
+
+.tour-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	font-size: 0.78rem;
+}
+
+.tour-count {
+	color: var(--accent);
+	font-variant-numeric: tabular-nums;
+}
+
+.tour-skip {
+	background: none;
+	border: 0;
+	color: var(--text-dim);
+	font-size: 0.78rem;
+	padding: 6px 4px;
+	min-height: 30px;
+	cursor: pointer;
+}
+
+.tour-skip:hover {
+	color: var(--text);
+}
+
+.tour-title {
+	font-size: 0.9375rem;
+	margin: 2px 0 6px;
+	color: var(--text);
+}
+
+.tour-body p {
+	margin: 0;
+}
+
+.tour-details {
+	margin: 8px 0 0;
+	padding-left: 16px;
+	color: var(--text-dim);
+	font-size: 0.8125rem;
+	display: grid;
+	gap: 4px;
+}
+
+.tour-foot {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 12px;
+}
+
+.tour-dots {
+	display: flex;
+	gap: 5px;
+	list-style: none;
+	margin: 0 auto 0 0;
+	padding: 0;
+	flex-wrap: wrap;
+	min-width: 0;
+}
+
+.tour-dots li {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--border-strong);
+}
+
+.tour-dots li.past {
+	background: var(--text-faint);
+}
+
+.tour-dots li.on {
+	background: var(--accent);
+	width: 14px;
+	border-radius: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tour-spot,
+	.tour-card {
+		transition: none;
+	}
+	.tour-dim {
+		animation: none;
+	}
+}
+
+/* ------------------------------------------------------------------ Get started checklist */
+
+.setup {
+	text-align: left;
+}
+
+.setup-panel {
+	margin-top: 22px;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: var(--bg-raised);
+	padding: 10px 12px 6px;
+}
+
+.setup-head {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px 8px;
+}
+
+.setup-h {
+	font-size: 0.875rem;
+	margin: 0;
+}
+
+.setup-count {
+	font-size: 0.78rem;
+}
+
+.setup-actions {
+	margin-left: auto;
+	display: flex;
+	gap: 2px;
+}
+
+.setup-list {
+	list-style: none;
+	margin: 6px 0 0;
+	padding: 0;
+}
+
+.setup-item {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 10px;
+	padding: 7px 0;
+	border-top: 1px solid var(--border);
+	font-size: 0.85rem;
+}
+
+.setup-item:first-child {
+	border-top: 0;
+}
+
+.setup-mark {
+	flex: none;
+	width: 1.2em;
+	text-align: center;
+	font-weight: 700;
+}
+
+.setup-text {
+	flex: 1 1 220px; /* the button drops below the text when there is no room */
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.setup-title {
+	color: var(--text);
+}
+
+.setup-done .setup-title {
+	color: var(--text-dim);
+}
+
+.setup-desc {
+	font-size: 0.78rem;
+	overflow-wrap: anywhere;
+}
+
+.setup-item .btn {
+	flex: none;
+}
+
+.setup-intro {
+	margin: 0 0 6px;
+}
+
+.setup-foot {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 12px;
+}
+
+.host-empty {
+	margin: 2px 10px 6px;
+	font-size: 0.78rem;
+	line-height: 1.5;
+}
+
+@media (max-width: 480px) {
+	.setup-item .btn {
+		margin-left: calc(1.2em + 10px);
+	}
+	.setup-mark {
+		align-self: flex-start;
+	}
+}
+
+/* The ⋯ menu button only shows on hover; show the one the tour points at. */
+.touring .conv-menu-btn[data-tour="conv-menu"] {
+	opacity: 1;
+}

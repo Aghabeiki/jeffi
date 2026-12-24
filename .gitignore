@@ -1,0 +1,24 @@
+node_modules
+dist/
+/data/
+.env
+*.sqlite*
+# reference projects (separate repos)
+
+# e2e and UI screenshot artifacts
+/packages/e2e/test-results/
+/packages/e2e/playwright-report/
+/packages/e2e/screens/
+/packages/web/screenshots/
+
+# local runtime trial stack and live data
+/run/
+
+# gatekeeper build output
+/gatekeeper/target/
+
+# Oracle source for the image build (scripts/fetch-oracle.sh)
+/third_party/oracle/
+
+__pycache__/
+*.py[cod]

@@ -1,0 +1,17 @@
+# Only the key in AUTHORIZED_KEY, only gk-shell, no forwarding at all. The browser's CDP/VNC sockets go out through
+# gk-shell's `connect` (one `ssh` run per connection), not `-L`.
+Port 2222
+HostKey /etc/ssh/keys/ssh_host_ed25519_key
+PidFile /run/sshd/sshd.pid
+AuthorizedKeysFile /run/sshd/authorized_keys
+AllowUsers gatekeeper
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+PermitTTY no
+X11Forwarding no
+AllowAgentForwarding no
+AllowTcpForwarding no
+AllowStreamLocalForwarding no
+ForceCommand /usr/local/bin/gk-shell

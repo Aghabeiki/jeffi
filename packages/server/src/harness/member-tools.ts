@@ -1,0 +1,115 @@
+/**
+ * Member-mode tool filtering on `AgentState.tools` (not array `modelTools`), so `pi-durable`'s `tool_search` only ever
+ * searches deferred tools enabled for that member conversation — never admin-only deferred tools (`vault_*`,
+ * `skill_read`, `metrics_*`, stdio MCP or shared-credential HTTP MCP servers).
+ */
+import type { UserRole } from "@jeffi/shared/protocol";
+import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/chord/context";
+import { AgentDoc, type Conversation, type ConversationId, type Harness, type Registry, type ToolRegistration } from "@earendil-works/pi-durable";
+import { MEMBER_AUTOMATION_TOOLS, MEMBER_HA_TOOLS } from "../guard/actor.ts";
+import { MCP_OUTPUT_TOOL } from "../mcp/outputs.ts";
+import { scanAllConversations } from "./conversations.ts";
+import { type ConversationMeta, ConversationMetaDoc, sandboxOf } from "./docs.ts";
+
+export type MemberOwnerLookup = (userId: number) => { role: UserRole; canAutomations: boolean; disabled?: boolean } | undefined;
+
+/**
+ * Whether a member-mode conversation runs as an eligible person who may use personal OAuth MCP tools (Decisions 13 & 14):
+ * household chats (open only to admins and whole-home members; the guard checks each run's `userId` too), or chats owned by
+ * an active `admin` or `member` (including linked-speaker Assist voice). Never `restricted` or disabled accounts, and never
+ * unlinked room voice satellites (`ownerUserId === undefined`).
+ */
+export function mayUseOAuthInConversation(meta: ConversationMeta | undefined, ownerOf?: MemberOwnerLookup): boolean {
+	if (meta?.visibility === "household") return true;
+	if (meta?.ownerUserId === undefined) return false;
+	if (ownerOf === undefined) return true;
+	const owner = ownerOf(meta.ownerUserId);
+	return owner !== undefined && owner.disabled !== true && (owner.role === "admin" || owner.role === "member");
+}
+
+/** Enabled `ToolRegistration`s for a member-mode conversation (`AgentState.tools`). */
+export function memberAllowedTools(
+	registry: Registry,
+	isOAuthTool: (name: string) => boolean,
+	options: { automations: boolean; primary: boolean; oauth: boolean },
+): ToolRegistration[] {
+	const snapshotTools = registry.snapshot().tools();
+	const hasAnyOAuthTool = options.oauth && snapshotTools.some((t) => isOAuthTool(t.tool.name));
+	const allowed = new Set<string>([
+		...MEMBER_HA_TOOLS,
+		...(options.automations ? MEMBER_AUTOMATION_TOOLS : []),
+		...(options.primary ? ["episode_recall"] : []),
+		...(hasAnyOAuthTool ? ["tool_search"] : []),
+		...(hasAnyOAuthTool ? [MCP_OUTPUT_TOOL] : []),
+	]);
+	return snapshotTools
+		.filter((t) => allowed.has(t.tool.name) || (hasAnyOAuthTool && isOAuthTool(t.tool.name)))
+		.map((t) => t.tool);
+}
+
+/**
+ * Keep one chat conversation's `AgentState.tools` in step with its live sandbox while preserving `tool_search`-loaded
+ * allowed tools in `modelTools.add` across `touch()`. Disallowed loaded tools, and `modelTools` held as an array, are cleared.
+ */
+export async function syncConversationTools(
+	deps: {
+		harness: Harness;
+		registry: Registry;
+		ownerOf?: MemberOwnerLookup;
+		isOAuthTool: (name: string) => boolean;
+		conversation: (id: ConversationId, context: Context) => Promise<Conversation | undefined>;
+	},
+	id: ConversationId,
+	context: Context = BACKGROUND_CONTEXT,
+): Promise<void> {
+	const meta = await deps.harness.snapshot(ConversationMetaDoc, id, context);
+	if (meta?.kind !== "chat") return;
+	const sandbox = sandboxOf(meta, deps.ownerOf);
+	const state = await deps.harness.snapshot(AgentDoc, id, context);
+	if (!sandbox.member) {
+		const clearTools = state?.tools !== undefined;
+		const clearModel = Array.isArray(state?.modelTools);
+		if (!clearTools && !clearModel) return;
+		await (await deps.conversation(id, context))?.configure(
+			{ ...(clearTools ? { tools: null } : {}), ...(clearModel ? { modelTools: null } : {}) },
+			context,
+		);
+		return;
+	}
+	const wanted = memberAllowedTools(deps.registry, deps.isOAuthTool, {
+		automations: sandbox.automations,
+		primary: sandbox.primary === true,
+		oauth: mayUseOAuthInConversation(meta, deps.ownerOf),
+	});
+	const byName = new Map(wanted.map((t) => [t.name, t]));
+	const wantedKey = [...byName.keys()].sort().join(",");
+	const currentKey = Array.isArray(state?.tools) ? [...state.tools].sort().join(",") : undefined;
+	const currentModel = state?.modelTools;
+	let modelPatch: { add: ToolRegistration[] } | null | undefined;
+	if (Array.isArray(currentModel)) {
+		modelPatch = null;
+	} else if (currentModel?.add !== undefined) {
+		const kept = currentModel.add.flatMap((name) => {
+			const tool = byName.get(name);
+			return tool === undefined ? [] : [tool];
+		});
+		if (kept.length !== currentModel.add.length) modelPatch = kept.length > 0 ? { add: kept } : null;
+	}
+	if (currentKey === wantedKey && modelPatch === undefined) return;
+	await (await deps.conversation(id, context))?.configure(
+		{
+			...(currentKey === wantedKey ? {} : { tools: wanted }),
+			...(modelPatch === undefined ? {} : { modelTools: modelPatch }),
+		},
+		context,
+	);
+}
+
+/** Re-sync every non-deleted chat conversation whose sandbox may depend on live OAuth MCP tools or revoked users. */
+export async function syncAllChatTools(
+	deps: Parameters<typeof syncConversationTools>[0] & { isConversationDeleted: (id: number) => boolean },
+	context: Context = BACKGROUND_CONTEXT,
+): Promise<void> {
+	const ids = (await scanAllConversations(deps.harness, context)).filter((record) => !deps.isConversationDeleted(record.id as number)).map((record) => record.id);
+	for (const id of ids) await syncConversationTools(deps, id, context);
+}

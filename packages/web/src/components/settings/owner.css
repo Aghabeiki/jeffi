@@ -1,0 +1,67 @@
+/* Settings → General, Web search, Browser, Notifications. Shares settings.css and the sheet of agents.css. */
+.owner-choices {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin: 8px 0;
+}
+.owner-choice {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	column-gap: 10px;
+	row-gap: 2px;
+	padding: 10px 12px;
+	border: 1px solid var(--border, color-mix(in srgb, var(--text) 12%, transparent));
+	border-radius: 8px;
+	cursor: pointer;
+}
+.owner-choice > .dim { grid-column: 2; }
+.owner-choice-on { border-color: var(--accent); background: var(--accent-soft); }
+.owner-choice-label { font-weight: 600; }
+.owner-check {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 44px;
+}
+.owner-check input { width: 20px; height: 20px; }
+.owner-pair {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 12px;
+}
+@media (max-width: 560px) {
+	.owner-pair {
+		grid-template-columns: 1fr;
+	}
+}
+.owner-savebar {
+	position: sticky;
+	bottom: 0;
+	z-index: 2;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 16px;
+	padding: 12px 0;
+	border-top: 1px solid var(--border);
+	background: var(--bg);
+}
+.owner-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.owner-savebar .owner-actions { margin-top: 0; }
+.household-chips { margin: 8px 0; }
+.household-user-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.household-user-name { font-weight: 600; color: var(--text-strong); }
+.household-role-row { align-items: flex-end; gap: 14px; margin-bottom: 6px; }
+.household-role-row label,
+.household-notify { display: inline-flex; align-items: center; gap: 8px; }
+
+.search-choice { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.search-choice > .field, .search-choice > p { margin-left: 12px; margin-right: 12px; }
+.search-status { margin: 4px 0 0; font-size: 0.85rem; }
+/* Phone: the save bar's buttons are 44px tap targets like every other control. */
+@media (max-width: 759px) {
+	.owner-actions .btn {
+		min-height: 44px;
+	}
+}

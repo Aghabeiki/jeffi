@@ -1,0 +1,231 @@
+/* ------------------------------------------------------------------ the versions of an applet and its code */
+
+.code-view {
+	max-width: 100%;
+	overflow-x: auto;
+	border: 1px solid var(--border);
+	border-radius: 0 0 var(--radius) var(--radius);
+	background: var(--bg-sunken);
+}
+
+.code-view pre {
+	margin: 0;
+	padding: 8px 0;
+	font-size: 0.82rem;
+	line-height: 1.5;
+	/* Nothing is ever out of sight to the right: a long line wraps, inside a word if it must. */
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	tab-size: 2;
+	/* Two signs are two signs, never one drawn together. */
+	font-variant-ligatures: none;
+}
+
+/* In the order it is written, whatever script a string is in. The wrapped rows of a line are indented. */
+.code-line {
+	--gutter: calc(3ch + 24px);
+	display: block;
+	position: relative;
+	min-height: 1.5em;
+	padding: 0 12px 0 calc(var(--gutter) + 2ch);
+	text-indent: -2ch;
+	direction: ltr;
+	unicode-bidi: bidi-override;
+}
+
+.code-line::before {
+	content: attr(data-line);
+	position: absolute;
+	top: 0;
+	left: 0;
+	box-sizing: border-box;
+	width: var(--gutter);
+	padding-right: 12px;
+	text-align: right;
+	text-indent: 0;
+	color: var(--text-dim);
+}
+
+.code-string {
+	color: var(--green);
+}
+
+.code-keyword {
+	font-weight: 700;
+}
+
+.code-mark {
+	color: var(--amber);
+	background: var(--amber-bg);
+	outline: 1px solid var(--amber-border);
+}
+
+.version-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 14px;
+	margin-bottom: 8px;
+}
+
+.version-head > .btn {
+	margin-left: auto;
+}
+
+.version-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--bg-raised);
+}
+
+.version-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 14px;
+	padding: 6px 14px;
+}
+
+.version-row + .version-row {
+	border-top: 1px solid var(--border);
+}
+
+.version-row.shown {
+	background: var(--bg-hover);
+}
+
+.version-pick {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 14px;
+	min-height: 32px;
+	flex: 1 1 280px;
+	min-width: 0;
+	text-align: left;
+}
+
+.version-pick > .version-change {
+	min-width: 0;
+}
+
+.version-active {
+	color: var(--green);
+}
+
+.version-active .dot {
+	background: currentColor;
+}
+
+.version-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	/* The pins stand under each other, whatever buttons a row has. */
+	min-width: 296px;
+	margin-left: auto;
+}
+
+/* The question before unpinning stands where the pin was, on a line of its own. */
+.version-actions > .confirm-inline:first-child {
+	justify-content: flex-end;
+	width: 100%;
+}
+
+.version-pin {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 32px;
+	margin-right: auto;
+	color: var(--text-dim);
+}
+
+.version-pin-track {
+	width: 36px;
+	height: 20px;
+	padding: 2px;
+	border: 1px solid var(--border);
+	border-radius: 10px;
+}
+
+.version-pin-track::after {
+	content: "";
+	display: block;
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+	background: var(--text-dim);
+}
+
+.version-pin[aria-checked="true"] .version-pin-track {
+	background: var(--accent);
+}
+
+.version-pin[aria-checked="true"] .version-pin-track::after {
+	margin-left: 16px;
+	background: var(--bg);
+}
+
+.code-box {
+	margin-top: 14px;
+}
+
+.code-box-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 14px;
+	padding: 6px 10px;
+	border: 1px solid var(--border);
+	border-bottom: 0;
+	border-radius: var(--radius) var(--radius) 0 0;
+	background: var(--bg-raised);
+}
+
+.code-box-head h3 {
+	margin: 0;
+	font-size: 0.9rem;
+}
+
+.code-box-size {
+	margin-left: auto;
+}
+
+@container applets (max-width: 759px) {
+	.version-pick,
+	.version-pin,
+	.version-head > .btn,
+	.version-actions .btn {
+		min-height: 44px;
+	}
+	.version-pick {
+		flex-basis: 100%;
+	}
+	.version-actions {
+		min-width: 0;
+		width: 100%;
+	}
+	.version-actions > .btn {
+		flex: 1;
+	}
+	/* The question takes its own line. */
+	.version-actions > .confirm-inline {
+		width: 100%;
+	}
+	.version-actions > .confirm-inline > .confirm-question {
+		width: 100%;
+	}
+	.version-actions > .confirm-inline > .btn {
+		flex: 1;
+		min-height: 44px;
+	}
+	.version-head > .btn {
+		width: 100%;
+	}
+}

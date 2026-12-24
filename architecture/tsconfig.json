@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": { "target": "ES2023", "lib": ["ES2023", "DOM", "DOM.Iterable"], "types": ["node"], "jsx": "react-jsx", "noEmit": true, "allowImportingTsExtensions": true },
+  "include": ["capabilities.ts", "../scripts/quality-gate.ts"]
+}

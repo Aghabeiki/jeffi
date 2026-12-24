@@ -1,0 +1,49 @@
+# The checks. Runs for every pull request and push to main, and release.yml calls it before it builds anything.
+# No write rights and no secrets: a pull request from a fork runs code we have not read.
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  ts:
+    runs-on: ubuntu-latest
+    container: node:24-bookworm-slim
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check:fast
+      - run: npm run knip
+      - run: npm run lint
+      - run: npm run test:unit
+      - run: npm run build -w @jeffi/web
+
+  rust:
+    runs-on: ubuntu-latest
+    container: rust:1-alpine
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: apk add --no-cache musl-dev
+      - run: rustup component add rustfmt clippy
+      - run: cargo fmt --check
+        working-directory: gatekeeper
+      - run: cargo clippy -- -D warnings
+        working-directory: gatekeeper
+      - run: cargo test --quiet
+        working-directory: gatekeeper

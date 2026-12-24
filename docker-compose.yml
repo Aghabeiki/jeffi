@@ -1,0 +1,55 @@
+# The server on 127.0.0.1:7420, and the browser gatekeeper. No secrets in the environment: on the first visit the server asks
+# for the admin account (username + password); model keys and every other setting are entered in Settings and kept in
+# the data volume (jeffi.sqlite). Reach the server through a reverse proxy with TLS or a WireGuard/VPN address; do not
+# publish it on a public interface. Locked out: `docker compose exec jeffi node packages/server/src/main.ts reset-admin`.
+#
+# The server never gets the Docker socket. Only `gatekeeper` mounts it, and it can do exactly three things for the server: start,
+# stop and list browser containers of one fixed shape (gatekeeper/src/main.rs; docs/REFERENCE.md, "The gatekeeper").
+# The browser (Settings → Browser) uses the gatekeeper automatically: its socket is mounted below.
+# The browser image must exist on this host (docker/browser/build.sh) or be pullable under GK_IMAGE.
+# Build the two images: `docker compose build` (the server) and `gatekeeper/build.sh image`.
+services:
+  jeffi:
+    build: .
+    image: jeffi:dev
+    ports:
+      - "127.0.0.1:7420:7420"
+    volumes:
+      - agent-data:/data
+      - browser-sessions:/sessions             # run/ and files/ of each browser session, shared with the browsers
+      - gatekeeper-control:/run/gatekeeper     # the gatekeeper's control socket (and nothing else)
+    depends_on:
+      - gatekeeper
+    restart: unless-stopped
+    stop_grace_period: 20s
+
+  gatekeeper:
+    build: gatekeeper
+    image: jeffi-gatekeeper:1
+    # Root only for /var/run/docker.sock (root:docker 0660); gid 1000 = the server's (node), so the control socket it
+    # creates is reachable by the server without any capability. It also checks the caller's uid (SO_PEERCRED).
+    user: "0:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      # On a host where Docker's SELinux support is on, the docker.sock mount also needs: label=disable
+    network_mode: none
+    # No GK_* needed: the defaults fit this file. GK_ALLOW_UID 1000 (the server's uid, node in jeffi:dev), GK_USER
+    # 1000:1000 (the browsers run as the server's uid: they share sockets and files), GK_IMAGE jeffi-browser:1,
+    # GK_VOLUME jeffi-browser-sessions (the real name of the volume below, hence its `name:`), GK_SOCKET
+    # /run/gatekeeper/gatekeeper.sock, GK_MAX_SESSIONS 2, GK_LIFETIME_S 7200, GK_MEMORY 1g, GK_CPUS 1.5,
+    # GK_CHROMIUM_SANDBOX 1. Set one under `environment:` only to differ (gatekeeper/src/main.rs, Config::load).
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - gatekeeper-control:/run/gatekeeper
+    restart: unless-stopped
+    stop_grace_period: 5s
+
+volumes:
+  agent-data:
+  gatekeeper-control:
+  # Dedicated: never the server's data volume. The gatekeeper mounts only <session>/run and <session>/files of it into a
+  # browser, by volume subpath (Docker refuses a subpath that escapes the volume).
+  browser-sessions:
+    name: jeffi-browser-sessions

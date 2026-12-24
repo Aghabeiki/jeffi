@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+		<meta name="theme-color" content="#141413" />
+		<meta name="color-scheme" content="dark" />
+		<meta name="referrer" content="no-referrer" />
+		<meta name="apple-mobile-web-app-capable" content="yes" />
+		<meta name="mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+		<meta name="apple-mobile-web-app-title" content="Jeffi" />
+		<link rel="icon" type="image/svg+xml" href="./src/assets/glow-small.svg" />
+		<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+		<link rel="manifest" href="./manifest.webmanifest" />
+		<title>Jeffi</title>
+		<style>
+			html { background: #141413; }
+		</style>
+		<script>
+			/* Theme before first paint: background, color-scheme and the address-bar colour. main.tsx applies the full variable set (lib/theme.ts keeps both in step; a test checks them). */
+			(function () {
+				var bg = { jeffi:"#141413", home:"#111822", clay:"#1f1e1d", tokyo:"#24283b", light:"#faf9f5", nord:"#2e3440", solarized:"#002b36" };
+				var fg = { jeffi:"#e8e5dc", home:"#e6edf5", clay:"#e8e6dc", tokyo:"#e2e7ff", light:"#2b2a27", nord:"#e5e9f0", solarized:"#eee8d5" };
+				var pref = "jeffi";
+				try { pref = localStorage.getItem("jeffi.theme") || "jeffi"; } catch (e) {}
+				if (pref === "auto") pref = window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches ? "light" : "jeffi";
+				if (!Object.prototype.hasOwnProperty.call(bg, pref)) pref = "jeffi";
+				var root = document.documentElement;
+				root.style.background = bg[pref];
+				root.style.setProperty("--bg", bg[pref]);
+				root.style.setProperty("--text", fg[pref]);
+				root.style.colorScheme = pref === "light" ? "light" : "dark";
+				try {
+					var size = { s:"90.625%", m:"100%", l:"109.375%", xl:"121.875%" }[localStorage.getItem("jeffi.textScale")];
+					if (size) root.style.fontSize = size;
+				} catch (e) {}
+				var meta = document.querySelector('meta[name="theme-color"]');
+				if (meta) meta.setAttribute("content", bg[pref]);
+				var cs = document.querySelector('meta[name="color-scheme"]');
+				if (cs) cs.setAttribute("content", pref === "light" ? "light" : "dark");
+			})();
+		</script>
+	</head>
+	<body>
+		<div id="root"></div>
+		<noscript>Jeffi needs JavaScript.</noscript>
+		<script type="module" src="/src/main.tsx"></script>
+	</body>
+</html>

@@ -1,0 +1,434 @@
+/* ------------------------------------------------------------------ bottom: status, composer, footer */
+
+.bottom {
+	flex: none;
+	background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 0%, transparent), var(--bg) 18px);
+}
+
+.statusline {
+	display: flex;
+	align-items: baseline;
+	gap: 1ch;
+	min-height: 28px;
+	padding: 4px 2px 2px;
+	font-size: 0.85rem;
+	white-space: nowrap;
+	overflow: hidden;
+}
+
+.statusline-idle {
+	min-height: 10px;
+	padding: 0;
+}
+
+.spinner {
+	display: inline-block;
+	width: 2ch;
+	text-align: center;
+	flex: none;
+}
+
+.status-verb {
+	font-weight: 600;
+}
+
+.status-meta {
+	color: var(--text-faint);
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.status-meta .kbd {
+	font-size: 0.65rem;
+	padding: 1px 4px 2px;
+}
+
+.status-glyph {
+	width: 2ch;
+	text-align: center;
+}
+
+.composer-wrap {
+	position: relative;
+}
+
+.queue {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 4px;
+	margin: 0 0 6px;
+}
+
+.queued {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	font-size: 0.85rem;
+	color: var(--text-dim);
+	padding: 4px 4px 4px 12px;
+	border: 1px dashed var(--border-strong);
+	border-radius: var(--radius);
+}
+
+.queued-tag {
+	font-size: 0.68rem;
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	color: var(--accent);
+	flex: none;
+}
+
+.queued-text {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.queued-x {
+	flex: none;
+	font-size: 0.78rem;
+	color: var(--text-faint);
+	padding: 4px 8px;
+	border-radius: 4px;
+	min-height: 32px;
+}
+
+.queued-x:hover {
+	color: var(--red);
+	background: var(--red-bg);
+}
+
+/* The chat's own model is gone. */
+.model-gone {
+	margin-bottom: 8px;
+	padding: 8px 12px;
+	border: 1px solid var(--amber-border);
+	border-radius: var(--radius);
+	background: var(--amber-bg);
+	font-size: 0.8125rem;
+}
+
+.composer-visibility {
+	display: flex;
+	align-items: center;
+	gap: 8px 10px;
+	margin-bottom: 8px;
+	flex-wrap: wrap;
+}
+
+.composer-visibility-hint {
+	font-size: 0.75rem;
+}
+
+.seg {
+	display: inline-flex;
+	padding: 2px;
+	gap: 2px;
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius);
+	background: var(--bg-sunken);
+}
+
+.seg-btn {
+	min-height: 28px;
+	padding: 0 11px;
+	border-radius: calc(var(--radius) - 2px);
+	font-size: 0.78rem;
+	color: var(--text-dim);
+	transition: background-color 0.14s, color 0.14s;
+}
+
+.seg-btn:hover:not(:disabled):not(.on) {
+	color: var(--text);
+	background: var(--bg-hover);
+}
+
+.seg-btn.on {
+	background: var(--bg-active);
+	color: var(--text);
+	font-weight: 600;
+}
+
+.composer {
+	display: flex;
+	align-items: flex-start;
+	gap: 1ch;
+	border: 1px solid var(--border-strong);
+	border-radius: 8px;
+	padding: 9px 8px 9px 14px;
+	background: var(--bg);
+	transition: border-color 0.15s;
+}
+
+.composer:focus-within {
+	border-color: var(--border-focus);
+}
+
+.composer-busy {
+	border-color: var(--border-strong);
+}
+
+.composer-offline {
+	border-style: dashed;
+}
+
+.composer-caret {
+	padding-top: 1px;
+	color: var(--text-dim);
+}
+
+.composer:focus-within .composer-caret {
+	color: var(--accent);
+}
+
+.composer-input {
+	flex: 1;
+	min-width: 0;
+	resize: none;
+	border: 0;
+	background: none;
+	padding: 0;
+	margin: 0;
+	min-height: calc(var(--fs) * var(--lh));
+	max-height: 40vh;
+	overflow-y: auto;
+	scrollbar-width: thin;
+}
+
+.composer-input:focus-visible {
+	box-shadow: none;
+}
+
+.composer-input::placeholder {
+	color: var(--text-faint);
+}
+
+.send-btn {
+	position: relative;
+	flex: none;
+	align-self: flex-end;
+	width: 32px;
+	height: 32px;
+	border-radius: 6px;
+	color: var(--text-dim);
+	background: var(--bg-raised);
+	border: 1px solid var(--border);
+	display: grid;
+	place-items: center;
+	margin: -4px 0;
+	transition: background-color 0.14s, border-color 0.14s, color 0.14s, opacity 0.14s;
+}
+
+.send-btn:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+
+/* A bigger hit area for a live button only: a disabled Send must not swallow taps meant for the textarea's edge. */
+.send-btn:not(:disabled)::after {
+	content: "";
+	position: absolute;
+	inset: -6px;
+}
+
+/* Stop sits left of Send while a run is busy: its hit area stops at its own right edge, so Send owns the gap. */
+.send-btn.stop-btn:not(:disabled)::after {
+	inset: -6px 0 -6px -6px;
+}
+
+.send-icon {
+	display: block;
+	flex: none;
+}
+
+.send-btn:not(:disabled) {
+	color: var(--bg);
+	background: var(--accent);
+	border-color: var(--accent);
+}
+
+.send-btn:not(:disabled):hover {
+	filter: brightness(1.06);
+}
+
+.send-btn.stop-btn:not(:disabled) {
+	color: var(--text);
+	background: var(--bg-active);
+	border: 1px solid var(--border-strong);
+	filter: none;
+}
+
+.send-btn.stop-btn:not(:disabled):hover {
+	color: var(--red);
+	border-color: color-mix(in srgb, var(--red) 55%, transparent);
+	background: var(--red-bg);
+}
+
+.composer-hints {
+	display: flex;
+	gap: 16px;
+	align-items: center;
+	padding: 5px 2px 0;
+	font-size: 0.75rem;
+	color: var(--text-faint);
+	min-height: 26px;
+	flex-wrap: wrap;
+}
+
+.composer-hints b {
+	color: var(--text-dim);
+	font-weight: 600;
+}
+
+.mode-toggle {
+	font-size: 0.75rem;
+	color: var(--text-dim);
+	border: 1px solid var(--border-strong);
+	border-radius: 999px;
+	padding: 1px 9px;
+}
+
+.mode-toggle.on {
+	color: var(--accent);
+	border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+	background: var(--accent-soft);
+}
+
+.slash-popup {
+	position: absolute;
+	bottom: calc(100% + 6px);
+	left: 0;
+	right: 0;
+	list-style: none;
+	margin: 0;
+	padding: 4px;
+	background: var(--bg-raised);
+	border: 1px solid var(--border-strong);
+	border-radius: 8px;
+	box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.5);
+	z-index: 20;
+	animation: rise 0.12s var(--ease);
+}
+
+.slash-popup li {
+	display: flex;
+	gap: 1.5ch;
+	align-items: baseline;
+	padding: 6px 10px;
+	border-radius: 5px;
+	cursor: pointer;
+	color: var(--text-dim);
+	min-height: 34px;
+}
+
+.slash-popup li.sel {
+	background: var(--bg-active);
+	color: var(--text);
+}
+
+.slash-popup li.sel .slash-args {
+	color: var(--text-dim);
+}
+
+.slash-name {
+	font-weight: 700;
+	color: var(--accent);
+	min-width: 11ch;
+}
+
+.slash-args {
+	color: var(--text-faint);
+	font-size: 0.78rem;
+}
+
+.slash-desc {
+	margin-left: auto;
+	font-size: 0.8125rem;
+	text-align: right;
+}
+
+.footer {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 0.75rem;
+	color: var(--text-dim);
+	padding: 4px 2px 10px;
+	white-space: nowrap;
+	min-height: 30px;
+	overflow: hidden;
+}
+
+.f-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+}
+
+.f-model {
+	display: block;
+	flex: 0 1 auto;
+	min-width: 3ch;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.f-sep {
+	color: var(--text-faint);
+}
+
+.f-spacer {
+	flex: 1;
+}
+
+.f-conn {
+	padding: 2px 6px;
+	border-radius: 4px;
+}
+
+.f-conn:not(:disabled):hover {
+	background: var(--bg-hover);
+}
+
+.conn-reconnecting,
+.conn-offline {
+	color: var(--amber);
+}
+
+.vault-unlocked {
+	color: var(--green);
+}
+
+.meter-wrap {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.meter {
+	display: inline-block;
+	width: 54px;
+	height: 5px;
+	border-radius: 3px;
+	background: var(--bg-active);
+	overflow: hidden;
+}
+
+.meter-fill {
+	display: block;
+	height: 100%;
+	background: var(--text-dim);
+	border-radius: 3px;
+	transition: width 0.4s var(--ease);
+}
+
+.meter-amber .meter-fill {
+	background: var(--amber);
+}
+.meter-red .meter-fill {
+	background: var(--red);
+}
+

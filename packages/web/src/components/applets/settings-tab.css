@@ -1,0 +1,157 @@
+/* ------------------------------------------------------------------ an applet's Settings tab */
+
+.settings-table {
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--bg-raised);
+}
+
+.setting {
+	display: grid;
+	grid-template-columns: 160px minmax(0, 1fr);
+	gap: 4px 16px;
+	padding: 10px 16px;
+}
+
+.setting + .setting {
+	border-top: 1px solid var(--border);
+}
+
+.setting-body {
+	min-width: 0;
+}
+
+.setting-body p,
+.setting-rows,
+.setting-rows dd {
+	margin: 0;
+}
+
+.setting-rows > div {
+	display: grid;
+	grid-template-columns: 116px minmax(0, 1fr);
+	gap: 0 16px;
+}
+
+.setting-note {
+	margin-left: 12px;
+}
+
+.setting-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 12px;
+}
+
+.setting-action {
+	margin-left: auto;
+}
+
+.setting-meter {
+	width: 64px;
+	height: 4px;
+	background: var(--border);
+}
+
+.setting-meter > span {
+	display: block;
+	height: 100%;
+	background: var(--accent);
+}
+
+.setting-limit {
+	width: 112px;
+}
+
+.setting-limit,
+.setting-line select {
+	min-height: 32px;
+	padding: 4px 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--bg-sunken);
+	color: var(--text);
+	font: inherit;
+}
+
+.setting-secrets,
+.setting-keys {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.setting-secrets li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 12px;
+}
+
+.setting-secrets li > .btn {
+	margin-left: auto;
+}
+
+.setting-keys li {
+	display: grid;
+	grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+	gap: 0 12px;
+}
+
+.setting-picker {
+	margin-top: 8px;
+}
+
+.setting-foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 16px;
+	margin-top: 14px;
+}
+
+.setting-foot > span:first-child {
+	flex: 1 1 200px;
+	min-width: 0;
+}
+
+.setting-removes {
+	margin-left: auto;
+}
+
+@container applets (max-width: 759px) {
+	.setting {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.setting-rows > div {
+		grid-template-columns: minmax(0, 1fr);
+		padding-bottom: 4px;
+	}
+	.setting-note {
+		display: block;
+		margin-left: 0;
+	}
+	.setting-limit,
+	.setting-line .btn,
+	.setting-secrets .btn,
+	.setting-line select,
+	.setting-foot .btn,
+	.setting-picker .picker-foot .link-btn,
+	.setting-picker .picker-option {
+		min-height: 44px;
+	}
+	.setting-foot > span:first-child {
+		flex-basis: 100%;
+	}
+	.setting-removes {
+		display: none;
+	}
+	.setting-foot .btn {
+		width: 100%;
+	}
+}
+
+.setting-key {
+	min-width: 0;
+}

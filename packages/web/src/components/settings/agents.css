@@ -1,0 +1,233 @@
+/* Settings → Sub-agents and Settings → Runbooks. Phone first: one column, full-width controls, 44px touch targets. */
+
+/* The body of every Settings screen built on SettingsSheet. */
+.sheet-body {
+	display: block;
+	overflow-y: auto;
+}
+
+.sheet-body .settings-main {
+	max-width: 720px;
+	margin: 0 auto;
+}
+
+@media (max-width: 759px) {
+	.sheet-body .settings-main {
+		padding: 4px 14px 40px;
+	}
+}
+
+.agents-list li + li {
+	border-top: 1px dashed var(--border);
+}
+
+.agents-row {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	width: 100%;
+	min-height: 44px;
+	padding: 10px 4px;
+	text-align: left;
+	border-radius: var(--radius);
+}
+
+.agents-row:hover,
+.agents-row:focus-visible {
+	background: var(--bg-hover);
+}
+
+.agents-row-line {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.agents-row-name {
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	min-width: 0;
+}
+
+.agents-row-chev {
+	margin-left: auto;
+	font-size: max(16px, 1rem);
+}
+
+.agents-row-sub {
+	font-size: 0.78rem;
+	overflow-wrap: anywhere;
+}
+
+.agents-form {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	max-width: 560px;
+}
+
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.field-label {
+	font-size: 0.75rem;
+	text-transform: uppercase;
+	letter-spacing: 0.1em;
+	color: var(--text-dim);
+}
+
+.field > input:not([type="radio"]):not([type="checkbox"]),
+.field > select,
+.field > textarea,
+.agents-form input:not([type="radio"]):not([type="checkbox"]),
+.agents-form textarea {
+	width: 100%;
+	box-sizing: border-box;
+}
+
+.agents-form textarea,
+.agents-readonly {
+	background: var(--bg-sunken);
+	color: var(--text);
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius);
+	padding: 8px;
+	font: inherit;
+	resize: vertical;
+}
+
+.agents-form textarea.mono,
+.agents-readonly {
+	font-family: var(--font);
+	font-size: 0.85rem;
+	line-height: 1.5;
+}
+
+.agents-readonly {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	max-height: 50vh;
+	overflow: auto;
+	margin: 0;
+}
+
+.agents-pair {
+	display: flex;
+	gap: 10px;
+}
+
+.agents-pair > .field {
+	flex: 1;
+}
+
+.agents-pair > .field.narrow {
+	flex: 0 0 110px;
+}
+
+.agents-choices {
+	display: flex;
+	gap: 6px;
+}
+
+.agents-choice {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 44px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	cursor: pointer;
+	color: var(--text-dim);
+	text-align: center;
+	padding: 0 6px;
+}
+
+.agents-choice input {
+	position: absolute;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.agents-choice.on {
+	border-color: var(--accent);
+	color: var(--accent);
+	font-weight: 600;
+}
+
+.agents-choice:focus-within {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
+}
+
+.agents-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.agents-chip {
+	min-height: 32px;
+	padding: 0 10px;
+	border: 1px solid var(--border-strong);
+	border-radius: 16px;
+	color: var(--text-dim);
+	font-size: 0.8125rem;
+}
+
+.agents-chip.on {
+	border-color: var(--accent);
+	color: var(--accent);
+}
+
+.agents-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+}
+
+.agents-actions .btn {
+	min-height: 44px;
+}
+
+.agents-danger {
+	margin-top: 26px;
+	padding-top: 14px;
+	border-top: 1px dashed var(--border);
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+}
+
+.agents-meta {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 4px 12px;
+	font-size: 0.85rem;
+	margin: 0 0 12px;
+}
+
+.agents-meta dt {
+	color: var(--text-dim);
+}
+
+.agents-meta dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+@media (max-width: 759px) {
+	.agents-chip {
+		min-height: 44px;
+		padding: 0 12px;
+	}
+}

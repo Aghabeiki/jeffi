@@ -1,0 +1,5 @@
+# Pins Home Assistant 2026.2.3 (Python 3.13). That release has single_config_entry, which the component uses.
+pytest-homeassistant-custom-component==0.13.316
+# The conversation integration's own requirements (its manifest in HA 2026.2.3); the harness does not install them.
+hassil==3.5.0
+home-assistant-intents==2026.1.28

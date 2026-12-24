@@ -1,0 +1,40 @@
+{
+  "name": "@jeffi/server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsgo --noEmit -p tsconfig.json",
+    "dev": "tsx watch src/main.ts",
+    "start": "node --experimental-transform-types --no-warnings=ExperimentalWarning src/main.ts",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration"
+  },
+  "dependencies": {
+    "@earendil-works/chord": "^1.11.0",
+    "@earendil-works/pi-ai": "^1.11.0",
+    "@earendil-works/pi-codemode": "^1.11.0",
+    "@earendil-works/pi-durable": "^1.11.0",
+    "@earendil-works/pi-env": "^1.11.0",
+    "@earendil-works/pi-mcp": "^1.11.0",
+    "@earendil-works/pi-schema": "^1.11.0",
+    "@jeffi/shared": "*",
+    "@opentelemetry/exporter-logs-otlp-proto": "^0.303.0",
+    "@opentelemetry/resources": "^3.2.0",
+    "@opentelemetry/sdk-logs": "^3.2.0",
+    "diff": "^8.0.4",
+    "tldts": "^6.1.86",
+    "web-push": "^4.0.0",
+    "ws": "^8.22.0",
+    "yaml": "^2.8.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/web-push": "^3.6.4",
+    "@types/ws": "^8.18.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.0"
+  }
+}

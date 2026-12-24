@@ -1,0 +1,134 @@
+# Docker Swarm stack for the Remote Browser Gatekeeper (Mode 3), synced by GitOps
+# (e.g. Arcane GitOps target "swarm_stack", path deploy/remote-browser/swarm-stack.yml).
+#
+# Shape: the server runs elsewhere (e.g. Home Assistant OS Add-on) and connects outbound over SSH to `gatekeeper-ssh` on
+# port 2225. `gatekeeper` (`FROM scratch` static Rust binary, no network) is the sole holder of /var/run/docker.sock.
+# `gatekeeper-ssh` has NO Docker socket, NO port or socket forwarding at all (`AllowTcpForwarding no`), and runs
+# a forced command (`gk-shell`) accepting only gatekeeper start/stop/list, session files, and Unix-socket streams
+# (`cdp.sock` and `vnc.sock` to the browser container). The browsers themselves run on an ordinary Docker bridge the
+# gatekeeper creates on this node (`jeffi-browser-net`, containers cannot reach each other) and use the network openly.
+#
+# One-time setup on the Swarm cluster before first GitOps sync:
+#   1. Pin the browser node (keeps all 3 services and node-local volumes on one node without hardcoding hostnames):
+#        docker node update --label-add jeffi.browser=true <node-hostname>
+#   2. Store Jeffi's SSH public key (copied from Settings → Browser → Remote gatekeeper in the UI):
+#        printf '%s\n' 'ssh-ed25519 AAAA...' | docker secret create jeffi_gatekeeper_authorized_key -
+#
+# After the first deploy, read the `[gatekeeper-ssh] host-key: ssh-ed25519 ...` line from `gatekeeper-ssh` logs and
+# paste it (with the node's VPN/LAN address, port 2225, user `gatekeeper`) into Settings → Browser. The host key is
+# persisted in `gatekeeper-ssh-keys` so GitOps image updates never invalidate the server's pinned host key.
+#
+# Port 2225 is published in `host` mode on the labeled node only (not across the Swarm ingress mesh); restrict ingress
+# to your WireGuard / private subnet with the host firewall (`DOCKER-USER`).
+
+x-node: &node
+  placement:
+    constraints:
+      - node.labels.jeffi.browser == true
+
+services:
+  gatekeeper:
+    image: ghcr.io/aghabeiki/jeffi/gatekeeper:1
+    # Root only for /var/run/docker.sock; gid 1000 = gatekeeper-ssh's user, so /run/gatekeeper/gatekeeper.sock (0660)
+    # is reachable by gk-shell (uid 1000, verified via SO_PEERCRED) with zero capabilities.
+    user: "0:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    networks: [isolated]
+    environment:
+      GK_IMAGE: ghcr.io/aghabeiki/jeffi/browser:1
+      GK_VOLUME: jeffi-browser-sessions
+      GK_MAX_SESSIONS: "2"
+    volumes:
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+      - gatekeeper-control:/run/gatekeeper
+    stop_grace_period: 5s
+    deploy:
+      <<: *node
+      replicas: 1
+      resources:
+        limits:
+          memory: 32M
+      restart_policy:
+        condition: any
+        delay: 5s
+      update_config:
+        order: stop-first
+
+  gatekeeper-ssh:
+    image: ghcr.io/aghabeiki/jeffi/gatekeeper-ssh:1
+    ports:
+      - target: 2222
+        published: 2225
+        protocol: tcp
+        mode: host
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, SYS_CHROOT, DAC_OVERRIDE]
+    security_opt:
+      - no-new-privileges:true
+    secrets:
+      - source: jeffi_gatekeeper_authorized_key
+        target: gatekeeper_authorized_key
+    volumes:
+      - gatekeeper-ssh-keys:/etc/ssh/keys
+      - gatekeeper-control:/run/gatekeeper
+      - browser-sessions:/sessions
+      - type: tmpfs
+        target: /tmp
+        tmpfs:
+          size: 16777216
+      - type: tmpfs
+        target: /run/sshd
+        tmpfs:
+          size: 4194304
+    stop_grace_period: 5s
+    healthcheck:
+      test: ["CMD", "nc", "-z", "-w", "2", "127.0.0.1", "2222"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    deploy:
+      <<: *node
+      replicas: 1
+      resources:
+        limits:
+          memory: 128M
+      restart_policy:
+        condition: any
+        delay: 5s
+      update_config:
+        order: stop-first
+
+  # Pre-pulls the Chromium/VNC browser image onto the node on every GitOps sync (`gatekeeper` has no network).
+  browser-image:
+    image: ghcr.io/aghabeiki/jeffi/browser:1
+    entrypoint: ["true"]
+    networks: [isolated]
+    deploy:
+      <<: *node
+      mode: replicated-job
+      replicas: 1
+
+networks:
+  # Docker Swarm does not expose the local `none` driver as a predefined swarm network; an `internal: true` overlay
+  # omits `docker_gwbridge` so tasks attached only to `isolated` have zero gateway, NAT, or host/LAN/internet egress.
+  isolated:
+    driver: overlay
+    internal: true
+
+secrets:
+  jeffi_gatekeeper_authorized_key:
+    external: true
+
+volumes:
+  gatekeeper-control:
+  gatekeeper-ssh-keys:
+  # Dedicated to browser sessions; its real Docker volume name must equal GK_VOLUME (`jeffi-browser-sessions`).
+  browser-sessions:
+    name: jeffi-browser-sessions

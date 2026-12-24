@@ -1,0 +1,444 @@
+/* The browser tool and live view (components/browser). */
+.browser-badges {
+	display: inline-flex;
+	gap: 6px;
+	align-items: baseline;
+	margin: 0 6px;
+}
+.browser-action {
+	font-size: 0.72rem;
+	font-weight: 600;
+	padding: 0 6px;
+	border-radius: 999px;
+	border: 1px solid var(--blue);
+	color: var(--blue);
+}
+.browser-origin {
+	font-size: 0.75rem;
+	color: var(--text-dim);
+	word-break: break-all;
+}
+.browser-origin.insecure::before {
+	content: "http ";
+	color: var(--amber);
+}
+.browser-thumb {
+	display: block;
+	margin: 4px 0;
+	padding: 0;
+	border: 1px solid var(--border-strong);
+	border-radius: 4px;
+	background: var(--bg-sunken);
+	cursor: zoom-in;
+	max-width: 320px;
+}
+.browser-thumb img {
+	display: block;
+	width: 100%;
+	height: auto;
+	border-radius: 4px;
+}
+.browser-lightbox {
+	position: fixed;
+	inset: 0;
+	z-index: 50;
+	background: rgba(0, 0, 0, 0.82);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	cursor: zoom-out;
+}
+.browser-lightbox:focus { outline: none; }
+.browser-lightbox img {
+	max-width: 96vw;
+	max-height: 94vh;
+	border: 1px solid var(--border-strong);
+}
+.browser-files {
+	margin: 4px 0 0;
+	padding-left: 18px;
+	font-size: 0.8125rem;
+}
+.browser-files a {
+	color: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+.browser-approval {
+	margin: 4px 0;
+	font-size: 0.8125rem;
+}
+/* Shares the column with the transcript: it gives way (and scrolls inside itself) before the chat is squeezed out. */
+.browser-live {
+	flex: 0 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	border-bottom: 1px solid var(--border);
+	background: var(--bg-raised);
+	padding: 4px 12px;
+}
+/* One line where it fits; on a phone the URL gets the first line to itself and the badges and actions wrap under it. */
+.browser-live-bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 12px;
+	align-items: center;
+	font-size: 0.8125rem;
+	min-width: 0;
+}
+.browser-live-main {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	flex: 1 1 16rem;
+	min-width: 0;
+}
+.browser-live-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px 10px;
+	white-space: nowrap;
+}
+.browser-live-meta .live-watch {
+	margin-left: auto;
+}
+.browser-live-url {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.live-badge {
+	font-size: 0.72rem;
+	padding: 0 6px;
+	border-radius: 999px;
+	border: 1px solid var(--border-strong);
+	color: var(--text-dim);
+	white-space: nowrap;
+}
+.live-badge.amber {
+	border-color: var(--amber);
+	color: var(--amber);
+}
+.live-passkey {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+	padding: 8px 12px;
+	border: 1px solid var(--amber-border);
+	border-radius: var(--radius);
+	background: var(--amber-bg);
+	font-size: 0.8125rem;
+	line-height: 1.4;
+}
+.live-passkey-dot {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--amber);
+	animation: live-passkey-breathe 2.4s ease-in-out infinite;
+}
+.live-passkey-text {
+	flex: 1 1 14rem;
+	min-width: 0;
+}
+@keyframes live-passkey-breathe {
+	50% {
+		opacity: 0.35;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.live-passkey-dot {
+		animation: none;
+	}
+}
+.live-stage {
+	padding: 6px 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+}
+.live-stage.live-full {
+	background: var(--bg);
+	padding: 6px;
+	height: 100%;
+	box-sizing: border-box;
+}
+/* Where the Fullscreen API is missing (iPhone Safari) or refused: a fixed overlay over the whole page. */
+.live-stage.live-overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 60;
+	height: 100dvh;
+	padding: max(6px, var(--safe-top)) max(6px, var(--safe-right)) max(6px, var(--safe-bottom)) max(6px, var(--safe-left));
+}
+.live-toolbar,
+.live-keybar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	align-items: center;
+	font-size: 0.8125rem;
+}
+.live-keybar {
+	flex-wrap: nowrap;
+	overflow-x: auto;
+}
+/* Keys keep their width (the bar scrolls): on a coarse pointer min-width 44px used to let "Shift" and "F1 · Ctrl+…" shrink into each other. */
+.live-keybar .live-btn {
+	flex: none;
+}
+.live-btn {
+	font: inherit;
+	font-size: 0.78rem;
+	padding: 2px 8px;
+	min-height: 26px;
+	border-radius: 4px;
+	border: 1px solid var(--border-strong);
+	background: var(--bg-sunken);
+	color: var(--text);
+	cursor: pointer;
+	white-space: nowrap;
+	touch-action: manipulation;
+}
+.live-btn.on {
+	border-color: var(--blue);
+	color: var(--blue);
+}
+.live-btn.on.amber {
+	border-color: var(--amber);
+	color: var(--amber);
+}
+.live-btn:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+/* "Fill from vault": a key and a label on the same 26 px / 44 px button as its neighbours, then one calm line of result. */
+.live-fill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.live-fill-icon {
+	flex: none;
+}
+/* Off (aria-disabled) is dimmed; waiting for the owner's answer is not: its text must stay readable (WCAG AA). */
+.live-fill[aria-disabled="true"] {
+	opacity: 0.5;
+	cursor: default;
+}
+.live-fill[aria-busy="true"] {
+	border-color: var(--amber);
+	color: var(--amber);
+	opacity: 1;
+}
+.live-fill-result {
+	flex: 1 1 100%;
+	order: 99;
+	padding: 2px 2px 0;
+	color: var(--text-dim);
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+.live-fill-result.ok {
+	color: var(--green);
+}
+.live-fill-result.warn {
+	color: var(--amber);
+}
+/* "Show the card" reads as a link at rest and on touch (no hover there): always underlined, in the line's own colour. */
+.live-fill-review {
+	color: inherit;
+	font-weight: 600;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+.live-scale {
+	min-width: 3.5em;
+	text-align: center;
+}
+.live-status {
+	margin-left: auto;
+}
+.live-status.amber {
+	color: var(--amber);
+}
+.live-scroller {
+	position: relative;
+	overflow: hidden;
+	/* Of what is left under the top bar, the bar and toolbars, and the composer, never the viewport's share alone. */
+	height: clamp(160px, calc(100dvh - 34rem), 640px);
+	border: 1px solid var(--border-strong);
+	background: var(--bg-sunken);
+	overscroll-behavior: contain;
+	user-select: none;
+	-webkit-user-select: none;
+}
+.live-full .live-scroller {
+	flex: 1;
+	height: auto;
+	min-height: 0;
+	max-height: none;
+}
+.live-scroller.controlling {
+	outline: 2px solid var(--amber);
+	outline-offset: -2px;
+}
+/* noVNC's full-window mouse-capture element: the live view captures pointers itself. */
+#noVNC_mouse_capture_elem {
+	display: none !important;
+	pointer-events: none !important;
+}
+/* The screen is sized to the remote and placed with a transform; the gesture layer sits on top of it. */
+.live-screen {
+	position: absolute;
+	left: 0;
+	top: 0;
+	transform-origin: 0 0;
+}
+.live-screen canvas {
+	touch-action: none;
+}
+.live-gesture {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	touch-action: none;
+}
+.live-cursor {
+	position: absolute;
+	left: 0;
+	top: 0;
+	z-index: 3;
+	pointer-events: none;
+}
+.live-hold-ring {
+	position: absolute;
+	width: 44px;
+	height: 44px;
+	margin-left: -22px;
+	margin-top: -22px;
+	border-radius: 999px;
+	border: 2px solid var(--amber);
+	pointer-events: none;
+	z-index: 3;
+}
+/* Pan position indicators: the thumb shows where the frame sits in the (possibly larger) screen. */
+.live-scrollbar-x,
+.live-scrollbar-y {
+	position: absolute;
+	z-index: 4;
+	pointer-events: none;
+}
+.live-scrollbar-x {
+	left: 0;
+	right: 0;
+	bottom: 0;
+	height: 4px;
+	background: var(--bg-sunken);
+}
+.live-scrollbar-y {
+	top: 0;
+	bottom: 0;
+	right: 0;
+	width: 4px;
+	background: var(--bg-sunken);
+}
+.live-scrollbar-x .live-scrollbar-thumb,
+.live-scrollbar-y .live-scrollbar-thumb {
+	position: absolute;
+	background: var(--text-dim);
+	border-radius: 2px;
+}
+.live-scrollbar-x .live-scrollbar-thumb {
+	top: 0;
+	height: 100%;
+}
+.live-scrollbar-y .live-scrollbar-thumb {
+	left: 0;
+	width: 100%;
+}
+/* Segmented control (Touch | Trackpad): the buttons share one border. */
+.live-seg {
+	display: inline-flex;
+	border: 1px solid var(--border-strong);
+	border-radius: 4px;
+	overflow: hidden;
+}
+.live-seg .live-btn {
+	border: 0;
+	border-radius: 0;
+}
+.live-seg .live-btn + .live-btn {
+	border-left: 1px solid var(--border-strong);
+}
+.live-seg .live-btn.on {
+	background: var(--bg-raised);
+}
+/* A modifier key held down (locked): filled so it reads as active. */
+.live-btn.locked {
+	background: var(--amber);
+	color: var(--bg);
+	border-color: var(--amber);
+}
+.live-paste {
+	display: flex;
+	gap: 6px;
+	align-items: stretch;
+}
+.live-paste textarea {
+	flex: 1;
+	min-width: 0;
+	font: inherit;
+	font-size: 0.8125rem;
+}
+/* The phone keyboard's target: focusable (so the on-screen keyboard opens) but out of sight. */
+.live-kbd {
+	position: fixed;
+	left: 0;
+	bottom: 0;
+	width: 1px;
+	height: 1px;
+	opacity: 0;
+	border: 0;
+	padding: 0;
+	resize: none;
+	font-size: max(16px, 1rem);
+}
+
+/* Touch targets: 44 px on a narrow screen and on any touch screen (a phone held sideways is wider than 760 px). */
+@media (max-width: 759px), (pointer: coarse) {
+	.live-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 44px;
+		min-width: 44px;
+		padding: 4px 12px;
+	}
+	.browser-live .link-like {
+		min-height: 44px;
+		min-width: 44px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0 6px;
+	}
+}
+
+@media (max-width: 759px) {
+	.browser-live-main {
+		flex-basis: 100%;
+	}
+	.browser-live-meta {
+		flex: 1 1 100%;
+	}
+	.live-passkey .live-btn {
+		flex: 1 1 100%;
+	}
+}

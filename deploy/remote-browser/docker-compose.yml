@@ -1,0 +1,68 @@
+# The browser gatekeeper on a second Docker host, reached by the server over SSH (Settings → Browser → remote gatekeeper).
+# Two services on this host:
+#   - gatekeeper: the same gatekeeper as ../../docker-compose.yml, the only service with the Docker socket.
+#   - gatekeeper-ssh: OpenSSH with one authorized key (the server's, AUTHORIZED_KEY) whose forced command
+#     (docker/gatekeeper-ssh/gk-shell) allows only the gatekeeper's start/stop/list, the session directories and the
+#     connections to the browser's DevTools/VNC sockets. No Docker socket, no forwarding.
+# Build the images on this host: docker/browser/build.sh, gatekeeper/build.sh image, docker/gatekeeper-ssh/build.sh.
+# Start:  AUTHORIZED_KEY="ssh-ed25519 AAAA..." docker compose -f deploy/remote-browser/docker-compose.yml up -d
+# Then paste the `[gatekeeper-ssh] host-key: ...` line from `docker compose logs gatekeeper-ssh` into Settings → Browser.
+#
+#   GK_SSH_BIND      address the SSH port is published on (127.0.0.1; set a VPN/LAN address to reach it from the server)
+#   GK_SSH_PORT      published SSH port (2224)
+#   AUTHORIZED_KEY   Jeffi's public key, shown in Settings → Browser (required)
+#   GK_IMAGE         the browser image (jeffi-browser:1)
+#   GK_MAX_SESSIONS  browsers at once (2)
+#   GK_VOLUME        real name of the sessions volume (jeffi-browser-sessions)
+services:
+  gatekeeper:
+    image: jeffi-gatekeeper:1
+    # Root only for /var/run/docker.sock; gid 1000 = gatekeeper-ssh's user, so the control socket (0660) is reachable
+    # by gk-shell without any capability. GK_ALLOW_UID defaults to 1000, the same user (SO_PEERCRED).
+    user: "0:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      # On a host where Docker's SELinux support is on, the docker.sock mount also needs: label=disable
+    network_mode: none
+    environment:
+      GK_IMAGE: ${GK_IMAGE:-jeffi-browser:1}
+      GK_VOLUME: ${GK_VOLUME:-jeffi-browser-sessions}
+      GK_MAX_SESSIONS: ${GK_MAX_SESSIONS:-2}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - gatekeeper-control:/run/gatekeeper
+    restart: unless-stopped
+    stop_grace_period: 5s
+
+  gatekeeper-ssh:
+    image: jeffi-gatekeeper-ssh:1
+    ports:
+      - "${GK_SSH_BIND:-127.0.0.1}:${GK_SSH_PORT:-2224}:2222"
+    environment:
+      AUTHORIZED_KEY: ${AUTHORIZED_KEY:?set AUTHORIZED_KEY to Jeffi's public key (Settings → Browser)}
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=16m
+      - /run/sshd:rw,nosuid,nodev,noexec,mode=0755,size=4m
+    # sshd's privilege separation (SETUID/SETGID/SYS_CHROOT), the entrypoint's chown of /sessions and key files.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, SYS_CHROOT, DAC_OVERRIDE]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - gatekeeper-ssh-keys:/etc/ssh/keys       # the host key, kept so the pinned key in the server stays valid
+      - gatekeeper-control:/run/gatekeeper      # the gatekeeper's control socket
+      - browser-sessions:/sessions              # run/ and files/ of each browser session, shared with the browsers
+    depends_on:
+      - gatekeeper
+    restart: unless-stopped
+    stop_grace_period: 5s
+
+volumes:
+  gatekeeper-control:
+  gatekeeper-ssh-keys:
+  # Dedicated: the gatekeeper mounts only <session>/run and <session>/files of it into a browser, by volume subpath.
+  browser-sessions:
+    name: ${GK_VOLUME:-jeffi-browser-sessions}

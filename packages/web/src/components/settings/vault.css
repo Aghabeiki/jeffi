@@ -1,0 +1,168 @@
+/* Settings → Vault (VaultScreen.tsx); builds on settings.css (provs, ep-grid, key-editor, src-badge). */
+
+.vault-row .prov-name {
+	min-width: 14ch;
+	color: var(--text-dim);
+	font-size: 0.8125rem;
+}
+
+.vault-row .prov-line > span:not(.prov-name):not(.prov-actions) {
+	font-size: 0.85rem;
+	overflow-wrap: anywhere;
+	min-width: 0;
+}
+
+.ep-error.vault-flat {
+	padding-left: 0;
+	margin-top: 8px;
+}
+
+.vault-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px 14px;
+	margin-top: 10px;
+}
+
+.vault-actions-inline {
+	margin-top: 0;
+}
+
+.vault-servers {
+	border: 0;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+}
+
+.vault-radio {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 32px;
+	font-size: 0.85rem;
+	cursor: pointer;
+}
+
+.vault-radio input {
+	accent-color: var(--accent);
+	width: 16px;
+	height: 16px;
+	margin: 0;
+}
+
+.vault-servers:disabled .vault-radio {
+	color: var(--text-dim);
+	cursor: default;
+}
+
+.vault-login {
+	margin-top: 4px;
+}
+
+.vault-policy {
+	border: 0;
+	margin: 0;
+	padding: 0;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.vault-folders {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.vault-label {
+	text-align: left;
+}
+
+.vault-folder {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.vault-folder input {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.vault-first {
+	font-size: 0.75rem;
+	white-space: nowrap;
+}
+
+.vault-add {
+	align-self: flex-start;
+}
+
+.vault-warn {
+	margin: 4px 0 0;
+	font-size: 0.78rem;
+	line-height: 1.45;
+}
+
+.vault-numbers {
+	grid-template-columns: 190px 110px;
+	justify-content: start;
+}
+
+.vault-numbers .ep-field {
+	text-align: left;
+}
+
+@media (max-width: 759px) {
+	.vault-row .prov-name {
+		min-width: 12ch;
+	}
+	.vault-numbers {
+		grid-template-columns: 1fr;
+	}
+	.vault-first {
+		display: none;
+	}
+	.vault-login .vault-actions-inline {
+		margin-top: 6px;
+	}
+	.vault-login > span:empty {
+		display: none;
+	}
+}
+
+.vault-modes {
+	margin-bottom: 10px;
+}
+
+.settings-hint.vault-flat-hint {
+	margin: 0;
+	font-size: 0.78rem;
+}
+
+.vault-note {
+	font-size: 0.78rem;
+	overflow-wrap: anywhere;
+	min-width: 0;
+}
+
+.vault-pick {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem 0.8rem;
+	align-items: center;
+	margin-top: 0.3rem;
+}
+
+@media (max-width: 759px), (pointer: coarse) {
+	.vault-radio {
+		min-height: 44px;
+	}
+}

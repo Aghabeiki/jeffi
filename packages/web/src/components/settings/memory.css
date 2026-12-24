@@ -1,0 +1,74 @@
+/* Settings → Memory (MemoryScreen.tsx); builds on agents.css (rows, form, chips, actions) and settings.css (src-badge). Phone first. */
+
+.mem-filters {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 6px 0 8px;
+}
+
+.mem-filters input,
+.mem-filters select {
+	min-width: 0;
+	padding: 0 8px;
+}
+
+.mem-search {
+	flex: 1 1 220px;
+}
+
+.mem-filters select {
+	flex: 0 1 160px;
+}
+
+.mem-status {
+	margin-bottom: 8px;
+}
+
+.mem-badge-unverified {
+	color: var(--amber);
+	border-color: var(--amber-border);
+}
+
+.mem-badge-archived {
+	color: var(--text-faint);
+}
+
+.mem-title {
+	margin: 0 0 10px;
+	overflow-wrap: anywhere;
+}
+
+.mem-callout {
+	padding: 8px 10px;
+	border: 1px solid var(--amber-border);
+	background: var(--amber-bg);
+	border-radius: var(--radius);
+}
+
+.mem-body {
+	background: var(--bg-sunken);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	padding: 8px 12px;
+	overflow-wrap: anywhere;
+	max-height: 50vh;
+	overflow: auto;
+}
+
+.mem-kinds {
+	flex-wrap: wrap;
+}
+
+.mem-kinds .agents-choice {
+	flex: 1 1 calc(50% - 6px);
+}
+
+@media (min-width: 560px) {
+	.mem-kinds .agents-choice {
+		flex: 1 1 0;
+	}
+	.mem-filters select {
+		flex: 0 0 160px;
+	}
+}

@@ -1,0 +1,71 @@
+/* Settings → MCP servers: the package install, OAuth and suggested-variable parts (McpEditorFields.tsx, McpServerNotes.tsx); builds on settings.css. */
+.mcp-allow-build {
+	grid-column: 1 / -1;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	padding-left: 132px;
+}
+.mcp-oauth-secret {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 4px;
+	min-width: 0;
+}
+.mcp-oauth-secret input {
+	width: 100%;
+}
+.mcp-oauth-offer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin: 4px 0 0;
+}
+.ep-editor .mcp-oauth-offer {
+	padding-left: 132px;
+}
+.prov-sub-row {
+	align-items: center;
+	flex-wrap: wrap;
+}
+.mcp-chips {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+.mcp-chip,
+.btn-ghost.mcp-chip {
+	font-size: 0.72rem;
+	border-radius: 999px;
+	border-color: var(--border);
+}
+.btn-ghost.mcp-chip:hover:not(:disabled) {
+	border-color: var(--border-strong);
+	color: var(--text);
+}
+@media (max-width: 759px) {
+	.mcp-allow-build,
+	.ep-editor .mcp-oauth-offer {
+		padding-left: 0;
+	}
+	[data-testid="mcp-signin"] .btn-small {
+		min-height: 44px;
+	}
+}
+
+/* The "this package is an MCP server" note of a Packages row: text above, the action under it (never squeezed beside it). */
+.package-mcp {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 4px 0;
+	font-size: 0.78rem;
+}
+
+.package-mcp > p {
+	margin: 0;
+}

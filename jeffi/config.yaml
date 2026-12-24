@@ -1,0 +1,31 @@
+# Home Assistant OS add-on: the server image as-is, its data in the add-on's /data (jeffi.sqlite, bw, browser files).
+# No Docker API and no privileges; the browser, if wanted, runs on another Docker host (deploy/remote-browser).
+name: Jeffi
+slug: jeffi
+description: "Home-first AI agent for Home Assistant & Homelab with multi-user household roles, undoable automations, Assist voice bridge, and optional remote browser"
+version: "1.0.0"
+url: "https://github.com/Aghabeiki/jeffi"
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+image: "ghcr.io/aghabeiki/jeffi"
+ingress: true
+ingress_port: 7422
+homeassistant_api: true
+panel_icon: "mdi:fireplace"
+panel_title: "Jeffi"
+# Every household member sees the panel; Jeffi itself decides what each account may do.
+panel_admin: false
+watchdog: "http://[HOST]:[PORT:7420]/api/health"
+ports:
+  "7420/tcp": 7424
+ports_description:
+  "7420/tcp": "Jeffi web UI and WebSocket API"
+options:
+  origins: []
+schema:
+  origins:
+    - "url?"

@@ -1,0 +1,136 @@
+#!/bin/sh
+# The forced command for the server's key: the fixed command set of packages/server/src/browser/remote-backend.ts.
+set -eu
+umask 077
+
+GK_SOCK=/run/gatekeeper/gatekeeper.sock
+
+fail() {
+	echo "$1" >&2
+	exit 1
+}
+
+valid_session() {
+	printf '%s' "$1" | grep -Eq '^[a-z0-9]{8,40}$'
+}
+
+# The shapes gatekeeper/src/locale.rs accepts (it checks again): an IANA zone name and a BCP 47 language tag.
+valid_time_zone() {
+	[ "${#1}" -le 40 ] && printf '%s' "$1" | grep -Eq '^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}$'
+}
+
+valid_language() {
+	[ "${#1}" -le 20 ] && printf '%s' "$1" | grep -Eq '^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$'
+}
+
+valid_guid() {
+	[ "$1" != "." ] && [ "$1" != ".." ] && printf '%s' "$1" | grep -Eq '^[A-Za-z0-9._-]{1,80}$'
+}
+
+# A hex-encoded file name, decoded; refuses anything that is not a plain base name.
+decode_name() {
+	printf '%s' "$1" | grep -Eq '^[0-9a-fA-F]{2,240}$' || return 1
+	[ $(( ${#1} % 2 )) -eq 0 ] || return 1
+	decoded=$(printf '%s' "$1" | xxd -r -p) || return 1
+	[ -n "$decoded" ] || return 1
+	# Command substitution drops NUL bytes and trailing newlines: a name that lost any is not the name that was sent.
+	length=$(printf '%s' "$decoded" | wc -c)
+	[ "$length" -le 120 ] && [ "$length" -eq $(( ${#1} / 2 )) ] || return 1
+	case "$decoded" in
+		.* | */* | *\\* | *[[:cntrl:]]*) return 1 ;;
+	esac
+	printf '%s' "$decoded"
+}
+
+cmd="${SSH_ORIGINAL_COMMAND:-}"
+# Every argument is plain printable text: no control character (newline, tab, escape, ...) anywhere in the command.
+case "$cmd" in
+	*[[:cntrl:]]*) fail "forbidden command" ;;
+esac
+# Word-split on spaces only, no globbing: every accepted argument is validated below.
+set -f
+# shellcheck disable=SC2086
+set -- $cmd
+set +f
+
+case "${1:-}:$#" in
+	gk:2)
+		[ "$2" = "list" ] || fail "forbidden command"
+		printf 'list\n' | socat -T 10 - "UNIX-CONNECT:$GK_SOCK"
+		;;
+	gk:3)
+		[ "$2" = "stop" ] || fail "forbidden command"
+		valid_session "$3" || fail "bad session"
+		printf 'stop %s\n' "$3" | socat -T 65 - "UNIX-CONNECT:$GK_SOCK"
+		;;
+	gk:5)
+		[ "$2" = "start" ] || fail "forbidden command"
+		valid_session "$3" || fail "bad session"
+		valid_time_zone "$4" || fail "bad time zone"
+		valid_language "$5" || fail "bad language"
+		printf 'start %s %s %s\n' "$3" "$4" "$5" | socat -T 65 - "UNIX-CONNECT:$GK_SOCK"
+		;;
+	prep:2)
+		s="$2"
+		valid_session "$s" || fail "bad session"
+		rm -rf "/sessions/$s/run"
+		mkdir -p -m 0700 "/sessions/$s/run" "/sessions/$s/files/downloads" "/sessions/$s/files/uploads"
+		cat > "/sessions/$s/run/vnc.pass"
+		if [ -s "/sessions/$s/run/vnc.pass" ]; then
+			chmod 0600 "/sessions/$s/run/vnc.pass"
+		else
+			rm -f "/sessions/$s/run/vnc.pass"
+		fi
+		;;
+	wait-ready:2)
+		s="$2"
+		valid_session "$s" || fail "bad session"
+		i=0
+		while [ ! -S "/sessions/$s/run/cdp.sock" ] && [ "$i" -lt 300 ]; do
+			sleep 0.1
+			i=$((i + 1))
+		done
+		[ -S "/sessions/$s/run/cdp.sock" ] || fail "browser not ready"
+		if [ -S "/sessions/$s/run/vnc.sock" ]; then echo "screen=1"; else echo "screen=0"; fi
+		rm -f "/sessions/$s/run/vnc.pass"
+		;;
+	connect:3)
+		s="$2"
+		valid_session "$s" || fail "bad session"
+		case "$3" in cdp | vnc) ;; *) fail "forbidden command" ;; esac
+		[ -S "/sessions/$s/run/$3.sock" ] || fail "no such socket"
+		exec socat - "UNIX-CONNECT:/sessions/$s/run/$3.sock"
+		;;
+	clean:2)
+		s="$2"
+		valid_session "$s" || fail "bad session"
+		rm -rf "/sessions/$s/run"
+		;;
+	put-upload:3)
+		s="$2"
+		valid_session "$s" || fail "bad session"
+		name=$(decode_name "$3") || fail "bad file name"
+		mkdir -p -m 0700 "/sessions/$s/files/uploads"
+		cat > "/sessions/$s/files/uploads/$name"
+		chmod 0600 "/sessions/$s/files/uploads/$name"
+		;;
+	get-download:3)
+		s="$2"
+		guid="$3"
+		valid_session "$s" || fail "bad session"
+		valid_guid "$guid" || fail "bad download"
+		[ -f "/sessions/$s/files/downloads/$guid" ] || fail "no such download"
+		cat "/sessions/$s/files/downloads/$guid"
+		rm -f "/sessions/$s/files/downloads/$guid"
+		;;
+	rm-download:3)
+		s="$2"
+		guid="$3"
+		valid_session "$s" || fail "bad session"
+		valid_guid "$guid" || fail "bad download"
+		rm -f "/sessions/$s/files/downloads/$guid"
+		;;
+	*)
+		fail "forbidden command"
+		;;
+esac

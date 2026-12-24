@@ -1,0 +1,341 @@
+/* ------------------------------------------------------------------ the draft card in the chat and the review sheet */
+
+.draft-card {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+	margin: 8px 0;
+	padding: 14px 16px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--bg-raised);
+	overflow-wrap: anywhere;
+}
+
+.draft-card p,
+.draft-card h3,
+.draft-card h4,
+.review-content p,
+.review-content h3,
+.review-content h4,
+.review-foot p {
+	margin: 0;
+}
+
+.draft-head,
+.review-title,
+.review-section-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px 12px;
+}
+
+.draft-kicker,
+.review-group {
+	margin: 0;
+}
+
+.draft-kicker {
+	color: var(--accent);
+}
+
+/* A text of the agent keeps its spaces: two that differ must not look alike. */
+.draft-change,
+.draft-same,
+.review-value {
+	white-space: pre-wrap;
+}
+
+.review-settings.update .diff-same .review-value {
+	color: var(--text-dim);
+}
+
+/* Approve before its second is over: the same button, filling up. */
+.review-approve {
+	position: relative;
+	overflow: hidden;
+}
+
+.review-approve[aria-disabled="true"] {
+	cursor: default;
+	opacity: 0.6;
+}
+
+.approve-fill {
+	position: absolute;
+	inset: auto 0 0;
+	height: 3px;
+	background: currentColor;
+	transform-origin: left;
+	animation: approve-fill 1s linear forwards;
+}
+
+@keyframes approve-fill {
+	from {
+		transform: scaleX(0);
+	}
+}
+
+.draft-hint {
+	display: block;
+}
+
+.draft-field {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.draft-name {
+	font-size: 1.15rem;
+}
+
+.review-sign,
+.review-over {
+	font-weight: 700;
+}
+
+.review-compared,
+.diff-whole {
+	margin: 0;
+}
+
+.draft-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 10px;
+}
+
+.chip-attention {
+	color: var(--amber);
+	border-color: var(--amber-border);
+	background: var(--amber-bg);
+}
+
+.chip-ok {
+	color: var(--green);
+	border-color: currentColor;
+}
+
+.review-warning {
+	padding: 8px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--bg-sunken);
+}
+
+/* A changed line: the sign says it, the colour helps. */
+.draft-change.diff-add,
+.review-row.diff-add,
+.diff-view .diff-add {
+	background: color-mix(in srgb, var(--green) 14%, transparent);
+}
+
+.draft-change.diff-del,
+.review-row.diff-del,
+.diff-view .diff-del {
+	background: color-mix(in srgb, var(--red) 14%, transparent);
+}
+
+.draft-change {
+	padding: 0 6px;
+}
+
+/* ---- the sheet ---- */
+
+.overlay.review-overlay {
+	display: flex;
+	justify-content: flex-end;
+	align-items: stretch;
+	padding: 0;
+}
+
+.review-sheet {
+	display: flex;
+	flex-direction: column;
+	width: min(720px, 100%);
+	height: 100%;
+	padding-top: var(--safe-top);
+	border-left: 1px solid var(--border);
+	background: var(--bg-raised);
+}
+
+.review-scroll {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	overflow-x: hidden;
+	overscroll-behavior: contain;
+}
+
+.review-content {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 12px 20px 20px;
+	overflow-wrap: anywhere;
+}
+
+.review-content > * {
+	min-width: 0;
+}
+
+.review-content .applet-bar {
+	margin: 0;
+}
+
+.review-title h3 {
+	font-size: 1.3rem;
+}
+
+.review-settings {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+}
+
+.review-row {
+	display: grid;
+	grid-template-columns: 16ch minmax(0, 1fr);
+	gap: 0 12px;
+	padding: 2px 10px;
+}
+
+.review-settings.update .review-row {
+	grid-template-columns: 1ch 16ch minmax(0, 1fr);
+}
+
+.review-row.first + .review-row.first,
+.review-settings:not(.update) .review-row.first:not(:first-child) {
+	border-top: 1px solid var(--border);
+}
+
+.review-group.repeat {
+	visibility: hidden;
+}
+
+.review-content .code-box {
+	margin-top: 4px;
+}
+
+.review-content .code-box-head h4 {
+	font-size: 0.9rem;
+}
+
+.diff-view .code-line {
+	--gutter: calc(7ch + 36px);
+}
+
+/* Old number, new number, sign. */
+.diff-view .code-line::before {
+	content: attr(data-old);
+	width: calc(3ch + 8px);
+	padding-right: 0;
+}
+
+.diff-view .code-line::after {
+	content: attr(data-new) "\a0\a0" attr(data-sign);
+	position: absolute;
+	top: 0;
+	left: calc(3ch + 8px);
+	box-sizing: border-box;
+	width: calc(4ch + 28px);
+	padding-right: 8px;
+	text-align: right;
+	text-indent: 0;
+	white-space: pre;
+	color: var(--text-dim);
+}
+
+.diff-word {
+	user-select: none;
+}
+
+.review-foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 10px;
+	padding: 12px 20px;
+	padding-bottom: max(12px, var(--safe-bottom));
+	border-top: 1px solid var(--border);
+}
+
+.review-error {
+	width: 100%;
+}
+
+.review-below {
+	order: 1;
+	margin-left: auto;
+}
+
+@media (max-width: 759px) {
+	.review-sheet {
+		width: 100%;
+		border-left: 0;
+	}
+	.review-content {
+		padding: 10px 12px 16px;
+	}
+	.review-foot {
+		padding-left: 12px;
+		padding-right: 12px;
+	}
+	.review-sheet .icon-btn {
+		min-width: 44px;
+		min-height: 44px;
+	}
+	.review-row,
+	.review-settings.update .review-row {
+		grid-template-columns: 1ch minmax(0, 1fr);
+	}
+	.review-settings:not(.update) .review-row {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.review-settings.update .review-value {
+		grid-column: 2;
+	}
+	.review-group.repeat {
+		display: none;
+	}
+	.review-below {
+		order: -1;
+		width: 100%;
+		margin: 0;
+	}
+	.draft-actions .btn,
+	.review-foot .btn,
+	.draft-actions .confirm-inline .btn,
+	.review-foot .confirm-inline .btn {
+		min-height: 44px;
+	}
+	.review-approve,
+	.draft-actions > .btn-primary {
+		flex: 1;
+	}
+	.review-note,
+	.draft-actions > .small {
+		width: 100%;
+	}
+	/* Three digits each and the sign, so that the two numbers never run together. */
+	.diff-view .code-line {
+		--gutter: calc(8ch + 12px);
+		padding-right: 6px;
+	}
+	.diff-view .code-line::before {
+		width: calc(3ch + 4px);
+	}
+	.diff-view .code-line::after {
+		content: attr(data-new) "\a0" attr(data-sign);
+		left: calc(3ch + 4px);
+		width: calc(5ch + 8px);
+		padding-right: 6px;
+	}
+}

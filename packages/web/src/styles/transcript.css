@@ -1,0 +1,242 @@
+/* ------------------------------------------------------------------ transcript */
+
+.transcript {
+	flex: 1;
+	min-height: 7rem; /* an open live view above it never crushes the chat to nothing */
+	position: relative;
+}
+
+.scroller {
+	height: 100%;
+	scrollbar-width: thin;
+	scrollbar-color: var(--border-strong) transparent;
+	overflow-anchor: none;
+}
+
+.row {
+	max-width: var(--col);
+	margin: 0 auto;
+	padding: 6px 24px;
+}
+
+.list-edge {
+	max-width: var(--col);
+	margin: 0 auto;
+	padding: 18px 24px 8px;
+	font-size: 0.78rem;
+	text-align: center;
+}
+
+.list-foot {
+	height: 14px;
+}
+
+/* Detached (a window that stops short of the latest): "Back to latest" floats over the end, so the last row stays clear of it. */
+.list-foot-pill {
+	height: 64px;
+}
+
+.marker {
+	display: inline-block;
+	width: 2ch;
+	flex: none;
+	font-size: 1.0625rem;
+	line-height: calc(var(--fs) * var(--lh));
+	vertical-align: top;
+}
+
+.marker-said {
+	color: var(--accent);
+}
+.marker-ok {
+	color: var(--green);
+}
+.marker-error {
+	color: var(--red);
+}
+.marker-running,
+.marker-pending,
+.marker-streaming {
+	color: var(--text-dim);
+	animation: blink 1s steps(2, start) infinite;
+}
+.marker-sleeping {
+	color: var(--amber);
+}
+
+.connector {
+	color: var(--text-faint);
+	width: 2ch;
+	flex: none;
+	display: inline-block;
+	text-align: right;
+	padding-right: 0.6ch;
+	user-select: none;
+}
+
+/* user prompt */
+.row-user {
+	padding-top: 16px;
+	padding-bottom: 8px;
+}
+
+.prompt-box {
+	display: flex;
+	gap: 1ch;
+	align-items: flex-start;
+	background: var(--bg-raised);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	padding: 8px 12px;
+}
+
+.caret {
+	color: var(--text-dim);
+	flex: none;
+	user-select: none;
+}
+
+.prompt-text {
+	flex: 1;
+	min-width: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.prompt-time {
+	flex: none;
+	font-size: 0.72rem;
+	color: var(--text-faint);
+	padding-top: 2px;
+}
+
+/* Rewind, on a person's own message: the quiet Copy button of a code block, shown like a chat row's menu button. */
+.prompt-rewind {
+	flex: none;
+	margin: -3px 0; /* the box keeps its height */
+	opacity: 0;
+}
+
+.row-user:hover .prompt-rewind,
+.prompt-rewind:focus-visible {
+	opacity: 1;
+}
+
+@media (hover: none) {
+	.prompt-rewind {
+		opacity: 1;
+	}
+}
+
+/* The 44 px target reaches into the box's padding: the box keeps its height. */
+@media (max-width: 759px), (pointer: coarse) {
+	.prompt-rewind {
+		margin: -11px -12px -11px 0;
+		padding-inline: 12px;
+	}
+}
+
+.rewind-quote {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	overflow: hidden;
+	white-space: pre-wrap;
+}
+
+.prompt-trigger {
+	border-style: dashed;
+}
+
+.user-source {
+	font-size: 0.75rem;
+	color: var(--text-dim);
+	margin: 0 0 4px 2px;
+}
+
+.user-source::before {
+	content: "⚡ ";
+	color: var(--accent);
+}
+
+/* A person's name in a household chat: the same label, without the trigger bolt. */
+.user-author::before {
+	content: none;
+}
+
+.outgoing .prompt-box {
+	opacity: 0.6;
+}
+
+.outgoing.failed .prompt-box {
+	opacity: 1;
+	border-color: color-mix(in srgb, var(--red) 50%, transparent);
+}
+
+.outgoing-error {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	margin-top: 6px;
+	font-size: 0.85rem;
+	flex-wrap: wrap;
+}
+
+/* assistant */
+.said {
+	display: flex;
+	align-items: flex-start;
+}
+
+.said .md {
+	flex: 1;
+	min-width: 0;
+}
+
+.streaming .md > :last-child::after {
+	content: "▍";
+	color: var(--accent);
+	animation: blink 1s steps(2, start) infinite;
+	margin-left: 1px;
+}
+
+.stopped {
+	display: flex;
+	font-size: 0.85rem;
+	margin-top: 2px;
+	/* provider errors are long unbroken JSON */
+	overflow-wrap: anywhere;
+	min-width: 0;
+}
+
+.thinking {
+	margin: 2px 0 6px;
+}
+
+.thinking-head {
+	color: var(--text-faint);
+	font-style: italic;
+	font-size: 0.85rem;
+	border-radius: 4px;
+}
+
+.thinking-head:hover {
+	color: var(--text-dim);
+}
+
+.thinking-toggle {
+	font-style: normal;
+	font-size: 0.72rem;
+}
+
+.thinking-body {
+	color: var(--text-dim);
+	font-style: italic;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	border-left: 2px solid var(--border);
+	padding: 2px 0 2px 12px;
+	margin: 4px 0 4px 0.5ch;
+	font-size: 0.85rem;
+}
+

@@ -1,0 +1,256 @@
+/* Episodes on a primary timeline: inline fold dividers (Transcript.tsx) and the right-edge minimap (EpisodeMinimap.tsx). */
+
+/* Category tint: one custom property every episode element reads. */
+.ep-cat-change {
+	--ep-tint: var(--accent);
+}
+.ep-cat-diagnosis {
+	--ep-tint: var(--blue);
+}
+.ep-cat-setup,
+.ep-cat-decision {
+	--ep-tint: var(--green);
+}
+.ep-cat-personal {
+	--ep-tint: var(--amber);
+}
+.ep-cat-routine {
+	--ep-tint: var(--text-faint);
+}
+
+.ep-dot {
+	flex: none;
+	width: 0.45rem;
+	height: 0.45rem;
+	border-radius: 50%;
+	background: var(--ep-tint, var(--text-faint));
+}
+
+/* ------------------------------------------------------------------ inline divider */
+
+.ep-row {
+	padding-top: 14px;
+	padding-bottom: 14px;
+}
+
+.ep-divider {
+	display: flex;
+	align-items: center;
+	gap: 1ch;
+	font-size: 0.78rem;
+	color: var(--text-dim);
+	min-width: 0;
+}
+
+.ep-line {
+	flex: 1 1 24px;
+	min-width: 16px;
+	height: 1px;
+	background: var(--border);
+}
+
+.ep-date {
+	flex: none;
+	color: var(--text-faint);
+	font-variant-numeric: tabular-nums;
+}
+
+.ep-sep {
+	flex: none;
+	color: var(--text-faint);
+}
+
+.ep-hint {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--text);
+}
+
+.ep-toggle {
+	flex: none;
+	padding: 1px 6px;
+	border-radius: var(--radius);
+	color: var(--text-faint);
+	font-size: 0.72rem;
+}
+
+.ep-toggle:hover,
+.ep-toggle[aria-expanded="true"] {
+	color: var(--text);
+	background: var(--bg-hover);
+}
+
+.ep-summary {
+	margin: 8px 0 0 calc(24px + 2ch);
+	padding: 8px 12px;
+	border-left: 2px solid var(--ep-tint, var(--border-strong));
+	background: var(--bg-raised);
+	border-radius: 0 var(--radius) var(--radius) 0;
+	font-size: 0.8125rem;
+	color: var(--text-dim);
+	animation: rise 0.18s var(--ease);
+}
+
+.ep-routine .ep-divider {
+	color: var(--text-faint);
+	font-size: 0.72rem;
+}
+
+/* ------------------------------------------------------------------ minimap */
+
+.ep-map {
+	position: absolute;
+	top: 12px;
+	bottom: 12px;
+	right: 14px;
+	width: 14px;
+	z-index: 6;
+	transition: width 0.15s var(--ease), opacity 0.2s var(--ease);
+}
+
+.transcript-timeline .row {
+	padding-right: 36px;
+}
+
+.ep-map:hover,
+.ep-map-drag,
+.ep-map:focus-within {
+	width: 20px;
+}
+
+.ep-rail {
+	position: absolute;
+	inset: 0;
+	cursor: pointer;
+	touch-action: none;
+	user-select: none;
+}
+
+/* The quiet spine the ticks hang on. */
+.ep-rail::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 50%;
+	width: 1px;
+	background: var(--border);
+}
+
+/* Each tick is an 8px-tall hit target with a 3px bar drawn inside it. */
+.ep-tick {
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: 8px;
+	margin-top: -4px;
+	padding: 0;
+	background: transparent;
+	border-radius: 2px;
+}
+
+.ep-tick::before {
+	content: "";
+	position: absolute;
+	top: 2.5px;
+	left: 3px;
+	right: 3px;
+	height: 3px;
+	border-radius: 2px;
+	background: var(--ep-tint);
+	opacity: 0.55;
+	transition: opacity 0.15s var(--ease), left 0.15s var(--ease), right 0.15s var(--ease);
+}
+
+.ep-tick-active::before {
+	opacity: 1;
+	left: 1px;
+	right: 1px;
+}
+
+.ep-tick-hover::before,
+.ep-tick:focus-visible::before {
+	opacity: 1;
+	left: 0;
+	right: 0;
+	top: 2px;
+	height: 4px;
+}
+
+.ep-tick:focus-visible {
+	outline: none;
+	box-shadow: var(--focus);
+}
+
+.ep-preview {
+	position: absolute;
+	right: calc(100% + 8px);
+	width: max-content;
+	max-width: min(260px, 72vw);
+	transform: translateY(-50%);
+	padding: 7px 10px;
+	background: var(--bg-raised);
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius);
+	box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+	pointer-events: none;
+	animation: ep-fade 0.12s var(--ease);
+}
+
+.ep-preview-head {
+	display: flex;
+	align-items: center;
+	gap: 1ch;
+	font-size: 0.72rem;
+	color: var(--text-faint);
+	white-space: nowrap;
+}
+
+.ep-preview-cat {
+	color: var(--ep-tint);
+}
+
+.ep-preview-hint {
+	margin-top: 2px;
+	font-size: 0.8125rem;
+	line-height: 1.4;
+	color: var(--text);
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
+@keyframes ep-fade {
+	from {
+		opacity: 0;
+	}
+}
+
+/* Phones: a dimmed 22px scrub strip that brightens while scrolling or touched; rows keep clear of it. */
+@media (max-width: 700px) {
+	.ep-map {
+		right: 0;
+		width: 22px;
+		opacity: 0.45;
+		pointer-events: auto;
+	}
+	.ep-map:hover,
+	.ep-map-drag,
+	.ep-map:focus-within {
+		width: 22px;
+	}
+	.ep-map-live,
+	.ep-map:focus-within {
+		opacity: 1;
+	}
+	.transcript-timeline .row {
+		padding-right: 30px;
+	}
+	.ep-summary {
+		margin-left: 12px;
+	}
+}

@@ -1,0 +1,21 @@
+{
+  "PasswordManagerEnabled": false,
+  "AutofillAddressEnabled": false,
+  "AutofillCreditCardEnabled": false,
+  "BrowserSignin": 0,
+  "SyncDisabled": true,
+  "MetricsReportingEnabled": false,
+  "DefaultBrowserSettingEnabled": false,
+  "PromptForDownloadLocation": false,
+  "BrowserGuestModeEnabled": false,
+  "BrowserAddPersonEnabled": false,
+  "PrintingEnabled": false,
+  "CommandLineFlagSecurityWarningsEnabled": false,
+  "ShowHomeButton": false,
+  "NewTabPageLocation": "about:blank",
+  "HomepageLocation": "about:blank",
+  "HomepageIsNewTabPage": false,
+  "RestoreOnStartup": 5,
+  "URLBlocklist": ["file://*", "devtools://*", "view-source:*", "javascript://*", "chrome://*"],
+  "URLAllowlist": ["chrome://newtab", "chrome://new-tab-page", "chrome-extension://*"]
+}

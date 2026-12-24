@@ -1,0 +1,13 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreExportsUsedInFile": true,
+  "ignore": ["packages/server/src/guard/vendor/unbash/**", "packages/server/test/fixtures/**", "packages/web/public/sw.js"],
+  "rules": { "files": "error", "dependencies": "error", "devDependencies": "error", "unlisted": "error", "unresolved": "error", "binaries": "off", "exports": "error", "types": "error", "nsExports": "off", "nsTypes": "off", "enumMembers": "off", "duplicates": "off" },
+  "workspaces": {
+    ".": { "entry": ["architecture/capabilities.ts"], "project": ["architecture/**/*.ts", "scripts/**/*.ts"] },
+    "packages/shared": {},
+    "packages/server": { "entry": ["src/auth/cli.ts", "test/**/*.test.ts"] },
+    "packages/web": { "entry": ["src/main.tsx", "src/**/*.test.ts"] },
+    "packages/e2e": { "entry": ["tests/**/*.ts"] }
+  }
+}

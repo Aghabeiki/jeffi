@@ -1,0 +1,67 @@
+/* Settings → Terminal: the hint line, the quick-action bar and the xterm viewport (fixed height so the fit addon has a box). */
+.term-hint {
+	margin: 0 0 10px;
+	max-width: 70ch;
+}
+
+.term-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 10px;
+}
+
+.term-status {
+	font-size: 0.78rem;
+	border-radius: 999px;
+	padding: 2px 10px;
+	background: rgba(127, 127, 127, 0.15);
+}
+
+.term-status-connected {
+	color: var(--green);
+}
+
+.term-status-connecting {
+	color: var(--amber);
+}
+
+.term-status-exited,
+.term-status-disabled,
+.term-status-closed {
+	color: var(--red);
+}
+
+.term-actions {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.term-paste {
+	display: flex;
+	gap: 6px;
+	margin-bottom: 10px;
+}
+
+.term-paste input {
+	flex: 1;
+	min-width: 0;
+}
+
+.term-host {
+	height: min(55vh, 460px);
+	min-height: 260px;
+	width: 100%;
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	padding: 4px;
+	box-sizing: border-box;
+	background: var(--bg-sunken);
+}
+
+.term-host .xterm {
+	height: 100%;
+}

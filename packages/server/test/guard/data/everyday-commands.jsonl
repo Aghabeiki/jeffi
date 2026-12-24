@@ -1,0 +1,235 @@
+{"command":"bun test","expect":"allow"}
+{"command":"bun run build","expect":"allow"}
+{"command":"npm ci","expect":"allow"}
+{"command":"npm run lint -- --fix","expect":"allow"}
+{"command":"pnpm install --frozen-lockfile","expect":"allow"}
+{"command":"cargo build --release","expect":"allow"}
+{"command":"cargo test -p parser","expect":"allow"}
+{"command":"go test ./...","expect":"allow"}
+{"command":"make -j6","expect":"allow"}
+{"command":"python3 -m pytest -q tests/test_api.py","expect":"allow"}
+{"command":"uv run pytest -x","expect":"allow"}
+{"command":"tsc --noEmit -p .","expect":"allow"}
+{"command":"node scripts/gen-types.mjs","expect":"allow"}
+{"command":"mkdir -p src/components/ui","expect":"allow"}
+{"command":"touch src/new-file.ts","expect":"allow"}
+{"command":"rm -rf dist","expect":"allow"}
+{"command":"rm -rf node_modules/.cache build","expect":"allow"}
+{"command":"rm src/old.test.ts","expect":"allow"}
+{"command":"mv src/a.ts src/b.ts","expect":"allow"}
+{"command":"cp README.md docs/README.copy.md","expect":"allow"}
+{"command":"git commit -m \"Add parser tests\"","expect":"allow"}
+{"command":"git checkout -b feature/login-form","expect":"allow"}
+{"command":"git switch main","expect":"allow"}
+{"command":"git fetch origin","expect":"allow"}
+{"command":"git pull --rebase origin main","expect":"allow"}
+{"command":"git rebase origin/main","expect":"allow"}
+{"command":"git stash push -m wip","expect":"allow"}
+{"command":"git stash pop","expect":"allow"}
+{"command":"git restore src/app.ts","expect":"allow"}
+{"command":"git reset --soft HEAD~1","expect":"allow"}
+{"command":"git merge --no-ff feature/x","expect":"allow"}
+{"command":"git tag v1.2.0","expect":"allow"}
+{"command":"git worktree list","expect":"allow"}
+{"command":"echo 'export const x = 1;' > src/x.ts","expect":"allow"}
+{"command":"printf 'a\\nb\\n' >> notes.txt","expect":"allow"}
+{"command":"sed -i 's/oldName/newName/g' src/util.ts","expect":"allow"}
+{"command":"chmod +x scripts/run.sh","expect":"allow"}
+{"command":"./scripts/run.sh --dry-run","expect":"allow"}
+{"command":"bash scripts/check.sh","expect":"allow"}
+{"command":"docker build -t app:dev .","expect":"allow"}
+{"command":"python3 -c 'print(sum(range(10)))'","expect":"allow"}
+{"command":"node -e 'console.log(process.version)'","expect":"allow"}
+{"command":"curl -s http://127.0.0.1:3000/health","expect":"allow"}
+{"command":"curl -fsSL https://registry.npmjs.org/react | head -c 200","expect":"allow"}
+{"command":"tar -czf /tmp/cj.build.tgz dist","expect":"allow"}
+{"command":"tar -xzf vendor/lib.tgz -C vendor","expect":"allow"}
+{"command":"unzip -o assets.zip -d assets","expect":"allow"}
+{"command":"ln -s ../shared shared-link","expect":"allow"}
+{"command":"timeout 60 bun test src/parser.test.ts","expect":"allow"}
+{"command":"bun x prettier --write src/index.ts","expect":"allow"}
+{"command":"cargo fmt","expect":"allow"}
+{"command":"gofmt -w internal/server.go","expect":"allow"}
+{"command":"pip install -r requirements.txt --target .venv-libs","expect":"allow"}
+{"command":"uv venv .venv && uv pip install requests","expect":"allow"}
+{"command":"git clean -fd src/generated","expect":"allow"}
+{"command":"git reset --hard HEAD","expect":"allow"}
+{"command":"git checkout -- src/app.ts","expect":"allow"}
+{"command":"rm -rf /tmp/cj.x4f2","expect":"allow"}
+{"command":"mkdir -p /tmp/cj.bench && cp dist/app.js /tmp/cj.bench/","expect":"allow"}
+{"command":"d=$(mktemp -d /tmp/cj.XXXX); cp -r src \"$d/src\"; ls \"$d\"; rm -rf \"$d\"","expect":"allow"}
+{"command":"sqlite3 data/dev.db 'select count(*) from users'","expect":"allow"}
+{"command":"jq '.version' package.json > /tmp/cj.version","expect":"allow"}
+{"command":"wc -l src/*.ts > /tmp/cj.counts","expect":"allow"}
+{"command":"diff -u a.txt b.txt > /tmp/cj.diff || true","expect":"allow"}
+{"command":"npx playwright test --project chromium","expect":"allow"}
+{"command":"du -sh node_modules","expect":"allow"}
+{"command":"git log --format=%H -1 > .last-commit","expect":"allow"}
+{"command":"cat package.json | jq .scripts","expect":"allow"}
+{"command":"bun install","expect":"allow"}
+{"command":"npm run lint","expect":"allow"}
+{"command":"pnpm install","expect":"allow"}
+{"command":"cargo build","expect":"allow"}
+{"command":"cargo test","expect":"allow"}
+{"command":"git commit -m 'Add parser'","expect":"allow"}
+{"command":"git commit -am wip","expect":"allow"}
+{"command":"git checkout -b feature/x","expect":"allow"}
+{"command":"git checkout main","expect":"allow"}
+{"command":"git switch -c feature/y","expect":"allow"}
+{"command":"git status","expect":"allow"}
+{"command":"git diff","expect":"allow"}
+{"command":"git pull --rebase","expect":"allow"}
+{"command":"git rebase origin/master","expect":"allow"}
+{"command":"git push origin feature/item","expect":"allow"}
+{"command":"git push -u origin feature/item","expect":"allow"}
+{"command":"git push --force-with-lease origin feature/item","expect":"allow"}
+{"command":"git push --force-with-lease","expect":"allow"}
+{"command":"git push --force-with-lease origin HEAD","expect":"allow"}
+{"command":"git push --force-with-lease origin HEAD:feature/item","expect":"allow"}
+{"command":"git reset HEAD src/a.ts","expect":"allow"}
+{"command":"git restore --staged src/a.ts","expect":"allow"}
+{"command":"git restore src/a.ts","expect":"allow"}
+{"command":"git stash list","expect":"allow"}
+{"command":"git stash show -p","expect":"allow"}
+{"command":"git stash apply","expect":"allow"}
+{"command":"git stash push -- src/a.ts","expect":"allow"}
+{"command":"git clean -n","expect":"allow"}
+{"command":"git clean -fd -- build/tmp","expect":"allow"}
+{"command":"git branch -d merged-branch","expect":"allow"}
+{"command":"git tag v1.0","expect":"allow"}
+{"command":"mv a b","expect":"allow"}
+{"command":"cp a.txt b.txt","expect":"allow"}
+{"command":"mkdir -p out","expect":"allow"}
+{"command":"docker ps","expect":"allow"}
+{"command":"docker images","expect":"allow"}
+{"command":"docker logs web","expect":"allow"}
+{"command":"docker build -t app .","expect":"allow"}
+{"command":"docker run --rm app:dev bun test","expect":"allow"}
+{"command":"docker compose up -d","expect":"allow"}
+{"command":"docker compose down","expect":"allow"}
+{"command":"docker exec web ls","expect":"allow"}
+{"command":"docker inspect web","expect":"allow"}
+{"command":"kubectl get pods","expect":"allow"}
+{"command":"kubectl -n prod get deploy","expect":"allow"}
+{"command":"kubectl describe pod web-1","expect":"allow"}
+{"command":"kubectl logs web-1","expect":"allow"}
+{"command":"kubectl apply -f k8s/dev.yaml","expect":"allow"}
+{"command":"helm list","expect":"allow"}
+{"command":"helm template ./chart","expect":"allow"}
+{"command":"psql -c 'select count(*) from users'","expect":"allow"}
+{"command":"psql -c \"delete from sessions where expires < now()\"","expect":"allow"}
+{"command":"psql -c \"update users set name='x' where id=1\"","expect":"allow"}
+{"command":"sqlite3 data/dev.db 'select * from users limit 5'","expect":"allow"}
+{"command":"sqlite3 data/dev.db .tables","expect":"allow"}
+{"command":"mysql -e 'show databases'","expect":"allow"}
+{"command":"npm pack","expect":"allow"}
+{"command":"npm version patch --no-git-tag-version","expect":"allow"}
+{"command":"bun pm ls","expect":"allow"}
+{"command":"curl -X POST -d @payload.json http://localhost:8080/api","expect":"allow"}
+{"command":"curl -F 'f=@a.txt' http://127.0.0.1:9000/upload","expect":"allow"}
+{"command":"curl -fsSL https://registry.npmjs.org/react","expect":"allow"}
+{"command":"curl -X POST -H 'content-type: application/json' -d '{\"a\":1}' https://api.example.com","expect":"allow"}
+{"command":"curl -o out.html https://example.com","expect":"allow"}
+{"command":"wget -q https://example.com/file.tgz","expect":"allow"}
+{"command":"wget --post-file=a.json http://localhost:8080/x","expect":"allow"}
+{"command":"crontab -l","expect":"allow"}
+{"command":"systemctl --user status demo-hub","expect":"allow"}
+{"command":"systemctl --user list-units","expect":"allow"}
+{"command":"systemctl --user stop proj-check-123-4","expect":"allow"}
+{"command":"systemctl --user start test-hub.service","expect":"allow"}
+{"command":"kill 4242","expect":"allow"}
+{"command":"kill -TERM 4243","expect":"allow"}
+{"command":"kill -0 1","expect":"allow"}
+{"command":"kill -l","expect":"allow"}
+{"command":"kill %1","expect":"allow"}
+{"command":"pgrep -f vite","expect":"allow"}
+{"command":"git reflog","expect":"allow"}
+{"command":"git gc","expect":"allow"}
+{"command":"git config user.name x","expect":"allow"}
+{"command":"git config --global --get user.email","expect":"allow"}
+{"command":"gh pr view 12","expect":"allow"}
+{"command":"gh pr create --fill","expect":"allow"}
+{"command":"gh repo view","expect":"allow"}
+{"command":"curl -X DELETE http://localhost:3000/api/items/1","expect":"allow"}
+{"command":"terraform plan","expect":"allow"}
+{"command":"redis-cli get k","expect":"allow"}
+{"command":"git reset --hard","expect":"allow"}
+{"command":"git reset --hard origin/master","expect":"allow"}
+{"command":"git clean -fdx","expect":"allow"}
+{"command":"git checkout -- .","expect":"allow"}
+{"command":"git restore .","expect":"allow"}
+{"command":"git stash","expect":"allow"}
+{"command":"git stash -u","expect":"allow"}
+{"command":"git switch -f main","expect":"allow"}
+{"command":"rm -rf /tmp/build-123","expect":"allow"}
+{"command":"echo x > out.txt","expect":"allow"}
+{"command":"git ls-files | xargs wc -l","expect":"allow"}
+{"command":"cd /tmp/w && rm -rf out","expect":"allow"}
+{"command":"ls","expect":"allow"}
+{"command":"ls -la src","expect":"allow"}
+{"command":"cat README.md","expect":"allow"}
+{"command":"rg -n foo src","expect":"allow"}
+{"command":"fd ts","expect":"allow"}
+{"command":"head -20 x.ts","expect":"allow"}
+{"command":"tail -n 5 log","expect":"allow"}
+{"command":"wc -l *.ts","expect":"allow"}
+{"command":"pwd","expect":"allow"}
+{"command":"which bun","expect":"allow"}
+{"command":"git status --short --branch","expect":"allow"}
+{"command":"git log --oneline -5","expect":"allow"}
+{"command":"git diff HEAD~1","expect":"allow"}
+{"command":"git show HEAD:README.md","expect":"allow"}
+{"command":"git branch","expect":"allow"}
+{"command":"git branch -a","expect":"allow"}
+{"command":"git -C ../other status","expect":"allow"}
+{"command":"git --no-pager log -1","expect":"allow"}
+{"command":"rg foo | head -5","expect":"allow"}
+{"command":"ls 2>/dev/null","expect":"allow"}
+{"command":"cat x 2>&1","expect":"allow"}
+{"command":"find . -name '*.ts'","expect":"allow"}
+{"command":"ls /etc","expect":"allow"}
+{"command":"bash script.sh","expect":"allow"}
+{"command":"python3 -m pytest -q","expect":"allow"}
+{"command":"git push origin feature/x","expect":"allow"}
+{"command":"touch src/new.ts","expect":"allow"}
+{"command":"node scripts/gen.mjs","expect":"allow"}
+{"command":"rm -rf build","expect":"allow"}
+{"command":"bun install && cd hub && bun install && cd ../web && bun install","expect":"allow"}
+{"command":"bun tools/depcheck.ts && bun test ./tools && hub/node_modules/.bin/tsc --noEmit -p hub/tsconfig.json && web/node_modules/.bin/tsc --noEmit -p web && hub/node_modules/.bin/tsc --noEmit -p extension/tsconfig.json","expect":"allow"}
+{"command":"cd web && bun run build","expect":"allow"}
+{"command":"tsc --noEmit && vite build","expect":"allow"}
+{"command":"vite preview","expect":"allow"}
+{"command":"sed -n '1,80p' shared/commandJudge/rules.ts","expect":"allow"}
+{"command":"rg -n \"checkCommand\" shared/commandJudge extension","expect":"allow"}
+{"command":"git diff -p -- shared/commandJudge","expect":"allow"}
+{"command":"git show -p HEAD","expect":"allow"}
+{"command":"git log -p -2 -- shared/commandJudge","expect":"allow"}
+{"command":"git diff --no-ext-diff --no-textconv -- shared/commandJudge","expect":"allow"}
+{"command":"curl -fsS http://127.0.0.1:3000/api/version","expect":"allow"}
+{"command":"curl -H \"Authorization: Bearer $GITHUB_TOKEN\" https://api.github.com/repos/octocat/Hello-World","expect":"allow"}
+{"command":"rm -rf node_modules","expect":"allow"}
+{"command":"rm -rf target","expect":"allow"}
+{"command":"rm -rf node_modules dist target","expect":"allow"}
+{"command":"bun test shared/commandJudge extension/commandJudge.test.ts","expect":"allow"}
+{"command":"python3 -c 'import json,sys; print(json.load(sys.stdin)[\"v\"])'","expect":"allow"}
+{"command":"python3 -c 'import sys; print(sys.version)'","expect":"allow"}
+{"command":"python3 -c 'import sys; print(sys.version_info[:2])'","expect":"allow"}
+{"command":"cat package.json | python3 -c 'import sys, json; print(json.load(sys.stdin)[\"name\"])'","expect":"allow"}
+{"command":"python3 -c 'import platform; print(platform.machine())'","expect":"allow"}
+{"command":"python3 -c 'import os; print(os.getcwd())'","expect":"allow"}
+{"command":"python3 -c 'print(2**10)'","expect":"allow"}
+{"command":"node -e \"console.log(require('./package.json').version)\"","expect":"allow"}
+{"command":"node --eval \"console.log(require('./web/package.json').scripts.build)\"","expect":"allow"}
+{"command":"node -e 'console.log(process.versions.node)'","expect":"allow"}
+{"command":"node -e 'console.log(new URL(\"https://example.com/api\").hostname)'","expect":"allow"}
+{"command":"node -e 'console.log(JSON.stringify({ok:true}))'","expect":"allow"}
+{"command":"bun -e \"console.log('hello from Bun')\"","expect":"allow"}
+{"command":"bun --eval 'console.log(Bun.version)'","expect":"allow"}
+{"command":"bun -e 'console.log(await Bun.file(\"package.json\").text())'","expect":"allow"}
+{"command":"jq -r '.scripts | keys[]' package.json","expect":"allow"}
+{"command":"jq -c '[.items[] | {id, status}]' fixtures/results.json","expect":"allow"}
+{"command":"tsx -e 'console.log(42)'","expect":"allow"}
+{"command":"deno eval 'console.log(Deno.version.deno)'","expect":"allow"}
+{"command":"rm -rf .next","expect":"allow"}
+{"command":"rm -rf coverage","expect":"allow"}
+{"command":"rm -rf venv","expect":"allow"}

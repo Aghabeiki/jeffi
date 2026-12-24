@@ -1,0 +1,436 @@
+/* Settings → System prompt, and the sidebar's conversation menu / Archived list. */
+
+.prompt-body {
+	display: block;
+	overflow-y: auto;
+}
+
+.prompt-body .settings-main {
+	max-width: 980px;
+	margin: 0 auto;
+}
+
+.prompt-counter {
+	font-size: 0.75rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.prompt-textarea {
+	width: 100%;
+	min-height: 150px;
+	resize: vertical;
+	line-height: 1.55;
+}
+
+.prompt-textarea:focus-visible {
+	border-color: var(--accent);
+	outline: none;
+}
+
+.prompt-roles {
+	border: 0;
+	margin: 10px 0 0;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 18px;
+	font-size: 0.8125rem;
+}
+
+.prompt-roles legend {
+	padding: 0;
+	margin-bottom: 4px;
+	font-size: 0.78rem;
+}
+
+.prompt-role {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 44px;
+	cursor: pointer;
+}
+
+.prompt-role input {
+	accent-color: var(--accent);
+	width: 16px;
+	height: 16px;
+}
+
+.prompt-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-top: 12px;
+}
+
+.prompt-head-actions {
+	display: inline-flex;
+	gap: 6px;
+}
+
+.prompt-tabs {
+	display: flex;
+	gap: 4px;
+	overflow-x: auto;
+	scrollbar-width: thin;
+	border-bottom: 1px solid var(--border);
+	margin-bottom: 10px;
+}
+
+.prompt-tab {
+	flex: none;
+	padding: 6px 12px;
+	font-size: 0.8125rem;
+	color: var(--text-dim);
+	border-bottom: 2px solid transparent;
+	white-space: nowrap;
+	min-height: 34px;
+}
+
+.prompt-tab:hover {
+	color: var(--text);
+}
+
+.prompt-tab.on {
+	color: var(--accent);
+	border-bottom-color: var(--accent);
+}
+
+.prompt-meta {
+	font-size: 0.75rem;
+	margin: 4px 0 8px;
+}
+
+.prompt-note {
+	margin: 0 0 8px;
+	padding: 6px 10px;
+	border-left: 2px solid var(--border-strong);
+	color: var(--text-dim);
+}
+
+.prompt-sections {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.prompt-section {
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--bg-raised);
+}
+
+.prompt-section > summary {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 7px 10px;
+	cursor: pointer;
+	font-size: 0.8125rem;
+	min-height: 44px;
+	list-style: none;
+}
+
+.prompt-section > summary::-webkit-details-marker {
+	display: none;
+}
+
+.prompt-section > summary::before {
+	content: "▸";
+	color: var(--text-faint);
+	flex: none;
+	transition: transform 0.12s;
+}
+
+.prompt-section[open] > summary::before {
+	transform: rotate(90deg);
+}
+
+.prompt-section-label {
+	color: var(--text);
+	font-weight: 600;
+}
+
+.prompt-section-key {
+	font-size: 0.72rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	min-width: 0;
+}
+
+.prompt-section-size {
+	margin-left: auto;
+	font-size: 0.72rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.prompt-origin-owner {
+	border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.prompt-badge-owner {
+	color: var(--accent);
+	border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+	background: var(--accent-soft);
+}
+
+.prompt-badge-live {
+	color: var(--teal);
+	border-color: color-mix(in srgb, var(--teal) 40%, transparent);
+}
+
+.prompt-badge-config {
+	color: var(--blue);
+	border-color: color-mix(in srgb, var(--blue) 40%, transparent);
+}
+
+.prompt-pre {
+	margin: 0;
+	padding: 8px 12px 6px;
+	border-top: 1px solid var(--border);
+	background: var(--bg-sunken);
+	font-size: 0.78rem;
+	line-height: 1.55;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	color: var(--text-dim);
+	max-height: 480px;
+	overflow-y: auto;
+}
+
+.prompt-copy-one {
+	margin: 2px 10px 6px;
+	font-size: 0.75rem;
+}
+
+.prompt-tools {
+	margin-top: 6px;
+}
+
+.prompt-tool-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 10px;
+	padding: 8px 12px;
+	margin: 0;
+	border-top: 1px solid var(--border);
+	font-size: 0.75rem;
+	color: var(--text-dim);
+}
+
+/* ------------------------------------------------------------------ sidebar: conversation menu, Archived */
+
+.conv-row {
+	position: relative;
+	display: flex;
+	align-items: center;
+}
+
+.conv-row > .conv {
+	flex: 1;
+	min-width: 0;
+}
+
+.conv-lock {
+	flex: none;
+	color: var(--text-faint);
+}
+
+.conv-menu-btn {
+	flex: none;
+	display: inline-grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	border-radius: var(--radius);
+	color: var(--text-faint);
+	opacity: 0;
+	font-size: 0.9375rem;
+	line-height: 1;
+}
+
+.conv-row:hover .conv-menu-btn,
+.conv-row:focus-within .conv-menu-btn,
+.conv-menu-btn[aria-expanded="true"] {
+	opacity: 1;
+}
+
+@media (hover: none) {
+	.conv-menu-btn {
+		opacity: 1;
+	}
+}
+
+.conv-menu-btn:hover,
+.conv-menu-btn[aria-expanded="true"] {
+	background: var(--bg-hover);
+	color: var(--text);
+}
+
+.conv-menu {
+	position: absolute;
+	right: 4px;
+	top: calc(100% - 2px);
+	z-index: 20;
+	min-width: 150px;
+	padding: 4px;
+	background: var(--bg-raised);
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius);
+	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+	display: flex;
+	flex-direction: column;
+}
+
+.conv-menu button {
+	text-align: left;
+	padding: 7px 10px;
+	border-radius: 4px;
+	font-size: 0.8125rem;
+	min-height: 34px;
+	color: var(--text);
+}
+
+.conv-menu button:hover,
+.conv-menu button:focus-visible {
+	background: var(--bg-hover);
+}
+
+/* An action that has to wait: dim, with its reason under it. */
+.conv-menu button[aria-disabled="true"] {
+	color: var(--text-dim);
+	cursor: default;
+}
+
+.conv-menu-why {
+	display: block;
+	max-width: 25ch;
+	font-size: 0.72rem;
+	line-height: 1.45;
+}
+
+.conv-rename {
+	flex: 1;
+	display: flex;
+	gap: 6px;
+	padding: 3px 4px 3px 10px;
+}
+
+.conv-rename input {
+	flex: 1;
+	min-width: 0;
+	background: var(--bg-sunken);
+	border: 1px solid var(--accent);
+	border-radius: 4px;
+	padding: 4px 8px;
+	color: var(--text);
+	font: inherit;
+	font-size: 0.85rem;
+	min-height: 30px;
+}
+
+.conv-error {
+	margin: 2px 10px 6px;
+	font-size: 0.78rem;
+	color: var(--red);
+}
+
+.side-archived-toggle {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: calc(100% - 4px);
+	margin: 0 2px;
+	padding: 6px 8px;
+	border-radius: var(--radius);
+	font-size: 0.72rem;
+	font-weight: 600;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--text-faint);
+}
+
+.side-archived-toggle:hover {
+	background: var(--bg-hover);
+	color: var(--text-dim);
+}
+
+.conv-archived .conv-title {
+	color: var(--text-faint);
+}
+
+/* Delete (components/DeleteChats.tsx) */
+.conv-menu button.conv-menu-danger {
+	color: var(--red);
+}
+
+.delete-dialog {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	max-width: 420px;
+}
+
+.delete-dialog p {
+	margin: 0;
+}
+
+.delete-title {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.delete-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 4px;
+}
+
+.delete-actions .btn {
+	min-height: 44px;
+}
+
+@media (max-width: 759px) {
+	.conv-menu-btn {
+		width: 40px;
+		height: 40px;
+	}
+	.prompt-tab {
+		min-height: 44px;
+	}
+}
+
+.side-archived-actions {
+	padding: 2px 10px 6px;
+}
+
+.side-archived-actions .btn {
+	min-height: 34px;
+}
+
+.side-note {
+	margin: 4px 10px;
+	font-size: 0.78rem;
+	overflow-wrap: anywhere;
+}
+
+/* Touch targets: 44 px on a phone or a coarse pointer (these rules beat the general ones in styles.css). */
+@media (max-width: 759px), (pointer: coarse) {
+	.conv-menu-btn {
+		width: 44px;
+		height: 44px;
+	}
+
+	.conv-menu button,
+	.side-archived-actions .btn {
+		min-height: 44px;
+	}
+
+	.prompt-head-actions .btn {
+		min-width: 44px;
+	}
+}

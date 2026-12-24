@@ -1,0 +1,300 @@
+/* ---------------------------------------------------------------- vault */
+
+.f-vault {
+	padding: 2px 6px;
+	border-radius: 4px;
+	background: none;
+	border: 0;
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
+}
+
+.f-vault:hover {
+	background: var(--bg-hover);
+}
+
+.vault-locked {
+	color: var(--text-dim);
+}
+
+.vault-tag {
+	display: inline-block;
+	padding: 0 6px;
+	border-radius: 3px;
+	background: var(--amber-bg);
+	border: 1px solid var(--amber-border);
+	color: var(--amber);
+	font-size: 0.85em;
+}
+
+.approval-summary {
+	margin: 0 0 8px;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+@media (max-width: 759px) {
+	.approval-vault .owner-check {
+		min-height: 44px;
+	}
+}
+.approval-vault {
+	margin: 0 0 8px;
+	padding: 8px 12px;
+	border-left: 2px solid var(--amber-border);
+	background: var(--amber-bg);
+	border-radius: 0 var(--radius) var(--radius) 0;
+	overflow-wrap: anywhere;
+}
+
+.approval-identity {
+	margin: 0 0 8px;
+	font-size: 0.78rem;
+	color: var(--text-dim);
+	overflow-wrap: anywhere;
+}
+.approval-identity b {
+	color: var(--text);
+}
+.identity-tag {
+	display: inline-block;
+	padding: 0 6px;
+	margin-right: 4px;
+	border-radius: 3px;
+	border: 1px solid var(--border);
+	font-size: 0.72rem;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+.identity-privileged .identity-tag {
+	background: var(--red-bg);
+	border-color: var(--red-strong);
+	color: var(--red);
+}
+.approval-vault-fields {
+	margin: 6px 0 4px;
+	padding-left: 18px;
+}
+
+.vault-dialog {
+	max-width: 520px;
+}
+
+.vault-form {
+	display: grid;
+	gap: 8px;
+}
+
+.vault-form input {
+	font: inherit;
+	padding: 8px 10px;
+	background: var(--bg-sunken);
+	color: var(--text);
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius);
+}
+
+.vault-waits {
+	margin: 4px 0 12px;
+	padding-left: 18px;
+}
+
+.vault-wait-sum {
+	overflow-wrap: anywhere;
+}
+
+.vault-actions {
+	display: flex;
+	justify-content: flex-end;
+}
+
+/* Brain extensions: subagents, web, MCP, memory */
+.role-badge,
+.mcp-badge,
+.untrusted-tag {
+	display: inline-block;
+	font-size: 0.68rem;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	padding: 0 6px;
+	border-radius: 999px;
+	border: 1px solid var(--border-strong);
+	color: var(--text-dim);
+	vertical-align: 1px;
+}
+.role-investigator {
+	color: var(--accent);
+	border-color: var(--accent);
+}
+.role-researcher {
+	color: var(--green);
+	border-color: var(--green);
+}
+.role-operator {
+	color: var(--amber);
+	border-color: var(--amber);
+}
+.mcp-badge {
+	margin-left: 6px;
+	font-family: var(--font);
+	font-weight: 500;
+}
+.untrusted-tag {
+	color: var(--amber);
+	border-color: var(--amber);
+	font-weight: 500;
+}
+.subagent-summary {
+	text-align: left;
+}
+.web-url {
+	font-size: 0.75rem;
+	word-break: break-all;
+}
+.approval-subagent {
+	font-size: 0.78rem;
+	color: var(--text-dim);
+}
+.mcp-transport {
+	font-size: 0.72rem;
+}
+
+/* First contact with a direct target (user@address[:port]) */
+.approval-first {
+	margin: 0 0 8px;
+	padding: 8px 12px;
+	border-left: 2px solid var(--amber-border);
+	background: var(--amber-bg);
+	border-radius: 0 var(--radius) var(--radius) 0;
+	overflow-wrap: anywhere;
+}
+.approval-first .first-line {
+	margin-bottom: 4px;
+}
+.approval-first .first-target {
+	color: var(--text);
+	font-weight: 600;
+}
+.approval-first .fingerprints {
+	margin: 4px 0 6px;
+}
+.approval-first .first-creds {
+	margin: 6px 0 4px;
+}
+.approval-first .first-choices,
+.approval-vault .first-choices {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 2px 0 6px;
+}
+.approval-first .approval-cmd {
+	margin: 6px 0 0;
+}
+/* Sidebar hosts stay compact: a connected host is one line (its address shows in Settings → Hosts); a host with a problem shows its detail. */
+.host.host-ok .host-target,
+.host.host-ok .host-platform {
+	display: none;
+}
+
+/* Settings → Hosts → Trusted host keys (direct targets) */
+.hosts-trusted {
+	margin-top: 18px;
+}
+.hosts-trusted h4 {
+	margin: 0 0 4px;
+}
+.hosts-trusted-list {
+	list-style: none;
+	margin: 8px 0 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.hosts-trusted-list li {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	overflow-wrap: anywhere;
+}
+.hosts-trusted-line {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+}
+.hosts-trusted-target {
+	color: var(--text);
+	font-weight: 600;
+}
+
+.approval-batch .batch-calls {
+	list-style: none;
+	margin: 0.4rem 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+}
+.batch-check {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-height: 28px;
+	min-width: 0;
+	cursor: pointer;
+}
+.batch-tool {
+	font-weight: 600;
+	flex: none;
+}
+.batch-summary {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+.batch-line,
+.batch-call {
+	display: block;
+}
+.batch-line {
+	color: var(--text-strong);
+	font-weight: 700;
+}
+.batch-call {
+	max-height: 4.5em;
+	overflow: auto;
+}
+.batch-summary-one {
+	overflow-wrap: normal;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.batch-more,
+.batch-trust {
+	align-self: flex-start;
+	margin: 0.25rem 0;
+}
+@media (max-width: 700px) {
+	.batch-check,
+	.batch-more,
+	.batch-trust {
+		min-height: 44px;
+	}
+	.batch-check input {
+		width: 20px;
+		height: 20px;
+	}
+	/* A home call gets the row's full width, under the tool's name: beside it, the entity id ends up out of sight. */
+	.batch-check:has(.batch-call) {
+		flex-wrap: wrap;
+		row-gap: 0;
+	}
+	.batch-check .batch-summary:has(.batch-call) {
+		order: 1;
+		flex-basis: 100%;
+	}
+}
+

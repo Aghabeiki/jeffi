@@ -1,0 +1,131 @@
+/* jump pill */
+.jump-pill {
+	position: absolute;
+	bottom: 14px;
+	left: 50%;
+	transform: translateX(-50%);
+	background: var(--bg-active);
+	border: 1px solid var(--border-strong);
+	color: var(--text);
+	border-radius: 999px;
+	padding: 6px 14px;
+	font-size: 0.8125rem;
+	box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+	animation: rise 0.2s var(--ease);
+	z-index: 5;
+}
+
+.jump-pill:hover {
+	background: var(--bg-active);
+}
+
+/* empty + loading */
+.transcript-empty,
+.transcript-loading {
+	display: grid;
+	place-items: center;
+	overflow-y: auto;
+}
+
+.empty {
+	max-width: 520px;
+	padding: 24px;
+	text-align: left;
+}
+
+.empty-title {
+	font-size: 1.25rem;
+	margin: 14px 0 4px;
+}
+
+.empty-tips {
+	margin-top: 18px;
+	display: grid;
+	gap: 6px;
+	font-size: 0.85rem;
+}
+
+.empty-tips li {
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	padding: 7px 12px;
+	background: var(--bg-raised);
+}
+
+.empty-tips .dim {
+	margin-right: 1ch;
+}
+
+/* crash panel: a contained render failure (ErrorBoundary) */
+.crash {
+	max-width: 460px;
+	padding: 24px;
+	display: grid;
+	gap: 10px;
+}
+
+.crash-title {
+	font-size: 1.05rem;
+	margin: 0;
+}
+
+.crash-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin-top: 6px;
+}
+
+.crash-strip {
+	border-bottom: 1px solid var(--border);
+	background: var(--bg-raised);
+}
+
+.crash-details {
+	width: 100%;
+	min-height: 9rem;
+	padding: 8px 10px;
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius);
+	background: var(--bg-sunken);
+	color: var(--text);
+	font: inherit;
+	font-size: 0.75rem;
+}
+
+@media (max-width: 759px), (pointer: coarse) {
+	.crash-actions .btn {
+		min-height: 44px;
+	}
+}
+
+.loading-col {
+	width: min(var(--col), 100%);
+	padding: 24px;
+	display: grid;
+	gap: 12px;
+}
+
+.skeleton {
+	height: 14px;
+	border-radius: 4px;
+	background: linear-gradient(90deg, var(--bg-raised), var(--bg-hover), var(--bg-raised));
+	background-size: 200% 100%;
+	animation: shimmer 1.6s linear infinite;
+}
+
+.w60 {
+	width: 60%;
+}
+.w75 {
+	width: 75%;
+}
+.w90 {
+	width: 90%;
+}
+
+.loading-label {
+	font-size: 0.8125rem;
+	margin-top: 6px;
+}
+

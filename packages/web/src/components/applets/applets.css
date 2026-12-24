@@ -1,0 +1,542 @@
+/* ------------------------------------------------------------------ applet pages */
+
+.applet-pane {
+	container: applets / inline-size;
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	overflow-x: hidden;
+}
+
+/* The pane takes focus when a page opens; a ring around the whole page says nothing. */
+.applet-pane:focus-visible {
+	box-shadow: none;
+	border-radius: 0;
+}
+
+.applet-col {
+	max-width: calc(var(--col) + 32px);
+	margin: 0 auto;
+	padding: 32px 16px;
+	overflow-wrap: anywhere;
+}
+
+.applet-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 16px;
+	margin-bottom: 14px;
+}
+
+/* A small-caps heading outside the sidebar. */
+.applet-label {
+	margin: 0;
+	padding: 0;
+}
+
+.applet-lead {
+	margin: 4px 0 0;
+}
+
+.applet-create {
+	flex: none;
+}
+
+.applet-title {
+	margin: 0;
+	font-size: 1.6rem;
+}
+
+.applet-box,
+.applet-table {
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--bg-raised);
+}
+
+.applet-box {
+	padding: 14px 16px;
+}
+
+.applet-section {
+	margin-top: 20px;
+}
+
+.applet-section-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 12px;
+	margin-bottom: 6px;
+}
+
+.result-text {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.applet-card .result-clamp {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 1;
+	overflow: hidden;
+}
+
+/* ------------------------------------------------------------------ lists */
+
+.applet-cards {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.applet-card,
+.applet-example {
+	width: 100%;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 14px 15px;
+	min-height: 44px;
+}
+
+.applet-card:hover,
+.applet-example:hover:not(:disabled) {
+	background: var(--bg-hover);
+}
+
+/* A member's list: each applet is its own card. */
+ul.applet-cards > li > .applet-card:not(.applet-row),
+.applet-example {
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--bg-raised);
+	margin-bottom: 8px;
+}
+
+.applet-card-body {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.applet-card:not(.applet-row) .applet-when {
+	align-self: flex-start;
+	flex: none;
+}
+
+.applet-name {
+	font-weight: 700;
+}
+
+.applet-chevron {
+	color: var(--text-dim);
+	flex: none;
+}
+
+.applet-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.75fr) 32px 172px 108px 10px;
+	gap: 0 10px;
+	align-items: center;
+}
+
+.applet-row-head {
+	margin: 0;
+	padding: 8px 15px;
+	border-bottom: 1px solid var(--border);
+}
+
+.applet-table li + li {
+	border-top: 1px solid var(--border);
+}
+
+.applet-c-name,
+.applet-c-triggers {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 8px;
+}
+
+.applet-c-last,
+.applet-c-status {
+	display: flex;
+	flex-direction: column;
+	font-size: 0.85rem;
+}
+
+/* Secondary text, except what is small already and the description on a member's applet page. */
+.applet-pane :where(.dim:not(.small, .applet-title + .applet-lead)) {
+	font-size: 0.85rem;
+}
+
+.applet-running {
+	font-size: 0.78rem;
+}
+
+/* The sidebar's count turns into the red "1 failing", also on the current row. */
+.conv .conv-time.red {
+	color: var(--red);
+}
+
+.applet-chip {
+	font-size: 0.8rem;
+	line-height: 1.4;
+	padding: 2px 7px;
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	background: var(--bg-hover);
+	color: var(--text-dim);
+}
+
+.chip-home {
+	color: var(--blue);
+	border-color: var(--blue);
+}
+
+.chip-ai {
+	color: var(--accent);
+	border-color: var(--accent);
+	background: var(--accent-soft);
+}
+
+.applet-dot-off {
+	background: none;
+	border: 1.5px solid var(--text-dim);
+}
+
+.applet-dot {
+	background: var(--accent);
+}
+
+/* ------------------------------------------------------------------ states */
+
+.applet-failure {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+	margin-bottom: 14px;
+}
+
+.applet-empty {
+	text-align: center;
+	padding: 36px 24px;
+	background: none;
+}
+
+.applet-empty h2 {
+	margin: 0 0 12px;
+}
+
+.applet-empty p {
+	max-width: 62ch;
+	margin: 0 auto 16px;
+}
+
+.applet-empty p:last-child {
+	margin: 10px auto 0;
+}
+
+.applet-empty-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+	gap: 24px;
+	margin-top: 24px;
+	align-items: start;
+}
+
+.applet-how {
+	margin: 12px 0 0;
+	padding: 0;
+	list-style: none;
+	counter-reset: how;
+}
+
+.applet-how li {
+	counter-increment: how;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	padding: 0 0 14px 36px;
+}
+
+.applet-how li::before {
+	content: counter(how);
+	position: absolute;
+	left: 0;
+	width: 24px;
+	height: 24px;
+	display: grid;
+	place-items: center;
+	border: 1px solid var(--border-strong);
+	border-radius: 50%;
+	font-size: 0.8rem;
+}
+
+.applet-example {
+	margin-top: 8px;
+	margin-bottom: 0;
+}
+
+.applet-example > span:first-child {
+	flex: 1;
+	min-width: 0;
+}
+
+/* ------------------------------------------------------------------ the personal form */
+
+.applet-form > p {
+	margin: 0 0 12px;
+}
+
+.applet-fields {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: 14px 24px;
+}
+
+.applet-field {
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+/* The last of an odd number of fields gets the whole line. */
+.applet-field:last-child:nth-child(odd) {
+	grid-column: 1 / -1;
+}
+
+.applet-field .applet-label {
+	display: block;
+	margin-bottom: 4px;
+}
+
+.applet-field textarea {
+	display: block;
+	width: 100%;
+	field-sizing: content;
+	min-height: 40px;
+	resize: none;
+	padding: 7px 11px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--bg-sunken);
+}
+
+.applet-days {
+	display: flex;
+	gap: 6px;
+}
+
+.applet-day {
+	min-width: 46px;
+	height: 40px;
+	text-align: center;
+	font-size: 0.85rem;
+	color: var(--text-dim);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+}
+
+/* Chosen: colour and weight. */
+.applet-day.on {
+	color: var(--accent);
+	border-color: var(--accent);
+	background: var(--accent-soft);
+	font-weight: 700;
+}
+
+.day-short {
+	display: none;
+}
+
+.applet-save {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+	margin-top: 16px;
+}
+
+/* ------------------------------------------------------------------ the shell while the applets show */
+
+/* The chat stays mounted and sized behind the applets: its draft, its scroll position and its live view survive. */
+.pane-stack {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.pane-stack > .chat-pane.pane-hidden {
+	position: absolute;
+	inset: 0;
+	visibility: hidden;
+}
+
+.applet-crumbs {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+
+.applet-here {
+	color: var(--accent);
+	font-weight: 700;
+}
+
+/* ------------------------------------------------------------------ phone */
+
+@container applets (max-width: 759px) {
+	.applet-col {
+		padding: 16px;
+	}
+	.applet-head {
+		flex-direction: column;
+		gap: 12px;
+	}
+	.applet-create {
+		width: 100%;
+	}
+	.applet-title {
+		font-size: 1.4rem;
+	}
+	.applet-table {
+		border: 0;
+		background: none;
+	}
+	.applet-row.applet-row-head,
+	.applet-no-ai {
+		display: none;
+	}
+	.applet-table li + li {
+		border-top: 0;
+	}
+	/* The row becomes a card: name and status on top, then the chips, then the last run. */
+	.applet-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-content: flex-start;
+		gap: 8px;
+		position: relative;
+		padding-right: 36px;
+		margin-bottom: 8px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--bg-raised);
+	}
+	.applet-row.failing {
+		border-color: var(--red);
+	}
+	.applet-row .applet-name {
+		order: 1;
+		flex: 1;
+		min-width: 0;
+	}
+	.applet-c-status {
+		order: 2;
+		align-items: flex-end;
+	}
+	.applet-c-name,
+	.applet-c-triggers {
+		display: contents;
+	}
+	.applet-c-triggers > .applet-chip {
+		order: 4;
+	}
+	/* A line break between the name and the chips. */
+	.applet-row::after {
+		content: "";
+		order: 3;
+		width: 100%;
+		margin-top: -8px;
+	}
+	.applet-c-ai {
+		order: 5;
+	}
+	.applet-c-name > .applet-chip {
+		order: 6;
+	}
+	.applet-c-last {
+		order: 7;
+		display: block;
+		width: 100%;
+	}
+	.applet-last-label {
+		position: static;
+		width: auto;
+		height: auto;
+		overflow: visible;
+		clip: auto;
+	}
+	.applet-failed {
+		display: block;
+	}
+	.applet-row .applet-chevron {
+		position: absolute;
+		right: 16px;
+		top: 50%;
+		translate: 0 -50%;
+	}
+	.applet-card:not(.applet-row) {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 4px 12px;
+	}
+	.applet-card .applet-when {
+		grid-row: 2;
+	}
+	.applet-card:not(.applet-row) .applet-chevron {
+		grid-column: 2;
+		grid-row: 1 / span 2;
+		align-self: center;
+	}
+	.applet-card .result-clamp {
+		-webkit-line-clamp: 3;
+	}
+	.applet-empty-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.applet-fields {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.applet-field textarea {
+		font-size: max(16px, 1rem); /* no iOS zoom */
+		min-height: 44px;
+	}
+	.applet-days {
+		gap: 4px;
+	}
+	.applet-day {
+		flex: 1;
+		min-width: 0;
+		height: 44px;
+	}
+	.day-long {
+		display: none;
+	}
+	.day-short {
+		display: inline;
+	}
+	.applet-save {
+		flex-direction: column;
+		align-items: stretch;
+	}
+}
+
+/* The crumbs sit in the top bar, outside the pane: they follow the window's width. */
+@media (max-width: 759px) {
+	.applet-crumbs .crumb {
+		flex: none;
+		min-height: 44px;
+		max-width: none;
+	}
+}

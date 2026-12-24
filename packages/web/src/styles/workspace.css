@@ -1,0 +1,287 @@
+/* home-first empty state, household chats, member footer */
+.empty-starters {
+	margin-top: 18px;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
+}
+
+.empty-starter {
+	display: grid;
+	gap: 4px;
+	min-width: 0;
+	text-align: left;
+	padding: 10px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--bg-raised);
+	color: var(--text);
+	overflow-wrap: anywhere;
+}
+
+.empty-starter:hover {
+	background: var(--bg-hover);
+	border-color: var(--border-strong);
+}
+
+.empty-starter-title {
+	font-weight: 600;
+	font-size: 0.85rem;
+}
+
+.empty-starter-text {
+	font-size: 0.78rem;
+}
+
+@media (max-width: 520px) {
+	.empty-starters {
+		grid-template-columns: 1fr;
+	}
+}
+
+/* A sibling of .conv-title (not inside it), so a long title ellipsises before it and the badge is never clipped. */
+.conv-household {
+	flex: none;
+	white-space: nowrap;
+	padding: 0 6px;
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	font-size: 0.65rem;
+	color: var(--text-dim);
+}
+
+.side-user {
+	display: grid;
+	gap: 6px;
+	padding: 10px 14px;
+	border-top: 1px solid var(--border);
+}
+
+.side-user-line {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.side-user-name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 600;
+}
+
+.side-user-role {
+	font-size: 0.72rem;
+	color: var(--text-dim);
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	padding: 0 8px;
+}
+
+.side-user-actions {
+	display: flex;
+	gap: 6px;
+}
+
+/* The account to pick on an approval card: a 44 px row on touch screens, in any orientation. */
+@media (max-width: 759px), (pointer: coarse) {
+	.first-choices .owner-check,
+	.approval .choice {
+		min-height: 44px;
+		align-items: center;
+	}
+}
+
+/* A short landscape screen (a phone on its side): the chat gets the height; the status footer (model, cost, connection: the banner still says when it drops) steps aside so an approval card's title and origin line fit. */
+@media (max-height: 480px) {
+	.footer {
+		display: none;
+	}
+}
+
+/* footer cost: opens the per-model split */
+.f-cost {
+	display: inline-flex;
+	flex: none;
+}
+
+.f-model-slot {
+	flex: 0 1 auto;
+	min-width: 0;
+	margin-left: -6px;
+}
+
+.f-cost-btn {
+	padding: 2px 6px;
+	border-radius: 4px;
+	color: inherit;
+}
+
+.f-cost-btn:hover,
+.f-cost-btn[aria-expanded="true"] {
+	background: var(--bg-hover);
+}
+
+/* The chat's model: bright when it is its own, dim on the default, amber when it cannot run. */
+.f-item.f-model-own {
+	color: var(--text);
+}
+
+.f-item.f-model.amber {
+	color: var(--amber);
+}
+
+.cost-card {
+	position: fixed;
+	z-index: 40;
+	width: min(280px, calc(100vw - 16px));
+	padding: 12px 14px;
+	border: 1px solid var(--border-strong);
+	border-radius: 12px;
+	background: var(--bg-raised);
+	color: var(--text);
+	box-shadow: 0 8px 28px rgb(0 0 0 / 0.22);
+	white-space: normal;
+	font-size: 0.78rem;
+}
+
+.cost-card-title {
+	margin-bottom: 8px;
+	font-weight: 600;
+}
+
+.cost-row {
+	display: grid;
+	grid-template-columns: 1fr auto;
+	gap: 2px 10px;
+	padding: 6px 0;
+}
+
+.cost-row + .cost-row {
+	border-top: 1px solid var(--border);
+}
+
+.cost-model {
+	overflow-wrap: anywhere;
+}
+
+.cost-amount {
+	font-variant-numeric: tabular-nums;
+}
+
+.cost-tokens {
+	grid-column: 1 / -1;
+	font-size: 0.72rem;
+}
+
+@media (max-width: 759px), (pointer: coarse) {
+	.f-cost-btn {
+		min-height: 44px;
+		min-width: 44px;
+		justify-content: center;
+	}
+}
+
+/* ------------------------------------------------------------------ chat pane and footer bar */
+
+.chat-pane {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+/* The status bar sits under every view: the composer's column no longer holds it. */
+.footer-bar {
+	flex: none;
+	padding: 0 20px;
+	padding-bottom: var(--safe-bottom);
+	border-top: 1px solid var(--border);
+	background: var(--bg);
+}
+
+.footer-bar .footer {
+	margin: 0 -9px;
+	padding: 4px 9px;
+}
+
+@media (max-width: 759px) {
+	.topbar .icon-btn {
+		width: 44px;
+		height: 44px;
+	}
+
+	.footer-bar {
+		padding-inline: 16px;
+	}
+}
+
+/* Touch targets: 44 px on a phone or a coarse pointer, the bar the approval choices and the cost button already meet. */
+@media (max-width: 759px), (pointer: coarse) {
+	.btn,
+	.btn-small,
+	.md-copy,
+	.queued-x,
+	.mode-toggle,
+	.appr-badge,
+	.review-badge,
+	.grant-badge,
+	.seg-btn,
+	button.f-item,
+	.slash-popup li,
+	.host-row-open,
+	.side-h-action,
+	.conv,
+	.side-settings,
+	.vault-form input {
+		min-height: 44px;
+	}
+
+	.send-btn,
+	.icon-btn {
+		width: 44px;
+		height: 44px;
+	}
+
+	.md-copy,
+	.queued-x,
+	.host-row-open,
+	button.f-item {
+		min-width: 44px;
+		justify-content: center;
+	}
+
+	/* A float in a small heading: the taller target overlaps the space around it instead of pushing the heading down. */
+	.side-h-action {
+		display: inline-flex;
+		align-items: center;
+		margin: -14px 0;
+	}
+}
+
+/* Beside the open menu of a small window the status bar has a phone's room: the same words step aside, so the model's name stays whole. */
+@media (max-width: 899px) {
+	.is-wide.side-open .footer .hide-narrow {
+		display: none;
+	}
+}
+
+/* A phone on its side: the menu scrolls as one, and its last row (Home Assistant) stays in reach. */
+@media (max-height: 480px) {
+	.is-narrow .sidebar-inner {
+		overflow-y: auto;
+	}
+	.is-narrow .side-scroll {
+		flex: none;
+		overflow: visible;
+	}
+	.is-narrow .side-ha {
+		position: sticky;
+		bottom: 0;
+		flex: none;
+		background: var(--bg-sunken);
+	}
+}

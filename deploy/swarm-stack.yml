@@ -1,0 +1,107 @@
+# Docker Swarm stack for the server, synced by GitOps (target "swarm_stack", path deploy/swarm-stack.yml).
+#
+# Shape: the server has NO Docker socket. `gatekeeper` (gatekeeper/: a ~0.5 MB static binary in a FROM-scratch image) is the
+# only service that mounts /var/run/docker.sock. The server asks it, over a Unix socket in the `gatekeeper-control` volume,
+# to start / stop / list browser containers whose whole shape is fixed by the gatekeeper's environment below.
+# The gatekeeper creates plain containers (not Swarm services) on its own node, so:
+#   - the server, the gatekeeper and the browsers must share one node: both services are pinned to the same hostname, and
+#     the volumes are node-local named volumes.
+#   - the browser image (GK_IMAGE) must already be on that node: the gatekeeper never pulls. The `browser-image` job
+#     pulls it on every deploy. On an arm64 node all three images must be built for linux/arm64.
+# Swarm ignores security_opt: the gatekeeper runs without no-new-privileges here (it has no capabilities, a read-only
+# root and nothing setuid in its image). The browser containers it creates do get no-new-privileges and seccomp.
+#
+# Update = bump the tags below, commit, GitOps redeploys. Images are built per commit and pushed to the registry.
+# Every setting is in the UI and kept in the data volume (jeffi.sqlite): hosts, models, MCP servers, policy and the rest.
+# There is no config volume and no Swarm secret. Backup: Settings → Account → Export your data, plus the data volume.
+# Reach the server through the reverse proxy / WireGuard only; 7420 is published in host mode on that node. No secrets: the
+# first visit creates the admin account; model keys and settings are entered in the UI and kept in the data volume.
+# Locked out: `docker exec -it <jeffi task container> node packages/server/src/main.ts reset-admin` on that node.
+
+x-node: &node
+  placement:
+    constraints:
+      - node.hostname == CHANGEME_NODE
+
+services:
+  jeffi:
+    image: ghcr.io/aghabeiki/jeffi:CHANGEME
+    ports:
+      - target: 7420
+        published: 7420
+        protocol: tcp
+        mode: host
+    volumes:
+      - agent-data:/data
+      - browser-sessions:/sessions
+      - gatekeeper-control:/run/gatekeeper
+    stop_grace_period: 20s
+    deploy:
+      <<: *node
+      replicas: 1
+      resources:
+        limits:
+          memory: 1536M
+      restart_policy:
+        condition: any
+        delay: 10s
+      update_config:
+        order: stop-first
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  gatekeeper:
+    image: ghcr.io/aghabeiki/jeffi/gatekeeper:1
+    user: "0:1000"            # root for docker.sock only; gid 1000 = the server's, so the control socket needs no capability
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    networks: [isolated]      # internal-only overlay: Swarm omits docker_gwbridge, so zero gateway/NAT/egress
+    # Only what differs from the gatekeeper's defaults (uid 1000, browsers as 1000:1000, volume jeffi-browser-sessions,
+    # 2 sessions of at most 7200 s, 1g, 1.5 CPUs, Chromium sandbox on: gatekeeper/src/main.rs, Config::load).
+    environment:
+      GK_IMAGE: ghcr.io/aghabeiki/jeffi/browser:1
+    volumes:
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+      - gatekeeper-control:/run/gatekeeper
+    stop_grace_period: 5s
+    deploy:
+      <<: *node
+      replicas: 1
+      resources:
+        limits:
+          memory: 32M
+      restart_policy:
+        condition: any
+        delay: 5s
+      update_config:
+        order: stop-first
+    logging: *logging
+
+  # Pulls the browser image onto the node on each deploy, then exits.
+  browser-image:
+    image: ghcr.io/aghabeiki/jeffi/browser:1
+    entrypoint: ["true"]
+    networks: [isolated]
+    deploy:
+      <<: *node
+      mode: replicated-job
+      replicas: 1
+
+networks:
+  isolated:
+    driver: overlay
+    internal: true
+
+volumes:
+  agent-data:
+  gatekeeper-control:
+  # Dedicated to browser sessions, never the server's data. Its real name must equal GK_VOLUME (hence `name:`).
+  browser-sessions:
+    name: jeffi-browser-sessions

@@ -1,0 +1,31 @@
+# e2e override of the repo's docker-compose.yml (packages/e2e/lib/daemon.ts, `container: true`): the production shape,
+# The server in its container without the Docker socket and the gatekeeper beside it, with per-test config, data, port
+# and names. The server uses the host network so it reaches the rig (127.0.0.1:22201/22202) and the test sites on 127.0.0.1;
+# the rig hosts are seeded into the data dir's hosts database and the rig key is the server's own (<data>/ssh/id_ed25519).
+services:
+  jeffi:
+    image: ${E2E_JEFFI_IMAGE}
+    ports: !reset []
+    network_mode: host
+    user: "${E2E_UID}:${E2E_GID}"
+    restart: "no"
+    environment:
+      PORT: ${E2E_PORT}
+      BIND: 127.0.0.1
+      AGENT_DEV_FAUX: "1"
+    volumes:
+      - ${E2E_DATA}:/data
+  gatekeeper:
+    image: ${E2E_GATEKEEPER_IMAGE}
+    user: "0:${E2E_GID}"
+    restart: "no"
+    environment:
+      GK_ALLOW_UID: ${E2E_UID}
+      GK_USER: "${E2E_UID}:${E2E_GID}"
+      GK_IMAGE: ${E2E_BROWSER_IMAGE}
+      GK_VOLUME: ${E2E_PROJECT}-sessions
+      GK_INSTANCE: ${E2E_GK_INSTANCE}
+
+volumes:
+  browser-sessions:
+    name: ${E2E_PROJECT}-sessions

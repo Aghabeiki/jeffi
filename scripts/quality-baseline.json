@@ -1,0 +1,17 @@
+{
+	"fileMaxLines": {
+	},
+	"allowedActionFrames": [
+		"host_save",
+		"mcp_get",
+		"mcp_save",
+		"mcp_view",
+		"memory_save",
+		"models_get",
+		"endpoint_save",
+		"prompt_get",
+		"settings_get",
+		"settings_save",
+		"settings_view"
+	]
+}

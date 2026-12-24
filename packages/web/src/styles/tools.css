@@ -1,0 +1,379 @@
+/* tools */
+.row-tool {
+	padding-top: 5px;
+	padding-bottom: 5px;
+}
+
+.tool-nested {
+	margin-left: 3ch;
+}
+
+.tool-head {
+	display: flex;
+	align-items: baseline;
+	gap: 0;
+	width: 100%;
+	min-width: 0;
+	border-radius: 4px;
+	padding: 1px 0;
+}
+
+.tool-head:hover .tool-summary {
+	color: var(--text);
+}
+
+.tool-name {
+	font-weight: 700;
+	flex: none;
+}
+
+.tool-paren {
+	flex: none;
+	margin-right: 1ch;
+}
+
+.tool-paren .host-badge {
+	font-weight: 600;
+}
+
+.tool-paren .tier {
+	margin-left: 1px;
+}
+
+/* No "(host)" between the name and the summary: keep them apart ("Search systemd…", not "Searchsystemd…"). */
+.tool-name + .tool-summary,
+.mcp-badge + .tool-summary {
+	margin-left: 1ch;
+}
+
+.tool-summary {
+	color: var(--text-dim);
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tool-meta {
+	flex: none;
+	font-size: 0.75rem;
+	margin-left: 1.5ch;
+}
+
+.tool-details {
+	margin: 4px 0 6px 2ch;
+	font-size: 0.8125rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	padding: 8px 12px;
+	background: var(--bg-sunken);
+}
+
+.tool-details pre {
+	margin: 0 0 6px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	color: var(--text-dim);
+}
+
+.tool-body {
+	display: flex;
+	align-items: flex-start;
+	margin-top: 1px;
+}
+
+.tool-body-inner {
+	flex: 1;
+	min-width: 0;
+}
+
+.tool-note {
+	font-size: 0.85rem;
+	overflow-wrap: anywhere;
+}
+
+.link-like:hover {
+	text-decoration: underline;
+}
+
+.path {
+	font-weight: 600;
+}
+
+.tool-diag {
+	font-size: 0.85rem;
+	overflow-wrap: anywhere;
+}
+
+.tool-diag + .out {
+	margin-top: 4px;
+}
+
+.tool-diag-text {
+	color: var(--text-dim);
+}
+
+.tool-exit {
+	font-size: 0.8125rem;
+	margin-top: 2px;
+	font-weight: 600;
+}
+
+.tool-approval {
+	font-size: 0.8125rem;
+	margin-top: 3px;
+	overflow-wrap: anywhere;
+}
+
+.tool-child {
+	margin-top: 4px;
+	color: var(--blue);
+	font-size: 0.85rem;
+	border-radius: 4px;
+}
+
+.tool-child:hover {
+	text-decoration: underline;
+}
+
+.cls {
+	font-size: 0.72rem;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	padding: 1px 6px;
+	border-radius: 3px;
+	background: var(--bg-active);
+	color: var(--text-dim);
+}
+
+.cls-write,
+.cls-dynamic,
+.cls-unknown {
+	color: var(--amber);
+	background: color-mix(in srgb, var(--amber) 12%, transparent);
+}
+
+.cls-destructive {
+	color: var(--on-red);
+	background: var(--red);
+}
+
+.cls-read {
+	color: var(--green);
+	background: var(--green-bg);
+}
+
+/* output */
+.out {
+	font-size: 0.85rem;
+	line-height: 1.5;
+	color: var(--text-dim);
+}
+
+.out-pre {
+	margin: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	tab-size: 4;
+}
+
+.out-line {
+	display: block;
+	min-height: 1.5em;
+}
+
+.out-error .out-pre {
+	color: color-mix(in srgb, var(--red) 60%, var(--text));
+}
+
+.out-empty {
+	font-style: italic;
+	color: var(--text-faint);
+}
+
+.out-more {
+	color: var(--text-faint);
+	font-size: 0.8125rem;
+	border-radius: 4px;
+	padding: 1px 0;
+}
+
+button.out-more:hover {
+	color: var(--text-dim);
+}
+
+.out-more-hint {
+	opacity: 0.8;
+}
+
+.out-more-top {
+	padding: 0;
+}
+
+/* diff */
+.diff {
+	margin-top: 4px;
+	font-size: 0.8125rem;
+	line-height: 1.5;
+}
+
+.diff-file {
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	overflow: hidden;
+	background: var(--bg-sunken);
+}
+
+.diff-file + .diff-file {
+	margin-top: 8px;
+}
+
+.diff-table {
+	overflow-x: auto;
+}
+
+.diff-line {
+	display: flex;
+	min-width: max-content;
+	width: 100%;
+}
+
+.diff-ln {
+	width: calc(var(--ln-w) + 1ch);
+	flex: none;
+	text-align: right;
+	padding-right: 1ch;
+	color: var(--text-faint);
+	user-select: none;
+}
+
+.diff-sign {
+	width: 2ch;
+	flex: none;
+	text-align: center;
+	user-select: none;
+}
+
+.diff-text {
+	white-space: pre;
+	padding-right: 12px;
+	flex: 1;
+}
+
+.diff-add {
+	background: var(--green-bg);
+}
+.diff-add .diff-sign,
+.diff-add .diff-ln {
+	color: var(--green);
+	background: var(--green-strong);
+}
+.diff-add .diff-text {
+	color: color-mix(in srgb, var(--green) 30%, var(--text));
+}
+
+.diff-del {
+	background: var(--red-bg);
+}
+.diff-del .diff-sign,
+.diff-del .diff-ln {
+	color: var(--red);
+	background: var(--red-strong);
+}
+.diff-del .diff-text {
+	color: color-mix(in srgb, var(--red) 30%, var(--text));
+}
+
+.diff-ctx .diff-text {
+	color: var(--text-dim);
+}
+
+.diff-note .diff-text {
+	color: var(--text-faint);
+	font-style: italic;
+}
+
+.diff-gap {
+	color: var(--text-faint);
+	padding-left: calc(var(--ln-w) + 1ch);
+	background: var(--bg-raised);
+	border-top: 1px solid var(--border);
+	border-bottom: 1px solid var(--border);
+	line-height: 1.2;
+}
+
+.diff-file > .out-more {
+	padding: 4px 12px;
+	display: block;
+	width: 100%;
+	border-top: 1px solid var(--border);
+	border-radius: 0;
+}
+
+/* notices */
+.row-notice {
+	display: flex;
+	gap: 1ch;
+	font-size: 0.8125rem;
+	color: var(--text-dim);
+	padding-top: 10px;
+	padding-bottom: 10px;
+	align-items: baseline;
+}
+
+.notice-glyph {
+	width: 2ch;
+	flex: none;
+	color: var(--text-faint);
+}
+
+.notice-text {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.notice-time {
+	color: var(--text-faint);
+	font-size: 0.72rem;
+}
+
+.notice-warn .notice-glyph,
+.notice-warn .notice-text {
+	color: var(--amber);
+}
+.notice-error .notice-glyph,
+.notice-error .notice-text {
+	color: var(--red);
+}
+
+.row-notice::before,
+.row-notice::after {
+	content: none;
+}
+
+/* failure */
+.failure-box {
+	border: 1px solid color-mix(in srgb, var(--red) 45%, transparent);
+	background: var(--red-bg);
+	border-radius: var(--radius);
+	padding: 10px 14px;
+	font-size: 0.85rem;
+}
+
+.failure-detail {
+	color: var(--text-dim);
+	margin-top: 2px;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.failure-actions {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-top: 10px;
+}
+

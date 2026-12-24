@@ -1,0 +1,207 @@
+/* Settings → Hosts (HostsScreen.tsx). Phone first: one column, full-width controls, 44px touch targets. */
+
+.hosts-list li + li {
+	border-top: 1px dashed var(--border);
+}
+
+.hosts-row {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	width: 100%;
+	min-height: 44px;
+	padding: 10px 4px;
+	text-align: left;
+	border-radius: var(--radius);
+}
+
+.hosts-row:hover,
+.hosts-row:focus-visible {
+	background: var(--bg-hover);
+}
+
+.hosts-row-line {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.hosts-row-name {
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	min-width: 0;
+}
+
+.hosts-row-chev {
+	margin-left: auto;
+	font-size: max(16px, 1rem);
+}
+
+.hosts-row-sub {
+	font-size: 0.78rem;
+	padding-left: 16px;
+	overflow-wrap: anywhere;
+}
+
+.hosts-agentkey {
+	margin-top: 18px;
+	padding: 10px;
+	border: 1px dashed var(--border);
+	border-radius: var(--radius);
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.hosts-agentkey-row {
+	display: flex;
+	gap: 8px;
+	align-items: flex-start;
+}
+
+.hosts-pubkey {
+	flex: 1;
+	min-width: 0;
+	font-size: 0.72rem;
+	overflow-wrap: anywhere;
+	color: var(--text-dim);
+}
+
+.hosts-form {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	max-width: 520px;
+}
+
+.hosts-form input:not([type="radio"]):not([type="checkbox"]),
+.hosts-form select,
+.hosts-form textarea {
+	width: 100%;
+	box-sizing: border-box;
+}
+
+.hosts-form textarea {
+	resize: vertical;
+}
+
+.hosts-pair > .field {
+	flex: 1;
+}
+
+.hosts-pair > .field.narrow {
+	flex: 0 0 88px;
+}
+
+.hosts-pair {
+	display: flex;
+	gap: 10px;
+}
+
+.hosts-tiers {
+	display: flex;
+	gap: 6px;
+}
+
+.hosts-tier {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 44px;
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius);
+	cursor: pointer;
+	color: var(--text-dim);
+}
+
+.hosts-tier input {
+	position: absolute;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.hosts-tier.on {
+	border-color: var(--accent);
+	color: var(--accent);
+	font-weight: 600;
+}
+
+.hosts-tier:focus-within {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
+}
+
+.hosts-vault {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-top: 6px;
+}
+
+.hosts-check {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	font-size: 0.85rem;
+}
+
+.hosts-actions {
+	display: flex;
+	gap: 8px;
+}
+
+.hosts-actions .btn {
+	min-height: 44px;
+}
+
+.hosts-confirm {
+	margin-top: 14px;
+	max-width: 520px;
+}
+
+.hosts-confirm .btn {
+	min-height: 44px;
+}
+
+.hosts-progress,
+.hosts-error {
+	margin: 12px 0 0;
+}
+
+.hosts-danger {
+	margin-top: 26px;
+	padding-top: 14px;
+	border-top: 1px dashed var(--border);
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+}
+
+.hosts-fp-inline {
+	font-size: 0.75rem;
+	word-break: break-all;
+}
+
+@media (max-width: 759px) {
+	.trust-actions {
+		flex-wrap: wrap;
+	}
+}
+
+/* "Forget" of a trusted key: a 44px tap target like every other control. */
+.hosts-trusted-line .link-btn {
+	min-height: 44px;
+	min-width: 44px;
+	padding: 0 8px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+.hosts-trusted .hosts-trusted-line {
+	align-items: center;
+}
