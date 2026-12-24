@@ -1,11 +1,10 @@
-# The checks. Runs for every pull request and push to main, and release.yml calls it before it builds anything.
+# The checks. Runs for every pull request, and release.yml calls it before it builds anything. Not after a merge: main
+# takes only pull requests that are up to date and passed.
 # No write rights and no secrets: a pull request from a fork runs code we have not read.
 name: check
 
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_call:
 
 permissions:

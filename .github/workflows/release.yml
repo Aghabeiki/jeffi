@@ -23,6 +23,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: The tag is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::the commit of tag '$GITHUB_REF_NAME' is not on main"
+            exit 1
+          fi
       - name: The tag equals the add-on version
         run: |
           VERSION="$(awk -F'"' '/^version:/ {print $2}' jeffi/config.yaml)"
