@@ -18,7 +18,7 @@ export type CloseAction =
 	| "retry"
 	/** Wait until the browser status no longer says paused, then reconnect. */
 	| "paused"
-	/** The login session ended. */
+	/** Refused as not signed in, which may pass: ask, then go on. */
 	| "login"
 	/** Nothing to show (no browser, or no VNC screen) or the owner must decide (busy, refused). */
 	| "stop";
@@ -36,7 +36,7 @@ export function closeAction(code: number | undefined): { action: CloseAction; me
 		case VNC_CLOSE.protocol:
 			return { action: "stop", message: "The live view was refused (unsupported input)." };
 		case CLOSE_UNAUTHORIZED:
-			return { action: "login", message: "Logged out." };
+			return { action: "login", message: "Checking your sign-in…" };
 		case 1000:
 		case 1001:
 			return { action: "stop", message: "Disconnected." };
@@ -48,6 +48,14 @@ export function closeAction(code: number | undefined): { action: CloseAction; me
 /** Reconnect delay: 0.5 s, 1 s, 2 s, ... up to 15 s (tickets are rate-limited per session, shared with /ws). */
 export function backoffMs(attempt: number): number {
 	return Math.min(15_000, 500 * 2 ** Math.max(0, Math.min(attempt, 10)));
+}
+
+/**
+ * After a refusal as not signed in (Home Assistant renews the Ingress session): `goOn` once the app's check says the
+ * person still is. When not, the app shows its own screen.
+ */
+export function goOnIfSignedIn(recheck: () => Promise<boolean>, goOn: () => void): void {
+	void recheck().then((signedIn) => signedIn && goOn());
 }
 
 /** The page was hidden for long enough that phones froze the socket: reconnect on return (time passed in). */

@@ -8,6 +8,7 @@
  * A pattern is accepted at save time when it is not too long, uses none of the `v`, `y`, `g` flags and compiles.
  */
 import vm from "node:vm";
+import { reportProblem } from "../diagnostics/problem.ts";
 
 export const MAX_REGEX_LENGTH = 200;
 /** Only this much of the text a pattern is tested on is looked at. */
@@ -41,7 +42,7 @@ const reported = new Set<string>();
 function reportSlow(pattern: string): void {
 	if (reported.has(pattern) || reported.size >= 100) return;
 	reported.add(pattern);
-	console.error(`regular expression /${pattern.slice(0, 80)}/ was stopped after ${REGEX_TIMEOUT_MS} ms (too slow)`);
+	reportProblem("error", "regex_timeout", {}, `regular expression /${pattern.slice(0, 80)}/ was stopped after ${REGEX_TIMEOUT_MS} ms (too slow)`);
 }
 
 /**

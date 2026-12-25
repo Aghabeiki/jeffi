@@ -44,14 +44,13 @@ describe("OAuth MCP tools for people who are not admins", () => {
 		for (const tool of ["mcp_output_read", "tool_search"]) expect(verdict(tool, { userId: 2 }).rule, tool).not.toMatch(/^actor\./);
 	});
 
-	it("works in a household chat and in a linked speaker's voice turn, for a member and for an admin", () => {
+	it("works in a household chat, for a member and for an admin", () => {
 		for (const userId of [1, 2]) {
 			expect(verdict("mcp__notion__search", { userId, household: true }), `household ${userId}`).toMatchObject({ action: "allow" });
-			expect(verdict("mcp__notion__search", { userId, voice: true }), `voice ${userId}`).toMatchObject({ action: "allow" });
 		}
-		// the HA-only limit of those chats still holds for everything else
+		// the HA-only limit of that chat still holds for everything else
 		expect(verdict("hosts", { userId: 1, household: true })).toMatchObject({ action: "deny", rule: "actor.tool" });
-		expect(verdict("mcp__github__list", { userId: 2, voice: true })).toMatchObject({ action: "deny", rule: "actor.tool" });
+		expect(verdict("mcp__github__list", { userId: 2, household: true })).toMatchObject({ action: "deny", rule: "actor.tool" });
 	});
 
 	it("restricted accounts never get them, nor does a disabled or unknown account", () => {
@@ -60,9 +59,9 @@ describe("OAuth MCP tools for people who are not admins", () => {
 		expect(verdict("mcp__notion__search", { userId: 99 }).rule).toBe("actor.disabled");
 	});
 
-	it("a room satellite with no linked person (no userId) gets nothing beyond its own area's Home Assistant tools", () => {
-		expect(verdict("mcp__notion__search", { satelliteAreaId: "kitchen", voice: true })).toMatchObject({ action: "deny", rule: "actor.tool" });
-		expect(verdict("tool_search", { satelliteAreaId: "kitchen", voice: true })).toMatchObject({ action: "deny", rule: "actor.tool" });
+	it("a room speaker gets nothing beyond its own area's Home Assistant tools", () => {
+		expect(verdict("mcp__notion__search", { satelliteAreaId: "kitchen" })).toMatchObject({ action: "deny", rule: "actor.tool" });
+		expect(verdict("tool_search", { satelliteAreaId: "kitchen" })).toMatchObject({ action: "deny", rule: "actor.tool" });
 	});
 
 	it("approval classes are unchanged: the person gets the verdict the policy gives the tool, the same as an admin", () => {

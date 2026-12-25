@@ -110,6 +110,11 @@ export class SettingsDb {
 	}
 }
 
+/** See the migration that made it (migrations.ts). */
+export function mqttInstallId(db: DatabaseSync): string {
+	return (db.prepare("SELECT id FROM mqtt_install").get() as { id: string }).id;
+}
+
 /** Apply each migration not yet recorded, each in its own transaction. Returns the ids applied. */
 export function migrate(db: DatabaseSync, migrations: readonly Migration[]): string[] {
 	db.exec("CREATE TABLE IF NOT EXISTS schema_migrations (id TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)");
@@ -119,7 +124,8 @@ export function migrate(db: DatabaseSync, migrations: readonly Migration[]): str
 		if (done.has(m.id)) continue;
 		db.exec("BEGIN IMMEDIATE");
 		try {
-			db.exec(m.sql);
+			if ("sql" in m) db.exec(m.sql);
+			else m.run(db);
 			db.prepare("INSERT INTO schema_migrations (id, applied_at) VALUES (?, ?)").run(m.id, Date.now());
 			db.exec("COMMIT");
 		} catch (error) {

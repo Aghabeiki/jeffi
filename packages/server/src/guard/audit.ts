@@ -7,6 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import type { Json } from "@jeffi/shared/protocol";
 import { redactJson } from "./redact.ts";
 import type { AuditRecord } from "./types.ts";
+import { reportProblem } from "../diagnostics/problem.ts";
 
 export function auditFileName(at: number): string {
 	const d = new Date(Number.isFinite(at) ? at : Date.now());
@@ -43,12 +44,12 @@ async function ensureDir(dir: string): Promise<void> {
 
 export type AuditWriter = ((record: AuditRecord) => void) & { flush: () => Promise<void> };
 
-export function createAuditWriter(dir: string, onError: (message: string) => void = (m) => console.error(m)): AuditWriter {
+export function createAuditWriter(dir: string, onError: (message: string, error: unknown) => void = (m, e) => reportProblem("error", "audit_write_failed", {}, m, e)): AuditWriter {
 	let made = false;
 	let tail: Promise<void> = Promise.resolve();
 	const fail = (e: unknown) => {
 		try {
-			onError(`[guard] audit write failed: ${e instanceof Error ? e.message : String(e)}`);
+			onError(`[guard] audit write failed: ${e instanceof Error ? e.message : String(e)}`, e);
 		} catch {
 			// nothing left to report to
 		}

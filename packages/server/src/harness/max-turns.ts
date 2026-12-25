@@ -21,7 +21,7 @@ export async function followMaxTurns(harness: Harness, previous: number, next: n
 			await conversation?.configure({ maxTurns: next }, context);
 			moved++;
 		} catch (error) {
-			console.warn(`[jeffi] conversation ${String(record.id)} keeps its step limit: ${(error as Error).message}`);
+			console.warn(`[jeffi] conversation ${String(record.id)} keeps its step limit:`, error);
 		}
 	}
 	return moved;

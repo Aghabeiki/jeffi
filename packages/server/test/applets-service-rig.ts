@@ -53,13 +53,16 @@ function fakeHa() {
 	const home: { time_zone?: string; connected: boolean } = { time_zone: "Europe/Amsterdam", connected: false };
 	const subscriptions = new Map<number, string>();
 	const refusedEvents = new Set<string>();
+	/** Subscriptions whose command times out, although Home Assistant still takes them. */
+	const lateEvents = new Set<string>();
 	let nextId = 0;
 	const events = new HaEvents((command) => {
 		const id = ++nextId;
 		if (command.type === "unsubscribe_events") subscriptions.delete(command.subscription as number);
-		else if (refusedEvents.has(command.event_type as string)) return { id, done: Promise.reject(new Error("Unauthorized")) };
-		else subscriptions.set(id, command.event_type as string);
-		return { id, done: Promise.resolve() };
+		// An event type, or the topic of an MQTT subscription.
+		else if (refusedEvents.has((command.event_type ?? command.topic) as string)) return { id, done: Promise.reject(new Error("Unauthorized")) };
+		else subscriptions.set(id, (command.event_type ?? command.topic) as string);
+		return { id, done: lateEvents.has((command.event_type ?? command.topic) as string) ? Promise.reject(new Error("timed out")) : Promise.resolve() };
 	});
 	const ha = {
 		events,
@@ -78,9 +81,9 @@ function fakeHa() {
 		events.stateChanged(entity, state(from), state(to));
 	};
 	const emit = (type: string, data: Record<string, unknown> = {}) => {
-		for (const [id, of] of subscriptions) if (of === type) events.deliver(id, data);
+		for (const [id, of] of subscriptions) if (of === type) events.deliver(id, { data });
 	};
-	return { ha, home, subscriptions, refusedEvents, connect, change, emit };
+	return { ha, home, subscriptions, refusedEvents, lateEvents, connect, change, emit };
 }
 
 /** `fetch`: the test's own server, instead of calls held until it releases them. */

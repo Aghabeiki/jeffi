@@ -95,7 +95,7 @@ export class VaultWaits {
 				try {
 					listener();
 				} catch (error) {
-					console.error("vault waits listener failed:", (error as Error).message);
+					console.error("vault waits listener failed:", error);
 				}
 			}
 		}

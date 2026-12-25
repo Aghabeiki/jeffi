@@ -14,6 +14,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkOrigin, MAX_ORIGINS } from "@jeffi/shared/protocol";
 import { defineSection, SettingsError, type SettingsStore } from "../store/settings.ts";
+import { reportProblem } from "../diagnostics/problem.ts";
 
 export interface AccessSettings {
 	origins: string[];
@@ -78,7 +79,7 @@ export class OriginPolicy {
 	#off: (() => void) | undefined;
 	readonly #logged = new Set<string>();
 
-	constructor(store: SettingsStore | undefined, envValue: string | undefined, log: (line: string) => void = (l) => console.warn(l)) {
+	constructor(store: SettingsStore | undefined, envValue: string | undefined, log: (line: string) => void = (l) => reportProblem("warn", "origins_env_ignored", {}, l)) {
 		this.#store = store;
 		const env = parseEnvOrigins(envValue);
 		this.env = env.origins;

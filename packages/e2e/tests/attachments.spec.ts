@@ -4,6 +4,7 @@
  */
 import type { Locator, Page } from "@playwright/test";
 import { png } from "../../server/test/attachment-helpers.ts";
+import { newChat } from "../lib/chats.ts";
 import { expect, test } from "../lib/fixtures.ts";
 
 const photo = { name: "photo.png", mimeType: "image/png", buffer: png(3000, 2000) };
@@ -17,13 +18,6 @@ const answers = (app: Page) => app.locator(".row-assistant .said");
 async function tapTarget(target: Locator) {
 	const box = (await target.boundingBox())!;
 	expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
-}
-
-async function newChat(app: Page) {
-	const toggle = app.getByRole("button", { name: "Show sidebar" });
-	if ((await app.locator("aside.sidebar.open").count()) === 0 && (await toggle.isVisible())) await toggle.click();
-	await app.locator("aside.sidebar").getByRole("button", { name: "New chat" }).click();
-	await expect(app.locator(".transcript-empty")).toBeVisible();
 }
 
 /** Hand files to the page as a paste or a drop does. */

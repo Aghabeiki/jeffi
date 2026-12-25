@@ -13,6 +13,7 @@
  * Protocol frames are never logged: they carry page content and, during a vault fill, credentials.
  */
 import { connect, type Socket } from "node:net";
+import { reportProblem } from "../diagnostics/problem.ts";
 
 export interface CdpTransport {
 	send(message: string): void;
@@ -219,7 +220,7 @@ export class CdpConnection {
 			listener(params, sessionId);
 		} catch (error) {
 			// Never the frame: it may hold page content or a filled credential.
-			console.error(`[browser] CDP event listener failed: ${(error as Error).name}`);
+			reportProblem("error", "browser_listener_failed", {}, `[browser] CDP event listener failed: ${(error as Error).name}`, error);
 		}
 	}
 

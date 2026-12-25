@@ -11,7 +11,7 @@
  *   has started keeps the policy it took).
  */
 import type { CommandClass, PolicyDoc } from "@jeffi/shared/protocol";
-import { compilePolicy, defaultPolicyDoc, type Policy, PolicyError } from "../guard/policy.ts";
+import { CLASSES, compilePolicy, defaultPolicyDoc, type Policy, PolicyError, TIERS } from "../guard/policy.ts";
 import { normalizePolicyDoc } from "../guard/policy-doc.ts";
 import { BROWSER_TOOL_CLASSES } from "../browser/labels.ts";
 import { HA_TOOL_CLASSES } from "../ha/labels.ts";
@@ -25,14 +25,39 @@ const LOCKED_TOOLS: ReadonlyMap<string, CommandClass> = new Map(Object.entries(O
 
 export const POLICY_SOURCE = "Settings → Policy";
 
+/**
+ * In force while the saved rules cannot be read, since they may have been stricter than the defaults: reads as in the
+ * defaults, everything else asks on every tier. Unattended runs only read, as in the defaults.
+ */
+function unreadablePolicyDoc(): PolicyDoc {
+	const doc = defaultPolicyDoc();
+	for (const cls of CLASSES) if (cls !== "read") for (const tier of TIERS) doc.interactive[cls][tier] = "ask";
+	return doc;
+}
+
+/** The words a policy document is made of (`forbidden`: a class that was removed). A path of these says nothing of the owner's. */
+const POLICY_WORDS: ReadonlySet<string> = new Set([
+	...["version", "interactive", "unattended", "overrides", "commands", "tools", "grants", "memory", "protectedPaths"],
+	...["match", "host", "tag", "tier", "address", "allow", "deny", "argv", "hosts", "tags", "tiers"],
+	...["minutes", "idleMinutes", "entryBytes", "hostBytes", "perRun", "perHour", "path", "readForbidden", "forbidden"],
+	...CLASSES,
+	...TIERS,
+]);
+
+/** The paths that start the parser's problems (`path: what is wrong`), where they hold policy words only. */
+const wordPaths = (problems: readonly string[]): string[] => [
+	...new Set(problems.map((problem) => problem.split(":")[0]!).filter((path) => path.replace(/\[\d+\]/g, "").split(".").every((word) => POLICY_WORDS.has(word)))),
+];
+
 export const POLICY_SECTION = defineSection<PolicyDoc>({
 	id: "policy",
 	defaults: defaultPolicyDoc,
+	unreadableValue: unreadablePolicyDoc,
 	parse(raw) {
 		try {
 			return normalizePolicyDoc(raw, { source: POLICY_SOURCE, lockedTools: LOCKED_TOOLS });
 		} catch (error) {
-			if (error instanceof PolicyError) throw new SettingsError(error.problems.join("; "));
+			if (error instanceof PolicyError) throw new SettingsError(error.problems.join("; "), wordPaths(error.problems));
 			throw error;
 		}
 	},
@@ -52,7 +77,18 @@ export function livePolicy(store: SettingsStore): () => Policy {
 	return () => {
 		const saved = store.get(POLICY_SECTION);
 		const key = `${saved.revision}:${saved.updatedAt}`;
-		if (last?.key !== key) last = { key, policy: compileOwnerPolicy(saved.value) };
+		if (last?.key !== key) {
+			const policy = compileOwnerPolicy(saved.value);
+			if (saved.unreadable !== undefined) {
+				policy.unreadable = true;
+				// No standing approvals while the rules are unknown: none is offered and none given earlier covers a call.
+				policy.grants = { minutes: 0, idleMinutes: 0 };
+				// The owner's tool rows are unknown too, so an MCP server's trust setting must not stand in for them.
+				// Added here, not to the document: it is never shown on the Policy page and never saved.
+				policy.tools.push({ pattern: "mcp__*", class: "unknown" });
+			}
+			last = { key, policy };
+		}
 		return last.policy;
 	};
 }

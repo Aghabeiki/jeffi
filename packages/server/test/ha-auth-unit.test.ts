@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
+import net from "node:net";
 import { createServer, request, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocketServer } from "ws";
 import { HaOAuthHandler } from "../src/auth/ha-oauth.ts";
 import { planUserPatches } from "../src/auth/household.ts";
@@ -229,7 +230,7 @@ async function oauthSetup() {
 	const { store, dir } = await freshStore();
 	const settings = SettingsStore.open(dir);
 	cleanups.push(() => settings.close());
-	settings.save(HA_SECTION, { mode: "external", url: "http://ha.test:8123", assistEnabled: false });
+	settings.save(HA_SECTION, { mode: "external", url: "http://ha.test:8123" });
 	const mock = new MockHa();
 	await mock.listen();
 	const policy = new OriginPolicy(settings, undefined);
@@ -248,15 +249,15 @@ async function oauthSetup() {
 	return { store, mock, url };
 }
 
-/** An `auto`-mode (add-on) handler with a configured Home Assistant URL and no endpoint override. */
-async function autoModeSetup() {
+/** An `auto`-mode (add-on) handler with no endpoint override: with the mock as its configured Home Assistant URL, or none. */
+async function autoModeSetup({ configured = true, port = 8123 } = {}) {
 	const { store, dir } = await freshStore();
 	const settings = SettingsStore.open(dir);
 	cleanups.push(() => settings.close());
 	const mock = new MockHa();
 	await mock.listen();
-	settings.save(HA_SECTION, { mode: "auto", url: `http://127.0.0.1:${mock.port}`, assistEnabled: false });
-	const haStub = { status: () => ({ connected: true, source: "supervisor" }), snapshot: () => ({ networkUrls: {} }) } as unknown as HaClient;
+	settings.save(HA_SECTION, { mode: "auto", url: configured ? `http://127.0.0.1:${mock.port}` : "" });
+	const haStub = { status: () => ({ connected: true, source: "supervisor" }), snapshot: () => ({ networkUrls: {} }), serverPort: () => port } as unknown as HaClient;
 	const handler = new HaOAuthHandler({ store, ha: haStub, settings, origins: new OriginPolicy(settings, undefined), supervisorToken: "supervisor-token", defaultMemberAreas: () => [] });
 	const server = createServer((req, res) => void handler.handle(req, res, new URL(req.url ?? "/", "http://x").pathname.slice("/api/auth/".length)).then((handled) => handled || res.writeHead(404).end()));
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -397,6 +398,27 @@ describe("Home Assistant sign-in (IndieAuth + PKCE)", () => {
 		expect(mock.tokenBodies.map((b) => b.get("code"))).toEqual(["auto-code"]);
 		expect(mock.wsAuth).toEqual(["ha-access-token"]);
 		expect(store.authenticate(cookieValue(done, "jeffi_session"))?.actor).toMatchObject({ haUserId: "ha-user-1", role: "admin" });
+	});
+
+	it.each([80, 8123])("in auto mode without a URL reaches Core on port %i, in the browser too", async (port) => {
+		const { url, mock } = await autoModeSetup({ configured: false, port });
+		// `homeassistant` resolves only in the add-on network: take those connections to the mock.
+		const dialled: string[] = [];
+		const connect = net.connect;
+		const spy = vi.spyOn(net, "connect").mockImplementation(((...args: Parameters<typeof net.connect>) => {
+			const to = args[0] as unknown as { host?: string; port?: number | string };
+			if (to.host !== "homeassistant") return connect(...args);
+			dialled.push(`${to.host}:${to.port}`);
+			return connect({ ...(to as object), host: "127.0.0.1", port: mock.port });
+		}) as typeof net.connect);
+		cleanups.push(() => spy.mockRestore());
+		const start = await get(`${url}/api/auth/ha/start`);
+		expect(String(start.headers.location)).toContain(`http://127.0.0.1:${port}/auth/authorize?`);
+		const state = cookieValue(start, "jeffi_oauth")!;
+		const done = await get(`${url}/api/auth/ha/callback?state=${state}&code=port-code`, { cookie: `jeffi_oauth=${state}` });
+		expect(done.status).toBe(200);
+		// The token request and the WebSocket, both on Core's port.
+		expect(dialled).toEqual([`homeassistant:${port}`, `homeassistant:${port}`]);
 	});
 });
 

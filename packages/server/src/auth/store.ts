@@ -219,12 +219,6 @@ export class AuthStore {
 		return row === undefined || Number(row.disabled) === 1 ? undefined : actorOf(row);
 	}
 
-	/** The enabled person linked to this Home Assistant user id; undefined when unknown or disabled. */
-	actorByHaUserId(haUserId: string): Actor | undefined {
-		const row = this.#db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE ha_user_id = ?`).get(haUserId) as UserRow | undefined;
-		return row === undefined || Number(row.disabled) === 1 ? undefined : actorOf(row);
-	}
-
 	/** The live account behind a user id for the guard, `disabled` included (a disabled or deleted person must stop at once). */
 	actorById(userId: number): (Actor & { disabled: boolean }) | undefined {
 		const row = this.#user(userId);

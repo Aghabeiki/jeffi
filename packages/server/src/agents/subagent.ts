@@ -34,8 +34,8 @@ import {
 } from "@earendil-works/pi-durable";
 import { obj, opt, str } from "@earendil-works/pi-schema";
 import { USER_ENTRY_KIND } from "../api/mapping.ts";
-import { CALL_MEMO } from "../approvals/call-context.ts";
-import { ConversationMetaDoc, type RunRef } from "../harness/docs.ts";
+import { memoizedRun } from "../approvals/run-ref.ts";
+import { ConversationMetaDoc } from "../harness/docs.ts";
 import { type Role, type RoleLibrary, selectTools, SUBAGENT_EAGER_TOOLS_MAX } from "./roles.ts";
 
 export const SUBAGENT_TOOL = "subagent";
@@ -170,7 +170,7 @@ export function createSubagentTool(options: SubagentOptions): ToolRegistration {
 			const instructions = [role.instructions, notes].filter((s) => s !== undefined && s !== "").join("\n\n");
 			// Who the child acts for: the person whose message started this run (the gate memoized it), else the chat's
 			// owner. Main has no owner, so without this an admin's standing grants and approvals would miss the child.
-			const run = await api.memo<RunRef>(CALL_MEMO.run, context).catch(() => undefined);
+			const run = await memoizedRun(api, context).catch(() => undefined);
 			const userId = run?.userId ?? meta?.ownerUserId;
 
 			const child = await api.commit(async (tx) => {

@@ -65,9 +65,6 @@ describe("Supervisor Ingress listener", () => {
 		expect(login.status).toBe(404);
 		expect(login.headers.get("set-cookie")).toBeNull();
 		expect((await fetch(`${ingressUrl}/hooks/x`, { method: "POST", headers: REMOTE, body: "{}" })).status).toBe(405); // only the UI is served here: a POST has no handler
-		// The integration's ping is on the direct listener only (503: Home Assistant is off here).
-		expect((await fetch(`${url}/api/ha/ping`)).status).toBe(503);
-		expect((await fetch(`${ingressUrl}/api/ha/ping`, { headers: REMOTE })).status).toBe(404);
 		const health = await fetch(`${ingressUrl}/api/health`);
 		expect(health.status).toBe(200);
 		expect(health.headers.get("set-cookie")).toBeNull();

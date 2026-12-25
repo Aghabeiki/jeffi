@@ -332,6 +332,32 @@ describe("Client", () => {
 		expect(sockets).toHaveLength(1);
 	});
 
+	it("a refusal after a good connection reads as reconnecting; resume goes on with the backoff, once", () => {
+		client.start();
+		sock().deliver(hello);
+		sock().drop(4401);
+		expect(client.connection).toMatchObject({ authRejected: true, phase: "reconnecting", attempt: 1, authSuspect: false });
+		client.resume();
+		client.resume();
+		expect(client.connection.authRejected).toBeUndefined();
+		expect(sockets).toHaveLength(1); // not at once: a refusal that repeats must not spin
+		clock.advance(10_000);
+		expect(sockets).toHaveLength(2);
+		sock().deliver(hello);
+		expect(client.connection.phase).toBe("connected");
+	});
+
+	it("resume does nothing for a client that was not refused, or was stopped since", () => {
+		client.start();
+		sock().deliver(hello);
+		client.resume();
+		sock().drop(4401);
+		client.stop();
+		client.resume();
+		clock.advance(60_000);
+		expect(sockets).toHaveLength(1);
+	});
+
 	it("a silent socket is replaced after the heartbeat timeout", () => {
 		client.subscribe("c1");
 		client.start();

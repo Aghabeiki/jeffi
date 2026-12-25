@@ -21,7 +21,7 @@ type RfbOptions = {
 	screenRef: RefObject<HTMLDivElement | null>;
 	kbdRef: RefObject<HTMLTextAreaElement | null>;
 	/** Latest values for the long-lived socket handlers. */
-	live: RefObject<{ mode: VncMode; recheck: () => unknown }>;
+	live: RefObject<{ mode: VncMode; recheck: () => Promise<boolean> }>;
 };
 
 export function useRfbSession({ conversationId, paused, sessionScreen, control, screenRef, kbdRef, live }: RfbOptions) {
@@ -44,6 +44,9 @@ export function useRfbSession({ conversationId, paused, sessionScreen, control, 
 		let sizeTimer: ReturnType<typeof setInterval> | undefined;
 		let rfb: RFBType | null = null;
 		setStatus({ state: "connecting" });
+		const reconnectLater = () => {
+			if (!cancelled) retry = setTimeout(() => setGeneration((g) => g + 1), lsock.backoffMs(attemptRef.current++));
+		};
 		void (async () => {
 			const RFB = await loadRfb();
 			// The cookie goes along where it can; the ticket covers gateways that re-open the socket without it.
@@ -51,8 +54,8 @@ export function useRfbSession({ conversationId, paused, sessionScreen, control, 
 			const screen = screenRef.current;
 			if (cancelled || !screen) return;
 			if (!opened.ok) {
-				setStatus({ state: "closed", message: lsock.closeAction(CLOSE_UNAUTHORIZED).message });
-				return live.current.recheck();
+				setStatus({ state: "waiting", message: lsock.closeAction(CLOSE_UNAUTHORIZED).message });
+				return lsock.goOnIfSignedIn(live.current.recheck, reconnectLater);
 			}
 			const ws = opened.socket;
 			wsRef.current = ws;
@@ -80,9 +83,9 @@ export function useRfbSession({ conversationId, paused, sessionScreen, control, 
 				rfbRef.current = wsRef.current = null;
 				if (cancelled) return;
 				const next = lsock.closeAction(code);
-				if (next.action === "login") live.current.recheck();
-				if (next.action === "retry") retry = setTimeout(() => setGeneration((g) => g + 1), lsock.backoffMs(attemptRef.current++));
-				setStatus({ state: next.action === "retry" || next.action === "paused" ? "waiting" : "closed", message: next.message });
+				if (next.action === "login") lsock.goOnIfSignedIn(live.current.recheck, reconnectLater);
+				if (next.action === "retry") reconnectLater();
+				setStatus({ state: next.action === "stop" ? "closed" : "waiting", message: next.message });
 			});
 		})().catch(() => {
 			if (!cancelled) setStatus({ state: "closed", message: "The live view could not load." });

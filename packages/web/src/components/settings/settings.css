@@ -880,6 +880,26 @@
 	flex-direction: column;
 }
 
+/* Over a page whose saved settings can't be read. */
+.settings-unreadable {
+	flex: none;
+	max-height: 40%;
+	overflow-y: auto;
+	padding: 10px 16px;
+	background: var(--amber-bg);
+	border-bottom: 1px solid var(--amber-border);
+	font-size: 0.85rem;
+}
+
+.settings-unreadable p {
+	margin: 0 0 6px;
+}
+
+.settings-unreadable-why {
+	overflow-wrap: anywhere;
+	color: var(--text-dim);
+}
+
 .settings-pane {
 	flex: 1;
 	min-height: 0;

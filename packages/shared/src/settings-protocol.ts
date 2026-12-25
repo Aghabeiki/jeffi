@@ -8,12 +8,13 @@
  * - Secrets are write-only: a save sends the new value, a view only says `{ set, last4 }`. No frame, log or audit
  *   line carries one back. `secrets: { key: null }` deletes it; omitted or `""` keeps the stored one.
  * - `reset: true` saves the section's defaults the same way (revisioned, validated and audited).
+ * - A section whose stored row cannot be read is listed in the `general` view's meta (`GeneralMeta`).
  */
 import type { Json } from "./protocol.ts";
 import type { SecretStatus } from "./owner-settings-protocol.ts";
 
 /** Every section the generic settings RPC serves. */
-export const SETTINGS_SECTION_IDS = ["general", "search", "browser", "notify", "policy", "instructions", "roles", "runbooks", "observability", "diagnostics", "packages", "ha", "household", "vault"] as const;
+export const SETTINGS_SECTION_IDS = ["general", "search", "browser", "notify", "policy", "instructions", "roles", "runbooks", "observability", "diagnostics", "packages", "ha", "mqtt", "voice", "household", "vault"] as const;
 
 export type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number];
 
@@ -29,6 +30,19 @@ export interface SettingsView<T = Json> {
 	defaults?: T;
 	secrets?: Record<string, SecretStatus>;
 	meta?: Json;
+}
+
+/** A section whose stored row no longer parses, until it is saved again. */
+export interface UnreadableSettings {
+	/** A section id; also `mcp`, `models` and `access`, which have pages but no `SettingsView`. */
+	section: string;
+	/** What is wrong, in the parser's words. */
+	reason: string;
+}
+
+/** The extras of the `general` view, which admins get on connect and again when this list changes. */
+export interface GeneralMeta {
+	unreadable: UnreadableSettings[];
 }
 
 export type SettingsClientFrame =

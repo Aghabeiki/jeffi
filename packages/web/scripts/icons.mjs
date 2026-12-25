@@ -1,5 +1,5 @@
 // Writes every icon file from the drawings in src/assets (Glow) with Playwright's chromium: the web app's
-// public/icons, the add-on store's pictures (jeffi/) and both shipped copies of the integration's brand/ folder.
+// public/icons and the add-on store's pictures (jeffi/).
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +12,6 @@ const svg = readFileSync(source, "utf8").replace("<svg ", '<svg width="100%" hei
 
 const icons = join(web, "public", "icons");
 const addon = join(root, "jeffi");
-const brands = ["deploy/ha-custom-component", "packages/server/skills/jeffi-setup"].map((dir) => join(root, dir, "custom_components", "jeffi", "brand"));
 
 /** The mark at `scale` of a width × height picture, centred; `background` fills it where transparency is not allowed. */
 const picture = (width, height, { scale = 1, background = "transparent" } = {}) => ({
@@ -34,10 +33,6 @@ const targets = [
 	{ file: join(icons, "icon-maskable-512.png"), ...picture(512, 512, { scale: 0.62, background: "#1f1e1c" }) },
 	{ file: join(addon, "icon.png"), ...picture(128, 128) },
 	{ file: join(addon, "logo.png"), ...wordmark },
-	...brands.flatMap((dir) => [
-		{ file: join(dir, "icon.png"), ...picture(256, 256) },
-		{ file: join(dir, "icon@2x.png"), ...picture(512, 512) },
-	]),
 ];
 
 copyFileSync(source, join(icons, "icon.svg"));

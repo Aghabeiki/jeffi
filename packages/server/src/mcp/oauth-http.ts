@@ -27,6 +27,7 @@ import type { OriginPolicy } from "../auth/origins.ts";
 import { isTrustedProxy } from "../auth/trust.ts";
 import { LOOPBACK_REDIRECT, McpOAuthError, type McpOAuth } from "./oauth.ts";
 import { nonceMatches } from "./oauth-pending.ts";
+import { reportProblem } from "../diagnostics/problem.ts";
 
 export const NONCE_COOKIE = "jeffi_mcp_oauth";
 const CALLBACK_PATH = "/api/mcp/oauth/callback";
@@ -205,7 +206,7 @@ export function createMcpOAuthHttp(deps: McpOAuthHttpDeps): (req: IncomingMessag
 			await (route === "/start" ? start : callback)(req, res, url, who, back);
 		} catch (error) {
 			const detail = error instanceof Error ? error.message : String(error);
-			console.error("[mcp-oauth] sign-in route failed:", deps.redact(detail));
+			reportProblem("error", "mcp_sign_in_failed", {}, `[mcp-oauth] sign-in route failed: ${deps.redact(detail)}`, error);
 			if (!res.headersSent) show(res, 500, "Something went wrong", "Jeffi could not finish this sign-in. Try again in a moment.", back);
 		}
 		return true;

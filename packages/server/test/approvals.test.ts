@@ -116,6 +116,23 @@ describe("approval gate", () => {
 		expect(await client.request({ type: "approve", approvalId: request.id, decision: "allow_once" })).toMatchObject({ ok: false });
 	});
 
+	it.each([
+		{ how: "denied", timeoutMs: undefined, said: "The owner denied this call", audited: "deny" },
+		{ how: "expired", timeoutMs: 500, said: "No approval within", audited: "expired" },
+	])("does not run a call that was $how, although the rules allow it by then", async ({ timeoutMs, said, audited }) => {
+		const guard = askForBash();
+		const { client, root, dir } = await start(guard, [toolCall("bash", { host: "lab", command: "touch marker" }, "c1"), answer("ok")], timeoutMs);
+		await client.request({ type: "submit", conversationId: root, text: "run it", requestId: "a" });
+		const request = await pendingApproval(client, "c1");
+		guard.decide = () => ({ action: "allow", class: "write", rule: "test.looser", reason: "allowed now" });
+		if (timeoutMs === undefined) await client.request({ type: "approve", approvalId: request.id, decision: "deny" });
+		const [result] = await waitFor(() => (results(client, root).length === 1 ? results(client, root) : undefined), 10_000, "result");
+		expect(result).toMatchObject({ isError: true, diagnostic: "blocked", approval: { decision: "deny" } });
+		expect(result!.output).toContain(said);
+		expect(existsSync(join(dir, "hosts", "lab", "marker"))).toBe(false);
+		expect(guard.records.flatMap((r) => (r.kind === "approval" ? [r.decision] : []))).toEqual([audited]);
+	});
+
 	it("allow_conversation (a bounded standing approval) covers the same tool, host and class", async () => {
 		const guard = askForBash();
 		const { client, root } = await start(guard, [

@@ -42,14 +42,18 @@ export class SettingsRpc {
 				void this.load("observability");
 				void this.load("diagnostics");
 				return;
+			case "ha":
+				void this.load("ha");
+				void this.load("mqtt");
+				return;
 			case "general":
 			case "search":
 			case "browser":
 			case "notify":
 			case "policy":
 			case "packages":
-			case "ha":
 			case "household":
+			case "voice":
 			case "vault":
 				void this.load(section);
 				return;

@@ -179,6 +179,6 @@ async function copyScreenshots(dataDir: string, from: string, to: string, entrie
 		// Only a file directly in the source's folder matches a name.
 		await cp(source, shots(to), { recursive: true, filter: (path) => path === source || named.has(relative(source, path)) });
 	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn(`[jeffi] screenshots of chat ${from} not copied to ${to}: ${(error as Error).message}`);
+		if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn(`[jeffi] screenshots of chat ${from} not copied to ${to}:`, error);
 	}
 }

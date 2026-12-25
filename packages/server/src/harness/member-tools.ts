@@ -18,8 +18,8 @@ export type MemberOwnerLookup = (userId: number) => { role: UserRole; canAutomat
 /**
  * Whether a member-mode conversation runs as an eligible person who may use personal OAuth MCP tools (Decisions 13 & 14):
  * household chats (open only to admins and whole-home members; the guard checks each run's `userId` too), or chats owned by
- * an active `admin` or `member` (including linked-speaker Assist voice). Never `restricted` or disabled accounts, and never
- * unlinked room voice satellites (`ownerUserId === undefined`).
+ * an active `admin` or `member`. Never `restricted` or disabled accounts, and never a room speaker's chat (it has no
+ * owner).
  */
 export function mayUseOAuthInConversation(meta: ConversationMeta | undefined, ownerOf?: MemberOwnerLookup): boolean {
 	if (meta?.visibility === "household") return true;

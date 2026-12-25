@@ -11,9 +11,8 @@ import type { ActorView } from "@jeffi/shared/protocol";
 import type { Context } from "@earendil-works/chord/context";
 import { defineExtension, defineTool, type Extension, type ToolExecutionApi, type ToolRegistration } from "@earendil-works/pi-durable";
 import { arr, bool, map, nullable, num, obj, oneOf, opt, str, union, unknown } from "@earendil-works/pi-schema";
-import { CALL_MEMO } from "../approvals/call-context.ts";
+import { memoizedRun } from "../approvals/run-ref.ts";
 import { redactText } from "../guard/redact.ts";
-import type { RunRef } from "../harness/docs.ts";
 import type { HaClient } from "./client.ts";
 import { resolveConfigTarget, runConfig } from "./config-tool.ts";
 import { type ConfigKind, ENTITY_ID, fence, ids, infoOf, makeResult, parseControl, Refusal } from "./tool-support.ts";
@@ -41,6 +40,14 @@ const TOP_PILLS = 12;
 const SETTLE_MS = 600;
 const TIMELINE_MAX = 30;
 
+/** Who a tool call acts for (no actor: the admin, no sandbox); `voice` for a room speaker's run. */
+interface Caller {
+	ha: HaClient;
+	actor: ActorView | undefined;
+	userId: number | undefined;
+	voice: boolean;
+}
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** A physical voice satellite: confined to its own area like a restricted account, no locks or automations (guard/actor.ts satellitePolicy). */
@@ -58,23 +65,24 @@ export function createHaTools(options: HaToolsOptions): ToolRegistration[] {
 		return result(`Failed: Home Assistant: ${message}`, {}, { isError: true });
 	};
 
-	/** The live bridge and the caller (no actor: the admin, no sandbox); `voice` for Assist runs. */
-	async function caller(api: ToolExecutionApi, context: Context) {
+	async function caller(api: ToolExecutionApi, context: Context): Promise<Caller> {
 		const ha = options.ha();
 		if (ha === undefined || !ha.status().connected) {
 			const why = ha?.status().error === undefined ? "" : ` (${ha.status().error})`;
 			throw new Refusal(`Home Assistant is not connected${why}. Ask an admin to check Settings → Home Assistant.`);
 		}
-		const run = await api.memo<RunRef>(CALL_MEMO.run, context);
+		const run = await memoizedRun(api, context);
 		const userId = run?.userId;
-		const voice = run?.voice === true || run?.satelliteAreaId !== undefined;
-		if (userId === undefined && run?.satelliteAreaId !== undefined) return { ha, actor: satelliteView(run.satelliteAreaId) as ActorView | undefined, userId, voice };
+		const voice = run?.satelliteAreaId !== undefined;
+		if (run?.satelliteAreaId !== undefined) return { ha, actor: satelliteView(run.satelliteAreaId), userId, voice };
 		const actor = userId === undefined ? undefined : options.actor(userId);
 		if (userId !== undefined && actor === undefined) throw new Refusal("this account no longer exists or is disabled");
 		return { ha, actor, userId, voice };
 	}
-	const may = (ha: HaClient, actor: ActorView | undefined, entityId: string): void => {
+	/** Refuses an entity the caller's account may not use, or, by voice, one the owner hid from Assist. */
+	const may = ({ ha, actor, voice }: Caller, entityId: string): void => {
 		if (actor !== undefined && !mayUseEntity(actor, ha, entityId)) throw new Refusal(`\`${entityId}\` is not available to this account (its area or domain is not allowed).`);
+		if (voice && ha.isUnexposed(entityId)) throw new Refusal(`\`${entityId}\` is not exposed to Assist, so voice cannot use it.`);
 	};
 	const guarded = <A>(kind: string, run: (args: A, api: ToolExecutionApi, context: Context) => Promise<ReturnType<typeof result>>) =>
 		async (args: A, api: ToolExecutionApi, context: Context) => {
@@ -144,10 +152,11 @@ export function createHaTools(options: HaToolsOptions): ToolRegistration[] {
 		}),
 		replay: "safe",
 		execute: guarded("history", async (args, api, context) => {
-			const { ha, actor } = await caller(api, context);
+			const who = await caller(api, context);
+			const { ha, voice } = who;
 			const wanted = ids(args.entity_id).map((id) => id.trim().toLowerCase());
 			if (wanted.length === 0 || wanted.some((id) => !ENTITY_ID.test(id))) throw new Refusal("entity_id must be one or more ids like `sensor.living_temperature`");
-			for (const id of wanted) may(ha, actor, id);
+			for (const id of wanted) may(who, id);
 			const hours = Math.min(Math.max(args.hours ?? 24, 1), 168);
 			const start = new Date(Date.now() - hours * 3_600_000).toISOString();
 			const mode = args.mode ?? "states";
@@ -169,13 +178,15 @@ export function createHaTools(options: HaToolsOptions): ToolRegistration[] {
 					stats.push(`${id}: ${rows.length} ${period} buckets${n === 0 ? " (no numeric statistics)" : `, ${range}, mean ${(sum / n).toFixed(2)}`}`);
 				}
 			} else if (mode === "logbook") {
-				type LogEvent = { when?: string; message?: string; context_entity_id_name?: string; context_name?: string; context_domain?: string; context_service?: string };
+				type LogEvent = { when?: string; message?: string; context_entity_id?: string; context_entity_id_name?: string; context_name?: string; context_domain?: string; context_service?: string };
 				for (const id of wanted) {
 					const raw = (await ha.fetchLogbook(start, id)) as LogEvent[];
 					const events = Array.isArray(raw) ? raw : [];
 					stats.push(`${id}: ${events.length} events${events.length > 40 ? " (latest 40 below)" : ""}`);
 					for (const e of events.slice(-40)) {
-						const by = e.context_name ?? e.context_entity_id_name ?? (e.context_domain === undefined ? undefined : `${e.context_domain}.${e.context_service ?? ""}`);
+						// By voice, what triggered it is not named when the owner hid that from Assist.
+						const hidden = voice && e.context_entity_id !== undefined && ha.isUnexposed(e.context_entity_id);
+						const by = hidden ? undefined : (e.context_name ?? e.context_entity_id_name ?? (e.context_domain === undefined ? undefined : `${e.context_domain}.${e.context_service ?? ""}`));
 						data.push(`${id} ${oneLine(e.when).slice(5, 16)} ${oneLine(e.message)}${by === undefined ? "" : ` (triggered by ${oneLine(by, 60)})`}`);
 					}
 				}
@@ -207,18 +218,19 @@ export function createHaTools(options: HaToolsOptions): ToolRegistration[] {
 		}),
 		replay: "safe",
 		execute: guarded("trace", async (args, api, context) => {
-			const { ha, actor } = await caller(api, context);
+			const who = await caller(api, context);
+			const { ha } = who;
 			const domain = args.domain ?? "automation";
 			const rawItem = args.item_id?.trim();
 			let item: string | undefined;
 			if (rawItem !== undefined && rawItem !== "") {
 				const resolved = resolveConfigTarget(ha, domain, rawItem);
-				may(ha, actor, resolved.entityId);
+				may(who, resolved.entityId);
 				item = resolved.configId;
 			}
 			type Listed = { item_id?: string; run_id: string; timestamp?: { start?: string }; state?: string; script_execution?: string; trigger?: string; error?: string };
 			const listed = (await ha.listTraces(domain, item)) as Listed[];
-			const list = actor === undefined || actor.role === "admin" ? listed : listed.filter((t) => mayUseTrace(ha, actor, domain, t.item_id));
+			const list = listed.filter((t) => mayListTrace(who, domain, t.item_id));
 			let runId = args.run_id;
 			if (runId === undefined && args.latest === true) {
 				if (item === undefined) throw new Refusal("`latest` needs item_id");
@@ -259,10 +271,10 @@ export function createHaTools(options: HaToolsOptions): ToolRegistration[] {
 		}),
 		replay: "unsafe",
 		execute: guarded("control", async (args, api, context) => {
-			const { ha, actor, voice } = await caller(api, context);
+			const who = await caller(api, context);
+			const { ha, actor, voice } = who;
 			const { domain, name, entityIds, areaIds } = parseControl(args);
-			for (const id of entityIds) may(ha, actor, id);
-			for (const id of entityIds) if (voice && ha.isUnexposed(id)) throw new Refusal(`\`${id}\` is not exposed to Assist, so voice cannot control it.`);
+			for (const id of entityIds) may(who, id);
 			for (const area of areaIds) if (actor !== undefined && !mayUseArea(actor, area)) throw new Refusal(`the area \`${area}\` is not available to this account`);
 			if (actor !== undefined && areaIds.length > 0 && !mayUseDomain(actor, domain)) throw new Refusal(`the \`${domain}\` domain is not available to this account`);
 			if (voice && areaIds.length > 0) {
@@ -306,10 +318,11 @@ export function createHaTools(options: HaToolsOptions): ToolRegistration[] {
 		parameters: obj({ entity_id: str({ description: "e.g. camera.porch" }) }),
 		replay: "safe",
 		execute: guarded("camera", async (args, api, context) => {
-			const { ha, actor } = await caller(api, context);
+			const who = await caller(api, context);
+			const { ha } = who;
 			const entityId = args.entity_id.trim().toLowerCase();
 			if (!/^camera\.[a-z0-9_]+$/.test(entityId)) throw new Refusal("entity_id must be a camera like `camera.porch`");
-			may(ha, actor, entityId);
+			may(who, entityId);
 			const { bytes, contentType, snapId } = await ha.captureCamera(entityId);
 			const type = contentType.split(";")[0]?.trim() ?? "";
 			const mimeType = type.startsWith("image/") ? type : "image/jpeg";
@@ -331,19 +344,22 @@ export function createHaTools(options: HaToolsOptions): ToolRegistration[] {
 		}),
 		replay: "unsafe",
 		execute: guarded("config", async (args, api, context) => {
-			const { ha, actor, userId } = await caller(api, context);
-			return runConfig({ ha, actor, userId, conversationId: String(api.conversationId), undo: options.undo(), result, may: (entityId) => may(ha, actor, entityId) }, args);
+			const who = await caller(api, context);
+			const { ha, actor, userId } = who;
+			return runConfig({ ha, actor, userId, conversationId: String(api.conversationId), undo: options.undo(), result, may: (entityId) => may(who, entityId) }, args);
 		}),
 	});
 
 	return [entities, history, trace, control, camera, config] as unknown as ToolRegistration[];
 }
 
-/** Whether a listed trace's automation or script is one the actor may use. */
-function mayUseTrace(ha: HaClient, actor: ActorView, domain: ConfigKind, itemId: string | undefined): boolean {
+/** Whether a listed trace's automation or script is in the caller's account (no voice rule: the guard refuses `ha_trace` by voice). */
+function mayListTrace({ ha, actor }: Caller, domain: ConfigKind, itemId: string | undefined): boolean {
+	if (actor === undefined || actor.role === "admin") return true;
 	if (itemId === undefined) return false;
 	try {
-		return mayUseEntity(actor, ha, resolveConfigTarget(ha, domain, itemId).entityId);
+		const { entityId } = resolveConfigTarget(ha, domain, itemId);
+		return mayUseEntity(actor, ha, entityId);
 	} catch {
 		return false;
 	}

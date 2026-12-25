@@ -40,6 +40,7 @@ export const NOT_INCLUDED: readonly string[] = [
 	"Hosts and their SSH host keys: add them in Settings → Hosts (they are in the data volume)",
 	"This install's own web addresses (Settings → Account → Addresses): the new install is reached at its own address, so you add it there",
 	"People's sign-ins to OAuth MCP servers (tokens and registered clients): everyone signs in again in Settings → Account → Connected services",
+	"Voice and applets in Home Assistant (MQTT): turn them on again",
 ];
 
 export const SECRET_ARG_PLACEHOLDER = "<left out: secret>";
@@ -343,8 +344,10 @@ async function planOrRefuse(runtime: AgentRuntime, document: unknown): Promise<P
 /** Secrets the imported settings point at, and the ones the file lists, that this install does not have. */
 function missingSecretsOf(store: AgentRuntime["settings"], document: unknown, planned: Planned): SecretNote[] {
 	const wanted = new Map<string, string>();
-	const want = (name: string, what = describeSecret(name)) => {
-		if (name.length <= 300 && !store.secrets.has(name)) wanted.set(name, what);
+	const want = (name: string) => {
+		const what = describeSecret(name);
+		// A file from another version may name a secret this one has no use for.
+		if (what !== undefined && name.length <= 300 && !store.secrets.has(name)) wanted.set(name, what);
 	};
 	if (isRecord(document) && Array.isArray(document.reenter)) {
 		for (const n of document.reenter.slice(0, 500)) if (isRecord(n) && typeof n.name === "string" && !n.name.includes(": ") && /^[\w./-]+$/.test(n.name)) want(n.name);

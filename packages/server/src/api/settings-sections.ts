@@ -6,7 +6,7 @@
  */
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
-import type { CommandClass, HouseholdMeta, HouseholdValues, CustomRunbookFields, InstructionsMeta, InstructionsValues, Json, ObservabilityMeta, PackagesMeta, PolicyDoc, PolicyLockedPath, PolicyLockedTool, RoleView, RunbooksMeta, RunbooksValues, RolesMeta, RolesValues, ServerFrame, SettingsClientFrame, SettingsSectionId, SettingsView } from "@jeffi/shared/protocol";
+import type { CommandClass, GeneralMeta, HouseholdMeta, HouseholdValues, CustomRunbookFields, InstructionsMeta, InstructionsValues, Json, ObservabilityMeta, PackagesMeta, PolicyDoc, PolicyLockedPath, PolicyLockedTool, RoleView, RunbooksMeta, RunbooksValues, RolesMeta, RolesValues, ServerFrame, SettingsClientFrame, SettingsSectionId, SettingsView } from "@jeffi/shared/protocol";
 import { INSTRUCTIONS_MAX, OBSERVABILITY_SOURCE_IDS } from "@jeffi/shared/protocol";
 import { BROWSER_CAPS, BROWSER_SECTION } from "../browser/config.ts";
 import { builtinProtectedPaths } from "../config/guard.ts";
@@ -19,7 +19,8 @@ import { defaultPolicyDoc, GUARD_CLASSIFIED_TOOLS, POLICY_LIMITS } from "../guar
 import { BUILTIN_ROLES, BROWSER_ROLE, ROLE_LIMITS, ROLES_SECTION } from "../agents/roles.ts";
 import { HOUSEHOLD_SECTION, planUserPatches } from "../auth/household.ts";
 import { AuthError } from "../auth/store.ts";
-import { HA_ASSIST_TOKEN_SECRET, HA_SAVE_WAIT_MS, HA_SECTION, HA_TOKEN_SECRET } from "../ha/settings.ts";
+import { MQTT_SECTION } from "../applets/ha-mqtt.ts";
+import { HA_SAVE_WAIT_MS, HA_SECTION, HA_TOKEN_SECRET, VOICE_SECTION } from "../ha/settings.ts";
 import { INSTRUCTIONS_SECTION, ROLES_OFF_BY_DEFAULT } from "../harness/instructions.ts";
 import type { AgentRuntime } from "../harness/runtime.ts";
 import { NOTIFY_SECTION, NOTIFY_TOKEN_SECRET } from "../notify/settings.ts";
@@ -191,7 +192,12 @@ const SEARCH_SECRETS: Record<string, SecretFieldSpec> = Object.fromEntries(
 );
 
 export const SETTINGS_SPECS: Record<SettingsSectionId, SectionSpec> = {
-	general: { sectionDef: GENERAL_SECTION, auditLabel: "General", defaults: () => ({ ...GENERAL_DEFAULTS }) },
+	general: {
+		sectionDef: GENERAL_SECTION,
+		auditLabel: "General",
+		defaults: () => ({ ...GENERAL_DEFAULTS }),
+		meta: (ctx) => ({ unreadable: ctx.runtime.settings.unreadable().map(({ section, reason }) => ({ section, reason })) }) satisfies GeneralMeta as unknown as Json,
+	},
 	search: {
 		sectionDef: SEARCH_SECTION,
 		auditLabel: "Web search",
@@ -413,26 +419,38 @@ export const SETTINGS_SPECS: Record<SettingsSectionId, SectionSpec> = {
 		defaults: () => HA_SECTION.defaults(),
 		secrets: {
 			token: { name: HA_TOKEN_SECRET, label: "access token" },
-			assistToken: {
-				name: HA_ASSIST_TOKEN_SECRET,
-				label: "integration token",
-				check: (raw) => {
-					const trimmed = raw.trim();
-					if (!/^\S{24,4096}$/.test(trimmed)) throw new SettingsSectionError("The integration token must be at least 24 non-whitespace characters");
-					return trimmed;
-				},
-			},
 		},
-		// The integration token serves the Jeffi integration as well as voice Assist: it is needed whenever Home Assistant is on.
-		requiredSecrets: (values) => [...(values.mode === "external" ? [HA_TOKEN_SECRET] : []), ...(values.mode !== "off" ? [HA_ASSIST_TOKEN_SECRET] : [])],
+		requiredSecrets: (values) => (values.mode === "external" ? [HA_TOKEN_SECRET] : []),
 		validate: (values, hasSecret) => {
 			if (values.mode === "external" && !hasSecret("token")) throw new SettingsSectionError("external mode needs a long-lived access token");
-			if (values.assistEnabled && !hasSecret("assistToken")) throw new SettingsSectionError("Assist needs the integration token: generate one before turning Assist on");
 		},
-		meta: (ctx) => ctx.runtime.ha.meta(ctx.runtime.settings.secrets.has(HA_TOKEN_SECRET), ctx.runtime.settings.secrets.has(HA_ASSIST_TOKEN_SECRET)) as unknown as Json,
+		meta: (ctx) => ctx.runtime.ha.meta(ctx.runtime.settings.secrets.has(HA_TOKEN_SECRET)) as unknown as Json,
 		afterSave: async (ctx) => {
+			await ctx.runtime.appletsMqtt.offline();
 			await ctx.runtime.ha.reconfigure(HA_SAVE_WAIT_MS);
 		},
+	},
+	mqtt: {
+		sectionDef: MQTT_SECTION,
+		auditLabel: "Applets in Home Assistant",
+		defaults: () => MQTT_SECTION.defaults(),
+		// Turning it on needs the entity registry; turning it off, or saving it again, always works.
+		validate: (values, _has, ctx) => {
+			if (!values.enabled || ctx.runtime.settings.value(MQTT_SECTION).enabled) return;
+			const mqtt = ctx.runtime.appletsMqtt;
+			if (!mqtt.connected()) throw new SettingsSectionError("Jeffi is not connected to Home Assistant");
+			const held = mqtt.held();
+			if (held.length > 0) throw new SettingsSectionError(`these entities already use an id of an applet: ${held.join(", ")}`);
+		},
+		meta: (ctx) => ctx.runtime.appletsMqtt.meta() as unknown as Json,
+	},
+	voice: {
+		sectionDef: VOICE_SECTION,
+		auditLabel: "Voice",
+		defaults: () => VOICE_SECTION.defaults(),
+		meta: (ctx) => ctx.runtime.voice.state() as unknown as Json,
+		// The view a save answers with says whether Home Assistant could be told.
+		afterSave: (ctx) => ctx.runtime.voice.announced(),
 	},
 	household: {
 		sectionDef: HOUSEHOLD_SECTION,
@@ -445,7 +463,7 @@ export const SETTINGS_SPECS: Record<SettingsSectionId, SectionSpec> = {
 			planUserPatches(ctx.runtime.auth.listUsers(), users);
 			return stored;
 		},
-		meta: (ctx) => ({ users: ctx.runtime.auth.listUsers(), areas: ctx.runtime.ha.meta(false, false).areas }) satisfies HouseholdMeta as unknown as Json,
+		meta: (ctx) => ({ users: ctx.runtime.auth.listUsers(), areas: ctx.runtime.ha.meta(false).areas }) satisfies HouseholdMeta as unknown as Json,
 		onCommit: (ctx, _values, raw) => {
 			const notes: string[] = [];
 			try {

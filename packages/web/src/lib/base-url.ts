@@ -8,6 +8,11 @@ export function basePrefix(loc: { pathname?: string } | undefined = typeof locat
 	return dir === "" || dir === "/" ? "" : dir;
 }
 
+/** Whether Home Assistant Ingress serves this page: its sign-in stands in front of every call. */
+export function isIngressPage(loc?: { pathname?: string }): boolean {
+	return basePrefix(loc).startsWith("/api/hassio_ingress/");
+}
+
 export function appPath(path: `/${string}`, loc?: { pathname?: string }): string {
 	return `${basePrefix(loc)}${path}`;
 }

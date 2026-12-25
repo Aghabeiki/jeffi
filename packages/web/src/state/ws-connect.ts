@@ -6,7 +6,8 @@
  * along where it can.
  *
  * SocketFactory is synchronous, so the factory returns a stand-in that fetches the ticket, then opens the real socket
- * and forwards its events. A 401 from the ticket request is reported as a CLOSE_UNAUTHORIZED close (back to login).
+ * and forwards its events. A 401 from the ticket request is reported as a CLOSE_UNAUTHORIZED close (the app then asks
+ * whether the sign-in is really gone).
  */
 import { CLOSE_UNAUTHORIZED, WS_PROTOCOL, WS_TICKET_PREFIX } from "@jeffi/shared/protocol";
 import type { SocketFactory, SocketLike } from "./client.ts";

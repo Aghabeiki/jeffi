@@ -144,7 +144,7 @@ describe("plain line of ha_control", () => {
 	});
 
 	it("gives no line to an area in a voice run, which reaches only the exposed entities", () => {
-		for (const run of [{ entry: 1, voice: true }, { entry: 1, satelliteAreaId: "kitchen" }]) expect(describeCall("ha_control", { service: "light.turn_off", area_id: "kitchen" }, { run })).toBeUndefined();
+		for (const run of [{ entry: 1, satelliteAreaId: "" }, { entry: 1, satelliteAreaId: "kitchen" }]) expect(describeCall("ha_control", { service: "light.turn_off", area_id: "kitchen" }, { run })).toBeUndefined();
 	});
 
 	it("shows ids when a name does not single an entity out, and clips long names", () => {

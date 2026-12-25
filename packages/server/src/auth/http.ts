@@ -37,6 +37,7 @@ export { isTrustedProxy, normalizeAddress };
 import { PASSWORD_MAX } from "./password.ts";
 import { type Actor, AuthError, type AuthStore, hashSessionId, type Session, SESSION_TTL_MS } from "./store.ts";
 import { WsTickets } from "./ws-tickets.ts";
+import { reportProblem } from "../diagnostics/problem.ts";
 
 export const SESSION_COOKIE = "jeffi_session";
 const MAX_BODY = 8 * 1024;
@@ -117,7 +118,7 @@ export function originAllowed(req: IncomingMessage, allowMissing: boolean, polic
 	if (given !== undefined && (given === own || policy?.allowed(given) === true)) return true;
 	if (given !== undefined && own !== undefined && isTrustedProxy(req.socket.remoteAddress) && given === own.replace(/^http:/, "https:")) return true;
 	if (policy !== undefined && policy.firstRefusal(given ?? String(origin).slice(0, 100))) {
-		console.warn(`[auth] refused origin ${String(given ?? origin).slice(0, 100).replace(/[^\x21-\x7e]/g, "?")} (Jeffi sees itself as ${own ?? "unknown"}). If this is your own address, add it in Settings \u2192 Account \u2192 Addresses or JEFFI_ORIGINS.`);
+		reportProblem("warn", "origin_refused", {}, `[auth] refused origin ${String(given ?? origin).slice(0, 100).replace(/[^\x21-\x7e]/g, "?")} (Jeffi sees itself as ${own ?? "unknown"}). If this is your own address, add it in Settings \u2192 Account \u2192 Addresses or JEFFI_ORIGINS.`);
 	}
 	return false;
 }

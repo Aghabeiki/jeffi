@@ -1,7 +1,8 @@
 /**
- * Listening to Home Assistant: state changes by entity id, named events, and "connected". HaClient owns the socket and
- * reports into this; listeners stay across reconnects. State changes are only what arrives live: snapshots fire nothing,
- * and what changed while disconnected stays missed. Each event type has one `subscribe_events`, however many listen.
+ * Listening to Home Assistant: state changes by entity id, subscriptions (named events, or any other command that
+ * subscribes), and "connected". HaClient owns the socket and reports into this; listeners stay across reconnects. State
+ * changes are only what arrives live: snapshots fire nothing, and what changed while disconnected stays missed. Each
+ * command is sent once, however many listen.
  */
 import type { HaEntityState } from "./types.ts";
 
@@ -12,12 +13,16 @@ type Send = (command: Record<string, unknown>) => { id: number; done: Promise<un
 type StateListener = (old: HaEntityState | undefined, next: HaEntityState | undefined) => void;
 
 export interface HaEventListener {
+	/** A named event's `data`; of another subscription, everything its message carries. */
 	event(data: Record<string, unknown>): void;
+	/** Home Assistant took the subscription, on this connection. */
+	accepted?(): void;
 	/** Why Home Assistant did not take the subscription; undefined once it has. */
 	refused?(reason: string | undefined): void;
 }
 
-interface Named {
+interface Subscription {
+	command: Record<string, unknown>;
 	listeners: Set<HaEventListener>;
 	/** The id of the subscription on this connection. */
 	id?: number;
@@ -30,7 +35,7 @@ function each<T>(listeners: Iterable<T> | undefined, call: (listener: T) => void
 		try {
 			call(listener);
 		} catch (error) {
-			console.warn(`[ha] an event listener failed: ${(error as Error).message}`);
+			console.warn(`[ha] an event listener failed:`, error);
 		}
 	}
 }
@@ -39,7 +44,7 @@ export class HaEvents {
 	readonly #send: Send;
 	#live = false;
 	readonly #states = new Map<string, Set<StateListener>>();
-	readonly #named = new Map<string, Named>();
+	readonly #subscriptions = new Map<string, Subscription>();
 	readonly #connects = new Set<() => void>();
 
 	constructor(send: Send) {
@@ -55,22 +60,28 @@ export class HaEvents {
 	}
 
 	onEvent(type: string, listener: HaEventListener): Unsubscribe {
-		const own: HaEventListener = { event: (data) => listener.event(data), refused: (reason) => listener.refused?.(reason) };
-		let named = this.#named.get(type);
-		if (named === undefined) {
-			named = { listeners: new Set([own]) };
-			this.#named.set(type, named);
-			if (this.#live) this.#subscribe(type, named);
+		return this.subscribe({ type: "subscribe_events", event_type: type }, listener);
+	}
+
+	/** Subscribe with a command of Home Assistant that answers with event messages. */
+	subscribe(command: Record<string, unknown>, listener: HaEventListener): Unsubscribe {
+		const own: HaEventListener = { event: (data) => listener.event(data), accepted: () => listener.accepted?.(), refused: (reason) => listener.refused?.(reason) };
+		const key = JSON.stringify(command);
+		let found = this.#subscriptions.get(key);
+		if (found === undefined) {
+			found = { command, listeners: new Set([own]) };
+			this.#subscriptions.set(key, found);
+			if (this.#live) this.#subscribe(found);
 		} else {
-			named.listeners.add(own);
-			const { refused } = named;
+			found.listeners.add(own);
+			const { refused } = found;
 			if (refused !== undefined) each([own], (l) => l.refused!(refused));
 		}
-		const { listeners } = named;
+		const { listeners } = found;
 		return () => {
 			if (!listeners.delete(own) || listeners.size > 0) return;
-			const { id } = this.#named.get(type)!;
-			this.#named.delete(type);
+			const { id } = this.#subscriptions.get(key)!;
+			this.#subscriptions.delete(key);
 			// A failure means there is no subscription: it was refused, or it goes with the connection.
 			if (id !== undefined) void this.#send({ type: "unsubscribe_events", subscription: id }).done.catch(() => undefined);
 		};
@@ -86,46 +97,50 @@ export class HaEvents {
 
 	connected(): void {
 		this.#live = true;
-		for (const [type, named] of this.#named) this.#subscribe(type, named);
+		for (const subscription of this.#subscriptions.values()) this.#subscribe(subscription);
 		each(this.#connects, (listener) => listener());
 	}
 
 	disconnected(): void {
 		this.#live = false;
-		for (const named of this.#named.values()) delete named.id;
+		for (const subscription of this.#subscriptions.values()) delete subscription.id;
 	}
 
 	stateChanged(entityId: string, old: HaEntityState | undefined, next: HaEntityState | undefined): void {
 		each(this.#states.get(entityId), (listener) => listener(old, next));
 	}
 
-	/** Hand an event message to the listeners of its subscription; false when it belongs to none of them. */
-	deliver(id: number, data: Record<string, unknown> | undefined): boolean {
-		const named = [...this.#named.values()].find((n) => n.id === id);
-		if (named === undefined) return false;
+	/** Hand what an event message carries to the listeners of its subscription; false when it belongs to none of them. */
+	deliver(id: number, event: Record<string, unknown> | undefined): boolean {
+		const found = [...this.#subscriptions.values()].find((s) => s.id === id);
+		if (found === undefined) return false;
 		// An event shows that it was taken, also when the answer came too late.
-		this.#report(named, undefined);
-		each(named.listeners, (listener) => listener.event(data ?? {}));
+		this.#report(found, undefined);
+		const carried = found.command.type === "subscribe_events" ? (event?.data as Record<string, unknown> | undefined) : event;
+		each(found.listeners, (listener) => listener.event(carried ?? {}));
 		return true;
 	}
 
-	#subscribe(type: string, named: Named): void {
-		const { id, done } = this.#send({ type: "subscribe_events", event_type: type });
-		named.id = id;
+	#subscribe(subscription: Subscription): void {
+		const { id, done } = this.#send(subscription.command);
+		subscription.id = id;
 		// A failed answer keeps the id: Home Assistant may still take a subscription after the command has timed out.
-		const answered = (reason: string | undefined) => {
-			// A newer subscription, or a lost connection, makes this answer of no interest.
-			if (named.id === id) this.#report(named, reason);
-		};
+		// A newer subscription, or a lost connection, makes an answer of no interest.
 		done.then(
-			() => answered(undefined),
-			(error: Error) => answered(error.message),
+			() => {
+				if (subscription.id !== id) return;
+				this.#report(subscription, undefined);
+				each(subscription.listeners, (listener) => listener.accepted!());
+			},
+			(error: Error) => {
+				if (subscription.id === id) this.#report(subscription, error.message);
+			},
 		);
 	}
 
-	#report(named: Named, reason: string | undefined): void {
-		if (named.refused === reason) return;
-		named.refused = reason;
-		each(named.listeners, (listener) => listener.refused!(reason));
+	#report(subscription: Subscription, reason: string | undefined): void {
+		if (subscription.refused === reason) return;
+		subscription.refused = reason;
+		each(subscription.listeners, (listener) => listener.refused!(reason));
 	}
 }

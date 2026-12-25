@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { captureConsole } from "../src/diagnostics/console.ts";
 import type { DiagnosticEvent } from "../src/diagnostics/events.ts";
 import type { Diagnostics } from "../src/diagnostics/index.ts";
+import { reportProblem } from "../src/diagnostics/problem.ts";
 import { RunRecorder } from "../src/diagnostics/runs.ts";
 import { adaptTool, type ToolAdapterDeps } from "../src/mcp/tool-adapter.ts";
 
@@ -99,5 +100,27 @@ describe("console capture", () => {
 		expect(events).toHaveLength(1);
 		expect(events[0]).toMatchObject({ event: "warning", level: "warn", file: "packages/server/test/diagnostics-record-unit.test.ts" });
 		expect(JSON.stringify(events)).not.toContain("sentence");
+	});
+});
+
+describe("a reported problem", () => {
+	it("has its code, short identifiers, numbers and the line that reported it, and none of the text", () => {
+		const events: DiagnosticEvent[] = [];
+		const printed: unknown[][] = [];
+		const warn = console.warn;
+		console.warn = (...args: unknown[]) => void printed.push(args);
+		const restore = captureConsole({ record: (event: DiagnosticEvent) => events.push(event) } as unknown as Diagnostics);
+		try {
+			reportProblem("warn", "settings_unreadable", { section: "policy", keys: ["interactive.forbidden", "a path of words"], name: "two words", count: 2 }, "the words of someone", new TypeError("more words"));
+			console.warn("a line of its own");
+		} finally {
+			restore();
+			console.warn = warn;
+		}
+		expect(printed).toEqual([["the words of someone"], ["a line of its own"]]);
+		expect(events[0]).toMatchObject({ event: "warning", level: "warn", code: "settings_unreadable", section: "policy", keys: ["interactive.forbidden"], count: 2, errorClass: "TypeError", file: "packages/server/test/diagnostics-record-unit.test.ts" });
+		expect(events[0]!.name).toBeUndefined();
+		expect(events[1]!.code).toBeUndefined();
+		expect(JSON.stringify(events)).not.toContain("words");
 	});
 });

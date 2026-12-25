@@ -46,7 +46,6 @@ export class InstructionsStore {
 		}
 		const text = this.#store.value(INSTRUCTIONS_SECTION).text;
 		if (text.length > INSTRUCTIONS_MAX) this.warnings.push(`your instructions are longer than ${INSTRUCTIONS_MAX} characters; only the first ${INSTRUCTIONS_MAX} are used`);
-		this.warnings.push(...this.#store.warnings);
 	}
 
 	get #saved(): InstructionsValues {

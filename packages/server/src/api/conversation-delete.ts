@@ -32,6 +32,7 @@ import { removeSavedOutputs } from "../mcp/outputs.ts";
 import type { AgentRuntime } from "../harness/runtime.ts";
 import { StandingGrantsDoc } from "../harness/docs.ts";
 import { closure, deleteRecords, type Executor, savedOutputNames } from "../harness/durable-rows.ts";
+import { reportProblem } from "../diagnostics/problem.ts";
 
 export class ConversationDeleteError extends Error {}
 
@@ -150,7 +151,7 @@ async function dropDeletedText(runtime: AgentRuntime): Promise<void> {
 	await attempt("database log", () => emptyLog(runtime.durableDb));
 	if (problems.length === 0) return;
 	auditDelete(runtime, "", `deleted chats may have left text behind; cleanup problems: ${problems.join("; ")}`);
-	console.warn(`[jeffi] after deleting chats, cleanup problems: ${problems.join("; ")}`);
+	reportProblem("warn", "chat_cleanup_failed", { count: problems.length }, `[jeffi] after deleting chats, cleanup problems: ${problems.join("; ")}`);
 }
 
 async function deleteOne(runtime: AgentRuntime, list: readonly ConversationSummary[], summary: ConversationSummary, hooks: DeleteHooks): Promise<string[]> {
@@ -198,7 +199,7 @@ async function deleteOne(runtime: AgentRuntime, list: readonly ConversationSumma
 	const subs = ids.length - 1;
 	const title = runtime.guard.redact(titles.get(summary.id) ?? summary.title);
 	auditDelete(runtime, summary.id, `owner deleted chat ${summary.id} “${title}”${subs > 0 ? ` with ${subs} sub-agent chat${subs === 1 ? "" : "s"}` : ""}${problems.length > 0 ? `; cleanup problems: ${problems.join("; ")}` : ""}`);
-	if (problems.length > 0) console.warn(`[jeffi] deleted chat ${summary.id}, with cleanup problems: ${problems.join("; ")}`);
+	if (problems.length > 0) reportProblem("warn", "chat_cleanup_failed", { chatId: summary.id, count: problems.length }, `[jeffi] deleted chat ${summary.id}, with cleanup problems: ${problems.join("; ")}`);
 	return strings;
 }
 

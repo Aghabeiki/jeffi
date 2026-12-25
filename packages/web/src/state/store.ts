@@ -22,9 +22,11 @@ import type {
 	ServerFrame,
 	VaultStatus,
 	BrowserStatus,
+	GeneralMeta,
 	GeneralValues,
 	SettingsSectionId as RpcSettingsSectionId,
 	SettingsView,
+	UnreadableSettings,
 	ChatModels,
 	UploadedAttachment,
 } from "@jeffi/shared/protocol";
@@ -40,7 +42,7 @@ export type SettingsSectionId =
 	| "hosts" | "mcp" | "vault" | "applet_secrets"
 	| "policy"
 	| "search" | "browser" | "notify" | "observability"
-	| "ha" | "household"
+	| "ha" | "household" | "voice"
 	| "account" | "appearance";
 
 export type ConnPhase = "connecting" | "connected" | "reconnecting" | "offline";
@@ -53,7 +55,7 @@ export interface ConnInfo {
 	everConnected: boolean;
 	/** Several sockets closed before any `hello`: the session has probably ended. */
 	authSuspect: boolean;
-	/** The server closed with CLOSE_UNAUTHORIZED: no (valid) session, and the client stopped retrying. */
+	/** The server closed with CLOSE_UNAUTHORIZED: no (valid) session, and the client waits for the app to ask. */
 	authRejected?: boolean;
 }
 
@@ -259,6 +261,8 @@ export function applyFrame(state: AppState, frame: ServerFrame, now: number = Da
 				rootConversationId: frame.rootConversationId,
 				mcpOAuth: undefined,
 				mcpView: undefined,
+				// Its list of unreadable settings may be from before a restart: the server sends it again when there are any.
+				settingsViews: unreadableSettings(state).length === 0 ? state.settingsViews : { ...state.settingsViews, general: undefined },
 			};
 		case "hosts":
 			return { ...state, hosts: frame.hosts };
@@ -344,4 +348,11 @@ export class Store {
 		this.state = next;
 		for (const fn of this.listeners) fn();
 	}
+}
+
+const NONE: UnreadableSettings[] = [];
+
+/** The saved settings the server cannot read (admins only; `GeneralMeta`). */
+export function unreadableSettings(state: AppState): UnreadableSettings[] {
+	return (state.settingsViews.general?.meta as unknown as GeneralMeta | undefined)?.unreadable ?? NONE;
 }

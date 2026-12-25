@@ -27,6 +27,7 @@ import { ObservabilityScreen } from "./ObservabilityScreen.tsx";
 import { OwnerScreen } from "./OwnerScreens.tsx";
 import { type InstructionsSettings } from "./prompt-lib.ts";
 import { PackagesScreen } from "./PackagesScreen.tsx";
+import { isSectionId, SETTINGS_GROUPS, sectionLabel } from "./pages.ts";
 import { type PackagesSettings, packagesSummary } from "./packages-lib.ts";
 import { searchSummary } from "./search-lib.ts";
 import { PromptScreen } from "./PromptScreen.tsx";
@@ -34,67 +35,17 @@ import { RunbooksScreen } from "./RunbooksScreen.tsx";
 import { SubagentsScreen } from "./SubagentsScreen.tsx";
 import { TerminalScreen } from "./TerminalScreen.tsx";
 import { VaultScreen } from "./VaultScreen.tsx";
+import { voiceSummary, type VoiceView } from "./voice-lib.ts";
+import { VoiceScreen } from "./VoiceScreen.tsx";
 import { type ObservabilitySettings } from "./observability-lib.ts";
+import { UnreadableNotice } from "./Unreadable.tsx";
 import type { HaView, HouseholdView } from "./ha-household-lib.ts";
 import { type RunbooksMeta, type RunbooksValues, type SettingsView } from "@jeffi/shared/protocol";
 import "./settings.css";
 
-export interface SectionDef {
-	id: SettingsSectionId;
-	label: string;
-}
-
-export const SETTINGS_GROUPS: { label: string; sections: SectionDef[] }[] = [
-	{
-		label: "Home",
-		sections: [
-			{ id: "ha", label: "Home Assistant" },
-			{ id: "household", label: "Household" },
-		],
-	},
-	{
-		label: "Agent",
-		sections: [
-			{ id: "general", label: "General" },
-			{ id: "models", label: "Models" },
-			{ id: "prompt", label: "System prompt" },
-			{ id: "memory", label: "Memory" },
-			{ id: "agents", label: "Sub-agents" },
-			{ id: "runbooks", label: "Runbooks" },
-			{ id: "packages", label: "Packages" },
-			{ id: "terminal", label: "Terminal" },
-		],
-	},
-	{ label: "Safety", sections: [{ id: "policy", label: "Policy" }] },
-	{
-		label: "Homelab",
-		sections: [
-			{ id: "hosts", label: "Hosts" },
-			{ id: "mcp", label: "MCP servers" },
-			{ id: "vault", label: "Vault" },
-			{ id: "applet_secrets", label: "Applet secrets" },
-			{ id: "observability", label: "Observability" },
-			{ id: "browser", label: "Browser" },
-			{ id: "search", label: "Web search" },
-			{ id: "notify", label: "Notifications" },
-		],
-	},
-	{
-		label: "You",
-		sections: [
-			{ id: "account", label: "Account" },
-			{ id: "appearance", label: "Appearance" },
-		],
-	},
-];
-
 /** What a member may open: neither screen calls an admin RPC. */
 const MEMBER_GROUPS = SETTINGS_GROUPS.filter((g) => g.label === "You");
 const isMemberSection = (id: SettingsSectionId): boolean => id === "account" || id === "appearance";
-
-const ALL_SECTIONS = SETTINGS_GROUPS.flatMap((g) => g.sections);
-export const sectionLabel = (id: SettingsSectionId): string => ALL_SECTIONS.find((s) => s.id === id)?.label ?? id;
-export const isSectionId = (v: string | null | undefined): v is SettingsSectionId => ALL_SECTIONS.some((s) => s.id === v);
 
 /** A one-line state for each menu entry (what the sidebar buttons used to show). */
 function useSummaries(): Partial<Record<SettingsSectionId, { text: string; tone?: "amber" | "green" }>> {
@@ -116,11 +67,13 @@ function useSummaries(): Partial<Record<SettingsSectionId, { text: string; tone?
 	const ha = useAppState((s) => s.settingsViews.ha) as HaView | undefined;
 	const household = useAppState((s) => s.settingsViews.household) as HouseholdView | undefined;
 	const appletSecrets = useAppState((s) => s.applets.secrets?.list);
+	const voice = useAppState((s) => s.settingsViews.voice) as VoiceView | undefined;
 	const themePref = useSyncExternalStore(subscribeTheme, getThemePref, getThemePref);
 	const textScale = useSyncExternalStore(subscribeTheme, getTextScale, getTextScale);
 	const sources = observability?.meta?.sources.filter((x) => x.values !== undefined).length ?? 0;
 	return {
 		ha: ha?.meta === undefined ? { text: "…" } : { text: ha.meta.connected ? `${ha.meta.entityCount} entities` : ha.values.mode === "off" ? "off" : "disconnected", ...(ha.meta.connected ? { tone: "green" as const } : {}) },
+		voice: voiceSummary(voice),
 		household: { text: household?.meta === undefined ? "…" : `${household.meta.users.length} people` },
 		observability: { text: observability === undefined || observability.meta === undefined ? "…" : sources === 0 ? "off" : `${sources} of 3` },
 		appearance: { text: `${THEME_LABELS[themePref === "auto" ? resolveTheme("auto") : themePref]} · ${TEXT_SCALE_LABELS[textScale]}` },
@@ -185,6 +138,8 @@ function SectionBody({ id }: { id: SettingsSectionId }): ReactNode {
 			return <HaScreen />;
 		case "household":
 			return <HouseholdScreen />;
+		case "voice":
+			return <VoiceScreen />;
 	}
 }
 
@@ -353,6 +308,7 @@ function SettingsDialog() {
 					)}
 					{section !== null && (
 						<div className="settings-content">
+							{isAdmin && <UnreadableNotice page={section} />}
 							<SectionBody key={`${section}:${focus ?? ""}`} id={section} />
 						</div>
 					)}

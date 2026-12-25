@@ -64,7 +64,7 @@ export function testConfig(dataDir: string, hosts: HostConfig[] = TEST_HOSTS): L
 		dataDir,
 		// A copy: Settings → Hosts changes the inventory array in place.
 		hosts: hosts.map((h) => ({ ...h, tags: [...h.tags] })),
-		server: { bind: "127.0.0.1", port: 0, ingressPeer: "172.30.32.2" },
+		server: { bind: "127.0.0.1", port: 0, ingressPeer: "172.30.32.2", voicePeer: "172.30.32.1" },
 	};
 }
 

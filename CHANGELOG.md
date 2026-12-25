@@ -2,6 +2,44 @@
 
 Versions are `major.minor.patch`: a patch fixes, a minor adds, a major needs you to do something.
 
+## 2.0.0
+
+### If you use the Jeffi integration
+
+The integration is gone. Do this in order:
+
+1. In Home Assistant, remove the Jeffi integration under **Settings → Devices & services**.
+2. Delete the folder `config/custom_components/jeffi`.
+3. Restart Home Assistant.
+4. Update Jeffi.
+5. If you want applets in Home Assistant, set up MQTT there and turn them on in Jeffi's **Settings → Home Assistant**.
+   If you want voice, turn it on in **Settings → Voice**.
+6. Set device and entity names, changed entity ids and rooms again. In automations, choose the device again where you
+   picked a Jeffi device. Change automations that call `jeffi.run_applet` or `jeffi.get_applet_result` to the MQTT call
+   in the reference, and ones that listen for the event `jeffi_applet_finished` to the topic `jeffi/<id>/finished`.
+
+### Changes
+
+- Applets now show in Home Assistant over MQTT. This needs Home Assistant's MQTT integration and is off until you turn
+  it on. Everyone on the broker can then read and control them. Applets that wait for another applet go on working.
+- Voice for room speakers now uses Home Assistant's own Wyoming integration. It is off until you turn it on, and needs
+  the Home Assistant app and Home Assistant 2026.6 or newer.
+- Voice on a phone and in the Docker image is gone. Old "Voice Assist" chats stay in the list.
+- A speaker now switches lights and other devices in its own room without asking, never locks, alarms or garage doors.
+- Voice no longer shows cameras, history or traces of what is not exposed to Assist.
+- A speaker can't approve. What needs approval waits for an admin; the person who spoke is no longer asked on
+  their phone.
+- Signing in through Home Assistant on the direct port now works on new installs, where Home Assistant uses port 80.
+- Coming back to an open page in Home Assistant no longer shows an error right away.
+- A call you denied, or whose question expired, no longer runs when the rules became looser while it waited.
+- Safety rules saved with a class that no longer exists are cleaned up at the start, so your own rules apply again.
+  A tool that had that class now asks.
+- When saved safety rules can't be read, Jeffi no longer falls back to the defaults. It asks before every change, offers
+  no "don't ask again", and unattended runs only read.
+- Admins now see a banner when any saved settings can't be read. The settings page says what is wrong, and saving it
+  replaces the old values. Nothing else overwrites them.
+- Diagnostic logs now say more about warnings and errors: a fixed code, and the class and place of the error.
+
 ## 1.1.0
 
 - Attach photos and text files to a message. Tap a sent picture to see it large and save it.

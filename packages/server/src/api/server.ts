@@ -47,7 +47,8 @@ import { TerminalHub } from "../terminal/ws.ts";
 import { Broadcaster, type Client } from "./broadcast.ts";
 import { ConversationHub } from "./hub.ts";
 import { watchApplets } from "../applets/api.ts";
-import { AppletHaRoutes } from "../applets/ha-http.ts";
+import { SPOKEN } from "../ha/voice.ts";
+import { WyomingServer } from "../ha/wyoming.ts";
 import { createHttpHandler } from "./http.ts";
 import { AttachmentStaging } from "./attachments.ts";
 import type { Actor } from "../auth/store.ts";
@@ -63,8 +64,9 @@ import { offeredTicket } from "../auth/ws-tickets.ts";
 import { DataExport } from "../store/data-export.ts";
 import { DataImport } from "../store/data-import.ts";
 import { restartServer } from "./data-import-file.ts";
+import { reportProblem } from "../diagnostics/problem.ts";
 
-export const VERSION = "1.1.0";
+export const VERSION = "2.0.0";
 const MAX_FRAME_BYTES = 1024 * 1024;
 /** Quiet time after the last terminal session ends before the packages are reloaded. */
 const TERMINAL_REFRESH_DEBOUNCE_MS = 500;
@@ -83,6 +85,9 @@ export interface ApiOptions {
 	ingressPort?: number;
 	ingressBind?: string;
 	ingressPeer?: string;
+	/** The Wyoming listener for voice: its port (0 = any; absent: none) and the one address it answers. */
+	voicePort?: number;
+	voicePeer: string;
 	/** After an import: restart the server (tests pass their own). */
 	restart?: () => void;
 }
@@ -109,6 +114,9 @@ export class ApiServer {
 	readonly #ingressHttp: Server | undefined;
 	readonly #ingress: IngressAuth;
 	readonly #ingressOptions: { port: number; bind: string | undefined };
+	readonly #wyoming: WyomingServer | undefined;
+	readonly #voicePort: number;
+	#voiceAddress: AddressInfo | undefined;
 	readonly #wss: WebSocketServer;
 	readonly #vnc: VncHub;
 	readonly #terminal: TerminalHub;
@@ -147,13 +155,10 @@ export class ApiServer {
 			origins: this.#origins,
 			redact: (text) => this.#runtime.guard.redact(text),
 		});
-		const appletsHa = new AppletHaRoutes(this.#runtime, this.#runtime.applets);
-		this.#unsubscribe.push(() => appletsHa.close());
 		const handle = createHttpHandler({
 			runtime: this.#runtime,
 			attachments: this.#attachments,
 			mayOpen: (actor, id) => this.#mayOpen(actor, id),
-			appletsHa,
 			notify: this.#notify,
 			auth: this.#auth,
 			haOAuth,
@@ -163,7 +168,7 @@ export class ApiServer {
 			version: VERSION,
 			dataExport: new DataExport({ dataDir: this.#runtime.config.dataDir, appVersion: VERSION }),
 			dataImport: new DataImport({ dataDir: this.#runtime.config.dataDir }),
-			restart: options.restart ?? (() => void restartServer(this.#runtime.config.supervisorToken)),
+			restart: options.restart ?? (() => void restartServer(this.#runtime.supervisor)),
 			startedAt: this.#startedAt,
 			broadcast: (frame) => this.#out.toAdmins(frame),
 			modelReady: async () => (this.#modelReady = (await this.#runtime.modelReady()).ready),
@@ -178,6 +183,9 @@ export class ApiServer {
 		this.#http = serve();
 		this.#ingressHttp = options.ingressPort === undefined ? undefined : serve(this.#ingress);
 		this.#ingressOptions = { port: options.ingressPort ?? 0, bind: options.ingressBind };
+		const { voice } = this.#runtime;
+		this.#wyoming = options.voicePort === undefined ? undefined : new WyomingServer({ peer: options.voicePeer, version: VERSION, turn: (request) => voice.turn(request), restarting: SPOKEN.restarting });
+		this.#voicePort = options.voicePort ?? 0;
 		// The selected subprotocol: always `jeffi.v1` (never the ticket); also when refused (the client sees 4401).
 		this.#wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES, handleProtocols: (protocols) => (protocols.has(WS_PROTOCOL) ? WS_PROTOCOL : false) });
 		this.#vnc = new VncHub({ target: (conversationId) => this.#runtime.browser.vnc(conversationId) });
@@ -216,6 +224,11 @@ export class ApiServer {
 				this.#out.mcpOAuth(userId);
 				broadcastMcpView(this.#runtime, (frame) => this.#out.toAdmins(frame));
 			}),
+			this.#runtime.appletsMqtt.onStateChange(() => {
+				void getSettingsView({ runtime: this.#runtime, notify: this.#notify }, "mqtt")
+					.then((view) => this.#out.toAdmins({ type: "settings_view", view }))
+					.catch((error) => console.error("settings view refresh failed:", error));
+			}),
 			this.#runtime.vaultRuntime.onChange(() => this.#out.toAdmins({ type: "vault", vault: this.#runtime.vaultRuntime.status() })),
 			this.#runtime.vaultRuntime.onSettingsChange(() => {
 				void getSettingsView({ runtime: this.#runtime, notify: this.#notify }, "vault")
@@ -223,6 +236,12 @@ export class ApiServer {
 					.catch((error) => console.error("settings view refresh failed:", error));
 			}),
 			this.#runtime.browser.onChange(() => this.#out.toAdmins({ type: "browser", browser: this.#runtime.browser.status() })),
+			// The `general` view lists the settings that cannot be read.
+			this.#runtime.settings.onUnreadable(() => {
+				void getSettingsView({ runtime: this.#runtime, notify: this.#notify }, "general")
+					.then((view) => this.#out.toAdmins({ type: "settings_view", view }))
+					.catch((error) => console.error("settings view refresh failed:", error));
+			}),
 			this.#runtime.modelSetup.onChange(() => {
 				void this.#runtime.modelSetup.chatModels()
 					.then((chatModels) => this.#out.toEach(() => ({ type: "chat_models", chatModels })))
@@ -350,6 +369,10 @@ export class ApiServer {
 		await this.#out.primeConversations();
 		await listenOnce(this.#http, port, host);
 		if (this.#ingressHttp !== undefined) await listenOnce(this.#ingressHttp, this.#ingressOptions.port, this.#ingressOptions.bind ?? host);
+		if (this.#wyoming !== undefined) {
+			this.#voiceAddress = await this.#wyoming.listen(this.#voicePort, host);
+			this.#unsubscribe.push(this.#runtime.voice.announce(this.#voiceAddress.port));
+		}
 		return this.#http.address() as AddressInfo;
 	}
 
@@ -358,7 +381,13 @@ export class ApiServer {
 		return this.#ingressHttp?.address() as AddressInfo | undefined;
 	}
 
+	/** The voice listener's address (undefined without one). */
+	voiceAddress(): AddressInfo | undefined {
+		return this.#voiceAddress;
+	}
+
 	async close(): Promise<void> {
+		await this.#wyoming?.close();
 		clearInterval(this.#heartbeat);
 		for (const off of this.#unsubscribe) off();
 		this.#out.stop();
@@ -468,7 +497,7 @@ export class ApiServer {
 		const reqId = typeof frame.reqId === "string" ? frame.reqId : undefined;
 		const ack = (result: { ok: true; data?: Json } | { ok: false; error: string }) => {
 			if (reqId === undefined) {
-				if (!result.ok) console.warn(`frame ${frame.type} failed: ${result.error}`);
+				if (!result.ok) reportProblem("warn", "frame_failed", { name: frame.type }, `frame ${frame.type} failed: ${result.error}`);
 				return;
 			}
 			client.send(result.ok ? { type: "ack", reqId, ok: true, ...(result.data === undefined ? {} : { data: result.data }) } : { type: "ack", reqId, ok: false, error: result.error });

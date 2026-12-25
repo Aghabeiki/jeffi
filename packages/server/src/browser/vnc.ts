@@ -24,6 +24,7 @@ import { VNC_CLOSE } from "@jeffi/shared/protocol";
 import { type WebSocket, WebSocketServer } from "ws";
 import { WS_PROTOCOL } from "@jeffi/shared/protocol";
 import { vncAuthResponse } from "./des.ts";
+import { reportProblem } from "../diagnostics/problem.ts";
 
 export const VNC_SOCKET = "vnc.sock";
 export const VNC_PASSWORD_FILE = "vnc.pass";
@@ -308,7 +309,7 @@ const TOUCH_EVERY_MS = 10_000;
  * One live-view connection: the web client's WebSocket (binary RFB) bridged to x11vnc, with the server as the RFB server
  * toward the client (security type None, after the owner's session check) and as the client toward x11vnc.
  */
-export async function bridgeVnc(ws: BridgeSocket, target: VncTarget, options: { control: boolean; timeoutMs?: number; log?: (line: string) => void }): Promise<void> {
+export async function bridgeVnc(ws: BridgeSocket, target: VncTarget, options: { control: boolean; timeoutMs?: number; log?: (line: string, error: unknown) => void }): Promise<void> {
 	const timeoutMs = options.timeoutMs ?? 10_000;
 	let closed = false;
 	let upstream: Socket | undefined;
@@ -384,7 +385,7 @@ export async function bridgeVnc(ws: BridgeSocket, target: VncTarget, options: { 
 	try {
 		({ socket: upstream, rest } = await connectVnc(target.socketPath, target.password, timeoutMs));
 	} catch (error) {
-		options.log?.(`browser live view: ${(error as Error).message}`);
+		options.log?.(`browser live view: ${(error as Error).message}`, error);
 		return close(VNC_CLOSE.upstream, "the browser's screen is not reachable");
 	}
 	if (closed) {
@@ -501,6 +502,6 @@ export class VncHub {
 			client.alive = true;
 		});
 		socket.on("close", () => this.clients.delete(client));
-		void bridgeVnc(socket, target, { control: mode === "control", log: (line) => console.error(line) }).catch(() => socket.close(VNC_CLOSE.upstream, "live view failed"));
+		void bridgeVnc(socket, target, { control: mode === "control", log: (line, error) => reportProblem("error", "live_view_failed", {}, line, error) }).catch(() => socket.close(VNC_CLOSE.upstream, "live view failed"));
 	}
 }

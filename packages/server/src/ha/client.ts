@@ -12,31 +12,10 @@ import type { HaAreaSummary, HaSettingsMeta } from "@jeffi/shared/protocol";
 import WebSocket from "ws";
 import { HaEvents } from "./events.ts";
 import { readCapped, REST_BYTES_MAX_BYTES, REST_JSON_MAX_BYTES, REST_TIMEOUT_MS } from "./rest.ts";
-import { HA_SECTION, HA_TOKEN_SECRET, normalizeHaUrl, SUPERVISOR_ENDPOINT } from "./settings.ts";
-import type { Endpoint, HaArea, HaCameraStill, HaClientOptions, HaConfigInfo, HaConnectionStatus, HaDevice, HaEntityReg, HaEntityState, HaNetworkUrls, HaRegistryUpdate, HaServiceTarget, HaSnapshot, HaSocket } from "./types.ts";
+import { CORE_PORT, coreServerPort, HA_SECTION, HA_TOKEN_SECRET, normalizeHaUrl, SUPERVISOR_ENDPOINT } from "./settings.ts";
+import type { Endpoint, HaArea, HaCameraStill, HaClientOptions, HaConfigInfo, HaConnectionStatus, HaDevice, HaEntityReg, HaEntityState, HaMessage, HaNetworkUrls, HaRegistryUpdate, HaServiceTarget, HaSnapshot, HaSocket, HaUserRecord } from "./types.ts";
 
-export interface HaUserRecord {
-	id: string;
-	name: string;
-	username?: string | null;
-	is_owner: boolean;
-	is_active: boolean;
-	system_generated: boolean;
-	local_only?: boolean;
-	group_ids: string[];
-}
 interface Pending { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }
-interface HaMessage {
-	type: string;
-	id?: number;
-	success?: boolean;
-	result?: unknown;
-	error?: { code?: string; message?: string };
-	message?: string;
-	ha_version?: string;
-	event?: { event_type?: string; data?: Record<string, unknown> & { entity_id?: string; new_state?: HaEntityState | null } };
-}
-
 const COMMAND_TIMEOUT_MS = 10_000;
 /** Scripts with delays, TTS and update installs answer slowly; a timeout does not mean the call failed. */
 const SERVICE_TIMEOUT_MS = 25_000;
@@ -89,6 +68,7 @@ export class HaClient {
 	#entities = new Map<string, HaEntityReg>();
 	#notify: string[] = [];
 	#networkUrls: HaNetworkUrls = {};
+	#serverPort = CORE_PORT;
 	#keepalive: NodeJS.Timeout | undefined;
 	#registryTimers = new Map<RegistryEvent, NodeJS.Timeout>();
 	/** Recent camera stills by snapshot id, oldest first (bounded by count and bytes). */
@@ -173,6 +153,7 @@ export class HaClient {
 		this.#entities = new Map();
 		this.#notify = [];
 		this.#networkUrls = {};
+		this.#serverPort = CORE_PORT;
 		this.#stateBuffer = undefined;
 		this.events.disconnected();
 		this.#rejectAll(new Error("the Home Assistant connection was stopped"));
@@ -187,7 +168,7 @@ export class HaClient {
 		return { connected: this.#connected, source: this.#endpoint?.source ?? "none", ...(this.#error === undefined ? {} : { error: this.#error }) };
 	}
 
-	meta(hasToken: boolean, hasAssistToken: boolean): HaSettingsMeta {
+	meta(hasToken: boolean): HaSettingsMeta {
 		const status = this.status();
 		const areas: HaAreaSummary[] = [...this.#areas.values()].map((a) => ({ id: a.area_id, name: a.name, floorId: a.floor_id ?? null, icon: a.icon ?? null }));
 		return {
@@ -201,7 +182,6 @@ export class HaClient {
 			areas,
 			mobileNotifyServices: this.notifyServices().filter((s) => s.startsWith("mobile_app_")),
 			hasToken,
-			hasAssistToken,
 		};
 	}
 
@@ -213,6 +193,11 @@ export class HaClient {
 	/** Home Assistant's own configuration (time zone, language, ...); empty until connected. */
 	homeConfig(): HaConfigInfo {
 		return this.#config;
+	}
+
+	/** The port Core's own HTTP server listens on, as of the last connection. */
+	serverPort(): number {
+		return this.#serverPort;
 	}
 
 	snapshot(): HaSnapshot {
@@ -569,7 +554,7 @@ export class HaClient {
 	}
 
 	#onEvent(msg: HaMessage): void {
-		if (msg.id !== undefined && this.events.deliver(msg.id, msg.event?.data)) return;
+		if (msg.id !== undefined && this.events.deliver(msg.id, msg.event)) return;
 		const type = msg.event?.event_type;
 		if (type === "state_changed") {
 			const entityId = msg.event?.data?.entity_id;
@@ -634,7 +619,10 @@ export class HaClient {
 			this.wsCommand<Record<string, Record<string, unknown>>>({ type: "get_services" }),
 		]);
 		// Best effort: a token without the scope for it still works for everything else.
-		const urls = await this.wsCommand<HaNetworkUrls | null>({ type: "network/url" }).catch(() => null);
+		const [urls, http] = await Promise.all([
+			this.wsCommand<HaNetworkUrls | null>({ type: "network/url" }).catch(() => null),
+			this.wsCommand({ type: "http/config" }).catch(() => null),
+		]);
 		if (generation !== this.#generation) return;
 		this.#config = config && typeof config === "object" ? config : {};
 		this.#states = new Map((Array.isArray(states) ? states : []).map((s) => [s.entity_id, s]));
@@ -645,6 +633,7 @@ export class HaClient {
 		this.#entities = new Map((Array.isArray(entities) ? entities : []).map((e) => [e.entity_id, e]));
 		this.#notify = Object.keys(services?.notify ?? {});
 		this.#networkUrls = urls && typeof urls === "object" ? urls : {};
+		this.#serverPort = coreServerPort(http);
 		await Promise.all(Object.keys(REGISTRY_EVENTS).map((event_type) => this.wsCommand({ type: "subscribe_events", event_type })));
 	}
 }

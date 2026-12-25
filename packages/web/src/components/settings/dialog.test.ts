@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { MockServer } from "../../mock/server.ts";
 import { Controller } from "../../state/controller.ts";
 import { initialState, reduce, type SettingsSectionId } from "../../state/store.ts";
-import { isSectionId, SETTINGS_GROUPS, sectionLabel } from "./SettingsDialog.tsx";
+import { isSectionId, SETTINGS_GROUPS, sectionLabel } from "./pages.ts";
 
-const ALL: SettingsSectionId[] = ["general", "models", "prompt", "memory", "agents", "runbooks", "packages", "terminal", "hosts", "mcp", "vault", "policy", "search", "browser", "notify", "observability", "ha", "household", "account", "appearance", "applet_secrets"];
+const ALL: SettingsSectionId[] = ["general", "models", "prompt", "memory", "agents", "runbooks", "packages", "terminal", "hosts", "mcp", "vault", "policy", "search", "browser", "notify", "observability", "ha", "household", "voice", "account", "appearance", "applet_secrets"];
 
 describe("Settings dialog sections", () => {
 	it("every section is in exactly one group, in the agreed groups", () => {

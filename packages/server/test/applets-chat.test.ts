@@ -116,7 +116,7 @@ describe("from the chat to a run", () => {
 		home = new MockHa();
 		const host = await home.listen();
 		a.runtime.settings.secrets.set(HA_TOKEN_SECRET, TOKEN);
-		a.runtime.settings.save(HA_SECTION, { mode: "external", url: `http://${host}`, assistEnabled: false });
+		a.runtime.settings.save(HA_SECTION, { mode: "external", url: `http://${host}` });
 		await a.runtime.ha.reconfigure();
 
 		const chat = await owned(a, ADMIN.userId, "admin", "private");

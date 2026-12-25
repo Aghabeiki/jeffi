@@ -30,7 +30,7 @@ export const NO_APPLET = "there is no such applet";
 const PAGE = 30;
 const PERSONAL_TEXT_MAX = 10_000;
 
-/** An ordinary run that ended, as Home Assistant is told of it. */
+/** An ordinary run that ended, as its listeners are told of it. */
 export type FinishedRun = Omit<OrdinaryRun, "appletId"> & { applet: string };
 
 /** An applet reached its daily AI limit. `stopped`: it was on, and is off now. */
@@ -273,11 +273,11 @@ export class AppletService {
 	 * Something happened that the applet reacts to. `dropped`: too much waits already. Follow-ups are not taken here: they
 	 * come from their table. Refused while the applet is off or a version switch waits.
 	 */
-	trigger(id: number, kind: Exclude<AppletExecution["trigger"]["kind"], "manual" | "follow_up">, data?: unknown, began?: RunRequest["began"]): Requested {
+	trigger(id: number, kind: Exclude<AppletExecution["trigger"]["kind"], "manual" | "follow_up">, data?: unknown, watch: Pick<RunRequest, "began" | "lost"> = {}): Requested {
 		this.requireReady(id);
 		// A press keeps the form as it is now: it may be filled in again before this run begins.
 		const form = kind === "button" || kind === "input" ? { inputs: this.#kept.inputs(id) } : {};
-		return this.#queue.add({ appletId: id, trigger: { kind, data }, ...form, ...(began === undefined ? {} : { began }) });
+		return this.#queue.add({ appletId: id, trigger: { kind, data }, ...form, ...watch });
 	}
 
 	/** Throws while nothing can start a run: the applet is off, or a version switch waits. */
@@ -372,16 +372,10 @@ export class AppletService {
 			this.#kept.finishRun(runId, outcome(result), parts.map((p) => ({ userId: p.userId, ms: p.ms, ...outcome(p.result) })));
 			this.#applets.addAiTokens(appletId, this.#today(), parts.reduce((total, p) => total + p.result.aiTokens, result.aiTokens));
 		});
-		const ended = this.finishedRun(runId);
-		if (ended !== undefined) for (const listener of this.#runListeners) listener(ended);
-	}
-
-	/** The result of a run that ended; undefined for a run that still goes, a test run and a person's follow-up. */
-	finishedRun(runId: number): FinishedRun | undefined {
-		const run = this.#kept.ordinaryRun(runId);
-		if (run === undefined) return undefined;
-		const { appletId, ...rest } = run;
-		return { applet: this.#applet(appletId).slug, ...rest };
+		const ended = this.#finishedRun(runId);
+		if (ended === undefined) return;
+		this.#triggers.finished(ended);
+		for (const listener of this.#runListeners) listener(ended);
 	}
 
 	// ---- views ----
@@ -439,6 +433,14 @@ export class AppletService {
 	}
 
 	// ---- inside ----
+
+	/** The result of a run that ended; undefined for a run that still goes, a test run and a person's follow-up. */
+	#finishedRun(runId: number): FinishedRun | undefined {
+		const run = this.#kept.ordinaryRun(runId);
+		if (run === undefined) return undefined;
+		const { appletId, ...rest } = run;
+		return { applet: this.#applet(appletId).slug, ...rest };
+	}
 
 	#changed(): void {
 		for (const listener of this.#changeListeners) listener();

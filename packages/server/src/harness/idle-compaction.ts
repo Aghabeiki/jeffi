@@ -45,7 +45,7 @@ export class IdleCompaction {
 		this.#sweeping = true;
 		try {
 			for (const id of [...this.#ended.keys()]) {
-				await this.#compactIfDue(id).catch((error) => console.warn(`[jeffi] idle compaction of chat ${id} failed: ${(error as Error).message}`));
+				await this.#compactIfDue(id).catch((error) => console.warn(`[jeffi] idle compaction of chat ${id} failed:`, error));
 			}
 		} finally {
 			this.#sweeping = false;

@@ -81,6 +81,31 @@ describe("queue", () => {
 		expect(begun.slice(4)).toEqual([5, 6, 1]);
 	});
 
+	it("tells a run that had begun when it is lost, not one that never began, and nothing at a shutdown", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		const lose: ((error: Error) => void)[] = [];
+		const queue = new AppletQueue(
+			({ appletId }, began) => {
+				if (appletId !== 2) began(1);
+				return new Promise<void>((_resolve, reject) => lose.push(reject));
+			},
+			(text) => text,
+			() => {},
+		);
+		const lost: number[] = [];
+		for (const appletId of [1, 2, 3]) queue.add({ appletId, trigger: { kind: "schedule" }, lost: () => lost.push(appletId) });
+		const fail = async (at: number) => {
+			lose[at]!(new Error("disk is full"));
+			await new Promise((wake) => setImmediate(wake));
+		};
+		await fail(0);
+		await fail(1);
+		queue.close();
+		await fail(2);
+		expect(lost).toEqual([1]);
+		warn.mockRestore();
+	});
+
 	it("refuses a real trigger while the applet is off", async () => {
 		const { service, approved, detail } = runsRig();
 		const { id } = approved(content({}, "return ctx.applet.version"));

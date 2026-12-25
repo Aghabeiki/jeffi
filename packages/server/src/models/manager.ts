@@ -273,7 +273,7 @@ export class ModelManager implements ModelSetup {
 			try {
 				fn();
 			} catch (error) {
-				console.error("[models] change listener failed:", (error as Error).message);
+				console.error("[models] change listener failed:", error);
 			}
 		}
 	}

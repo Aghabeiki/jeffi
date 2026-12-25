@@ -3,6 +3,7 @@
  * frames, never a message: whatever could hold a person's words is left out.
  */
 import { fileURLToPath } from "node:url";
+import type { ProblemCode, ProblemFields } from "./problem.ts";
 
 export type DiagnosticName = "run_start" | "run_end" | "model_request" | "tool_call" | "compaction" | "connection" | "mcp_call" | "warning" | "error" | "test";
 export type DiagnosticLevel = "info" | "warn" | "error";
@@ -43,6 +44,22 @@ export const identifier = (value: unknown): string | undefined => {
 
 /** A tool call id. OpenAI Responses ids are `call_…|fc_…`: the part before the `|` names the call. */
 export const callId = (id: string): string | undefined => identifier(id.split("|")[0]);
+
+/** What an event may carry of a reported problem (problem.ts): the code, short identifiers and finite numbers. */
+export function problemFields(code: ProblemCode, { section, keys, name, chatId, appletId, status, count }: ProblemFields): Record<string, string | number | string[] | undefined> {
+	const number = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
+	const paths = (keys ?? []).filter((key) => /^[\w.[\]]{1,64}$/.test(key)).slice(0, 20);
+	return {
+		code,
+		section: identifier(section),
+		keys: paths.length === 0 ? undefined : paths,
+		name: identifier(name),
+		chatId: number(Number(chatId ?? Number.NaN)),
+		appletId: number(appletId),
+		status: number(status),
+		count: number(count),
+	};
+}
 
 export const httpStatus = (value: unknown): number | undefined => (typeof value === "number" && Number.isInteger(value) && value >= 100 && value <= 599 ? value : undefined);
 

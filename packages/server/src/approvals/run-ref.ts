@@ -7,16 +7,21 @@ import { CALL_MEMO } from "./call-context.ts";
 /** The user-message entry kind (api/mapping.ts USER_ENTRY_KIND; not imported: mapping imports the gate). */
 const USER_ENTRY = "jeffi.user";
 
-const refOf = (entry: { id: unknown; kind: string; data?: unknown }): RunRef | undefined => {
-	if (entry.kind !== USER_ENTRY && entry.kind !== "pi.user") return undefined;
-	const data = entry.data as { userId?: unknown; voice?: unknown; satelliteAreaId?: unknown } | undefined;
-	return {
-		entry: entry.id as number,
-		...(typeof data?.userId === "number" ? { userId: data.userId } : {}),
-		...(data?.voice === true ? { voice: true } : {}),
-		...(typeof data?.satelliteAreaId === "string" ? { satelliteAreaId: data.satelliteAreaId } : {}),
-	};
-};
+/** What a stored entry or memo holds. 1.x also wrote `voice`, for the speech of a linked person too. */
+type StoredRun = { entry?: number; userId?: number; voice?: boolean; satelliteAreaId?: string };
+
+/**
+ * The stored run as it counts now. A spoken run is a room speaker's: it has a room and never a person. One 1.x stored
+ * for a linked person has no room, so it gets the empty one, which holds nothing: it must never count as the admin.
+ */
+function runRef(entry: number, stored: StoredRun | undefined): RunRef {
+	const area = typeof stored?.satelliteAreaId === "string" ? stored.satelliteAreaId : undefined;
+	if (area !== undefined || stored?.voice === true) return { entry, satelliteAreaId: area ?? "" };
+	return { entry, ...(typeof stored?.userId === "number" ? { userId: stored.userId } : {}) };
+}
+
+const refOf = (entry: { id: unknown; kind: string; data?: unknown }): RunRef | undefined =>
+	entry.kind !== USER_ENTRY && entry.kind !== "pi.user" ? undefined : runRef(entry.id as number, entry.data as StoredRun | undefined);
 
 /**
  * Whose run it is, the one answer: the user message `first` (`LiveRun.first`) names, else the newest user message. A run
@@ -41,22 +46,27 @@ export async function runRefFrom(source: Pick<HookApi, "entries">, first: EntryI
 	return { entry: 0 };
 }
 
+/** The run already memoized for a call (by the gate), or undefined. Every reader of that memo goes through here. */
+export async function memoizedRun(api: Partial<Pick<HookApi, "memo">> | undefined, context: Context): Promise<RunRef | undefined> {
+	const kept = await api?.memo?.<StoredRun>(CALL_MEMO.run, context);
+	return kept === undefined ? undefined : runRef(kept.entry ?? 0, kept);
+}
+
 /**
  * The run a call belongs to (memoized per call): the user message that started it, so a steer or follow-up placed into
  * a running run does not start a new one.
  */
 export async function runOf(api: HookApi, context: Context): Promise<RunRef> {
-	const known = await api.memo<RunRef>(CALL_MEMO.run, context);
+	const known = await memoizedRun(api, context);
 	if (known !== undefined) return known;
 	const first = (await api.snapshot(LiveDoc, api.conversationId, context))?.run?.first;
 	return api.memo<RunRef>(CALL_MEMO.run, await runRefFrom(api, first, context), context);
 }
 
-/** Actor and Assist voice flags of a run as `GuardInput` expects them (including userless / satellite-less voice turns). */
-export function runActorFields(run: RunRef): { userId?: number; voice?: boolean; satelliteAreaId?: string } {
+/** The run's person or room as `GuardInput` expects them. */
+export function runActorFields(run: RunRef): { userId?: number; satelliteAreaId?: string } {
 	return {
 		...(run.userId === undefined ? {} : { userId: run.userId }),
 		...(run.satelliteAreaId === undefined ? {} : { satelliteAreaId: run.satelliteAreaId }),
-		...(run.voice === true || run.satelliteAreaId !== undefined ? { voice: true } : {}),
 	};
 }

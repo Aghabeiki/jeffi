@@ -1,3 +1,4 @@
+import type { AppletSettings } from "@jeffi/shared/protocol";
 import type { ChatModels } from "@jeffi/shared/protocol";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -115,6 +116,12 @@ describe("the Settings tab", () => {
 		const versions = detail.versions.map((v) => ({ ...v, settings: { ...v.settings, personalFields: [] } }));
 		expect(html(createElement(SettingsTab, { detail: { ...detail, versions }, busy: false, onDelete: () => {} }))).toContain("Each person adds up to 2 AI calls");
 		expect(html(createElement(SettingsTab, { detail: { ...detail, ai: false, versions }, busy: false, onDelete: () => {} }))).toContain("part gets the same time and memory again");
+	});
+
+	it("names an automation's run topic in full once it is known, to copy", () => {
+		const call = { triggers: [{ kind: "call" }], followUps: [] } as unknown as AppletSettings;
+		expect(triggerRows(call, "bin_day")).toEqual([{ label: "Automation", value: "jeffi/<id>/bin_day/run", note: "MQTT" }]);
+		expect(triggerRows(call, "bin_day", "jeffi/0a1b2c3d4e5f")).toEqual([{ label: "Automation", value: "jeffi/0a1b2c3d4e5f/bin_day/run", note: "MQTT", copy: true }]);
 	});
 
 	it("names each trigger with what narrows it", () => {

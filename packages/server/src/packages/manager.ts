@@ -157,6 +157,8 @@ export class PackageManager {
 
 	install(rawSource: string): Promise<InstalledPackageInfo | undefined> {
 		return this.#serial(async () => {
+			// Before anything is fetched: the list cannot be added to while it cannot be read.
+			this.#options.settings.requireReadable(PACKAGES_SECTION);
 			const parsed = this.#claim(parsePackageSource(rawSource));
 			await this.#fetchInto(parsed);
 			this.#options.settings.update(

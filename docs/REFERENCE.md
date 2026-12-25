@@ -15,8 +15,10 @@ desktop or phone.
 - **Six native Home Assistant tools** (`ha_entities`, `ha_history`, `ha_trace`, `ha_control`, `ha_camera_snapshot`,
   `ha_config`; implemented in [packages/server/src/ha/tools.ts](../packages/server/src/ha/tools.ts)) with pre-change
   snapshots and a one-tap **Undo** ([packages/server/src/ha/undo.ts](../packages/server/src/ha/undo.ts)).
-- **Assist voice:** the custom integration in `deploy/ha-custom-component/custom_components/jeffi` adds
-  Jeffi to Assist, with room-scoped voice satellites and a Voice → Phone approval handoff via `notify.mobile_app_*`.
+- **Voice for room speakers:** in the Home Assistant app, Jeffi is a conversation agent over Home Assistant's own
+  Wyoming integration ([Voice](#voice-optional)).
+- **Applets:** small approved programs that run on their own, shown as devices in Home Assistant over its MQTT
+  integration if you turn that on.
 - **Optional homelab superpowers:** SSH Guard, MCP servers, Bitwarden Vault, observability, and the remote browser
   behind the Gatekeeper (`gatekeeper/`).
 
@@ -326,7 +328,7 @@ else gets a markdown answer. Without the env flag the scripted model does not ex
   and env values are write-only: stored in the mode-`0600` `<data>/jeffi.sqlite` settings database (unreadable to the
   agent's tools, write-only and redacted in every sink — **not** encrypted). Each person's OAuth tokens are stored per
   user in SQLite, redacted via `KnownSecrets`, and never shared across users: personal chats, household chats and
-  linked-speaker Assist voice runs use that person's own tokens, unattended runs have no signed-in person and never use them, and restricted accounts or unlinked room satellites are refused. Set each tool's class in
+  unattended runs have no signed-in person and never use them, and restricted accounts and room speakers are refused. Set each tool's class in
   Settings → Policy → Tools (suggested from read-only/destructive hints; destructive hints are a hard floor). A connected
   server's instructions go into the system prompt as labelled, redacted guidance (in member chats, only OAuth servers are
   included). The agent has no tool to add MCP servers.
@@ -429,6 +431,26 @@ of a lock or alarm call reads `[REDACTED]` on the card, in the stored approval a
 keeps it, and so does the chat's own transcript. Notifications still carry the call as before.
 
 ## Features
+
+### Voice (optional)
+
+**Settings → Voice**, off by default. It needs the Home Assistant app and Home Assistant 2026.6 or newer. Once on, Jeffi
+tells the Supervisor where it listens and Home Assistant shows *Wyoming Protocol: Jeffi* under Devices & services.
+Add it, create an assistant under Voice assistants that uses Jeffi, and choose that assistant on each speaker.
+
+- Only room speakers (`assist_satellite` entities with an area) are answered; phones and browsers are refused.
+- A speaker acts only in its own room, on what is exposed to Assist: never locks, alarms or garage doors, never
+  automations, never tools outside Home Assistant.
+- A speaker switches the lights, switches, fans, climate devices, humidifiers, media players, vacuums and covers of its
+  room without asking. A cover needs a device class in Home Assistant. This applies where the policy would ask about a
+  change. It does not apply to a change the policy denies, or while the saved rules cannot be read. It covers only
+  what switches or sets the device itself: playing something by its address, grouping players, cleaning chosen rooms
+  and raw vacuum commands still ask.
+- A speaker cannot approve. Everything else the policy asks about, such as a scene, a button or a cover without a class,
+  waits for an admin in Jeffi, and the speaker says so.
+- A sentence goes on in the same chat while Home Assistant's conversation does. The page shows the last sentence heard.
+- The server listens on port `7423` of the app's own network, answers only Home Assistant's address, and the port is not
+  published. With voice off it still says what it is, so Home Assistant keeps its entry.
 
 ### Vault (optional)
 
@@ -671,12 +693,13 @@ waits, the start is refused; the page then offers to stop the old version and st
 The last 3 approved versions are kept, plus the active one and those you **Pin**. **Restore** makes an old version a new
 draft, which needs approval. **Test run** (called **Run now** while the applet is on) runs an approved version once, also
 while the applet is off. It is not a dry run: it makes real calls and writes the sensors and the store. **Stop** ends the
-triggers, drops waiting runs and cancels follow-ups; a run that is going finishes, and the Home Assistant entities stay.
+triggers, drops waiting runs and cancels follow-ups; a run that is going finishes, and the Home Assistant device stays.
 **Delete** removes the versions, runs, store and entities, not the secrets.
 
-**Triggers.** A schedule (every 10 s or slower, or daily at a time, in Home Assistant's time zone); a state change of an
-entity, or a number crossing a limit, optionally only in part of the day; a named Home Assistant event; the applet's own
-button or input; a call from an automation; and a follow-up the code sets for later.
+**Triggers.** A schedule (every 10 s or slower, or daily at a time, in Home Assistant's time zone); a state change of
+an entity, or a number crossing a limit, optionally only in part of the day; a named Home Assistant event; another
+applet finishing (`jeffi_applet_finished`, which Jeffi delivers itself, with or without MQTT); the applet's own button
+or input; a call from an automation; and a follow-up the code sets for later.
 
 **What the code can use.** Home Assistant states and service calls, HTTP requests, AI text and choices (the AI has no
 tools), its own store, follow-ups, sensors, secrets and a log. It has no SSH, host files, MCP servers or the agent's memory. The
@@ -696,33 +719,63 @@ helpers are described in the [guide the agent reads](../packages/server/skills/w
 The applet's *Settings* tab also sets its own model (for applets that use AI). If that model is no longer available, AI
 calls fail and say so; no other model is used instead.
 
-**Home Assistant.** With the integration (`deploy/ha-custom-component`, token from Settings → Home Assistant), each
-started applet is one device. It has the applet's sensors, inputs and buttons, and a problem sensor
-`binary_sensor.applet_<name>_problem`, on when the last real run failed or a trigger is not connected. Who may press a
-button or set an input is up to Home Assistant. An applet with a call trigger can be run by an automation; `applet` is
-the `<name>` part of its entity ids:
+**Home Assistant (MQTT).** Turn on *Show applets in Home Assistant (MQTT)* in **Settings → Home Assistant**. It is off
+by default and needs Home Assistant's MQTT integration with a broker, such as the Mosquitto app. Jeffi uses that
+connection: there is no broker address or password to enter. Each approved applet that has been started is one device,
+also after you stop it. It has the applet's sensors, inputs and buttons, and a problem sensor
+`binary_sensor.applet_<name>_problem`, on when the last real run failed or a trigger is not connected. The switch cannot
+be turned on while another integration holds one of these entity ids; the page names them.
+
+Everyone who can use your MQTT broker can read what applets show and what their runs return, press their buttons, set
+their inputs and call them. **Turn the switch off before you uninstall Jeffi**, or its devices stay in Home Assistant.
+Turning it off removes the devices and everything Jeffi left on the broker. If you turn it on again, an entity whose id you
+had changed has its default id back.
+
+**Running an applet from an automation.** An applet with a call trigger is run by publishing a request. `<id>` below is
+this install's random id: **Settings → Home Assistant** shows this install's topic, `jeffi/<id>`, and an applet's
+*Settings* tab shows its full run topic, ready to copy. `<applet>` is the `<name>` part of the applet's entity ids.
+
+| Topic | What it is |
+| --- | --- |
+| `jeffi/<id>/status` | `online` or `offline`. Retained. |
+| `jeffi/<id>/<applet>/state` | What the applet's entities show. Retained. |
+| `jeffi/<id>/<applet>/run` | A call: `{"id": "...", "input": {...}}`. The `id` is 1 to 64 letters, digits, `-` or `_`, new for each call. |
+| `jeffi/<id>/<applet>/answer/<call id>` | The answer: `applet`, `ok`, `result` and `run_id`, or `error`. Retained for 5 minutes. |
+| `jeffi/<id>/finished` | Every run that ended, in the same form (test runs send none). Not retained. |
+
+Do not publish commands with the retain flag: Jeffi drops them. An example, for an applet `bin_day`:
 
 ```yaml
 actions:
-  - action: jeffi.run_applet
+  - variables:
+      call_id: "{{ (now().timestamp() * 1000) | int }}-{{ range(100000) | random }}"
+  - action: mqtt.publish
     data:
-      applet: bin_day
-      wait: true          # answer with the result
-      timeout: 30         # seconds, at most 60
-    response_variable: bin
-  - action: notify.mobile_app_alex_phone
-    data:
-      message: "{{ bin.result }}"
+      topic: jeffi/<id>/bin_day/run
+      payload: '{"id": "{{ call_id }}", "input": {}}'
+  - wait_for_trigger:
+      - trigger: mqtt
+        topic: jeffi/<id>/bin_day/answer/{{ call_id }}
+    timeout: 30
+    continue_on_timeout: false
+  - if: "{{ wait.trigger.payload_json.ok }}"
+    then:
+      - action: notify.mobile_app_alex_phone
+        data:
+          message: "{{ wait.trigger.payload_json.result }}"
 ```
 
-If the applet declares the format of its answer and the answer does not fit, the call reports an error, although the
-applet did its work: calling again repeats it.
+Keep the timeout: no answer comes after a restart of Jeffi, or while it is not running. A call that was refused
+answers with the reason. Jeffi takes 30 commands a second (presses, inputs and calls together) and drops the rest: a
+call that is dropped gets no answer. If the applet declares the format of its answer and the answer does not fit, the
+answer is an error, although the applet did its work: calling again repeats it. A message is at most 32 KB: a larger
+state goes out without its attributes, and a larger result becomes an error that gives its size. A sensor can lag
+behind an answer by a moment, so use the result.
 
-Without `wait` the answer holds `run_id`, empty while the run waits for another. `jeffi.get_applet_result` reads a
-finished run by that id, and the event `jeffi_applet_finished` carries `applet`, `run_id`, `ok`, `result` and, for a
-failed run, `error` (test runs send none). A sensor can lag behind the answer of a call with `wait` by about 250 ms, so
-use the result. Applet entities are `unavailable` while Home Assistant cannot reach Jeffi; keep that from starting an
-automation:
+Home Assistant reads a state `None` as unknown, drops spaces around a value, and cannot show a select option that is
+empty or `none`. Its MQTT also drops some sensor attributes, among them `unit_of_measurement`, `device_class`, `icon`,
+`friendly_name` and `state_class`. While Jeffi is stopped the entities are `unavailable`; after a crash they keep
+their last values until Jeffi runs again. Keep `unavailable` from starting an automation:
 
 ```yaml
 triggers:
@@ -736,11 +789,12 @@ triggers:
 write-only: nobody can read one back, only replace or delete it. They are stored in `<data>/jeffi.sqlite` (not encrypted)
 and masked in what a run keeps and shows. **Approved code can send them anywhere.**
 
-**People.** An applet can have a personal part, run once for each active account, with a small form each person fills in
-for themselves ("Jeffi shows this only to you. The applet can use it and send it on."). A person sees only their own
-result. What `run` returns, any Home Assistant user can read. A member also sees the applet's sensors; a restricted or room-limited account sees only its own part. Applets with
-nothing for a person are hidden from them. Admins see of another person's part only whether it worked and how long it
-took, how many people filled in the form, how much the parts store and when their follow-ups are due.
+**People.** An applet can have a personal part, run once for each active account, with a small form each person fills
+in for themselves ("Jeffi shows this only to you. The applet can use it and send it on."). A person sees only their
+own result. With applets shown in Home Assistant, everyone on the MQTT broker can read what `run` returns. A member
+also sees the applet's sensors; a restricted or room-limited account sees only its own part. Applets with nothing for
+a person are hidden from them. Admins see of another person's part only whether it worked and how long it took, how
+many people filled in the form, how much the parts store and when their follow-ups are due.
 
 **What is kept.** Each run keeps its trigger, result, steps, log and the name of each call with its time and outcome.
 Only a test run also keeps what was sent and a shortened answer, never for a person's part. The last 200 runs are kept,
@@ -853,7 +907,12 @@ read-only user that is a member of each system.
 - **Recorded:** run start and end, model requests (provider, model, duration, tokens, stop reason), tool calls (tool,
   host name, duration, ok or failed, exit code), compactions, connection changes (Home Assistant, MCP servers, SSH
   hosts), failed MCP calls, warnings and errors. An error is kept as its class, codes, HTTP status and stack frames.
-- **Never recorded:** messages, answers, commands, tool arguments, tool results and error texts.
+- **A warning or error** also has the file and line that reported it and, where Jeffi knows what went wrong, a `code`
+  from a fixed list (for example `settings_unreadable`) with identifiers and numbers: a settings section, a frame type or
+  notification sink name, a chat or applet number, an HTTP status, a count. For unreadable safety rules it may name
+  the refused keys, but only when the whole path is made of the policy's own words (`interactive.forbidden`).
+- **Never recorded:** messages, answers, commands, tool arguments, tool results, error texts, stored values and paths
+  of yours.
 - A compaction with trigger `manual` is a person's `/compact` or the idle compaction; `threshold` and `overflow` are
   Pi's own.
 - They stay on the machine for 7 days, at most 50 MB in all. **Download logs** saves them as one JSON Lines file.
@@ -897,11 +956,31 @@ quick-action buttons install the Claude Code CLI (`npm install -g @anthropic-ai/
 fallback when the clipboard is unavailable) and reconnect. No `docker exec` and no turning off Home Assistant Protection
 Mode is needed. Set `JEFFI_TERMINAL=0` to disable the screen entirely on a bare-metal install.
 
+### Settings that cannot be read
+
+A saved section that no longer passes its checks (for example after an import, or written by another version) is not
+overwritten. Admins see a banner for the safety rules and one for all others, and each section's page says what is
+wrong.
+
+- Jeffi uses that section's defaults, except for the safety rules. While **Policy** can't be read, reads work as in the
+  defaults, every other call asks on every tier, unattended runs only read and there are no standing approvals. Extra
+  protected paths saved in those rules are not known and so not in force. Nor are reads that were set to ask or deny,
+  or blocked reading commands: those reads run, also unattended.
+- **Saving the page replaces the old values for good.** **Replace with the defaults** (on Policy, **Replace with the
+  rules used now**) asks first and saves what Jeffi uses now, not what is typed on the page. On Observability and
+  Diagnostic logs this also deletes the stored passwords and tokens. On MCP servers, Models and Account, saving from
+  their own forms replaces the old values.
+- Nothing else changes such a section. Removing or renaming an MCP server also edits Policy, so it is refused until
+  Policy is saved. Installing a package is refused until Packages is saved.
+- The settings file leaves the section out and says so.
+
 ### Settings only (export and import)
 
 **Settings → Account → Settings only.** *Download settings* saves one JSON file (`jeffi-settings-<date>.json`) with
-every settings section: General, Home Assistant, Household, Web search, Browser, Observability,
-Diagnostic logs, Notifications, System prompt, Vault, Models, Sub-agents, Runbooks, Packages, MCP servers and Policy. **It never contains a secret**: no model or provider key, MCP header, env value or OAuth client secret, per-person OAuth
+these settings sections: General, Home Assistant, Household, Web search, Browser, Observability,
+Diagnostic logs, Notifications, System prompt, Vault, Models, Sub-agents, Runbooks, Packages, MCP servers and Policy.
+Voice and applets in Home Assistant (MQTT) are not in it: turn them on again. **It never contains a secret**: no model
+or provider key, MCP header, env value or OAuth client secret, per-person OAuth
 tokens (people sign in again under Connected services after an import), web-search API key, notification token, push key, the admin's password hash or a session, and no vault login. An address that may carry a token is cut down (the outbound notification and heartbeat URLs are left out;
 credentials in an MCP or model address are removed). The file lists, by name only, the secrets to enter again, and what
 it does not carry: hosts and their SSH host keys, push devices, conversations, unverified memory entries and the audit

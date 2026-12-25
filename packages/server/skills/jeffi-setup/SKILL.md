@@ -1,6 +1,6 @@
 ---
 name: jeffi-setup
-description: "How to configure and extend Jeffi itself: Assist voice integration, Household roles and room permissions, mobile notifications, direct LAN/PWA sign-in, Models and Claude Code login, SSH hosts, Vault, MCP servers, Observability, and Remote Browser."
+description: "How to configure and extend Jeffi itself: the Home Assistant connection, voice for room speakers, applets over MQTT, Household roles and room permissions, mobile notifications, direct LAN/PWA sign-in, Models and Claude Code login, SSH hosts, Vault, MCP servers, Observability, and Remote Browser."
 ---
 
 # Setting up and extending Jeffi
@@ -13,7 +13,7 @@ the owner asks you to (read-only first, and ask before changing anything).
 
 - `:7422` is the Supervisor Ingress port inside the add-on: the sidebar panel, signed in as the Home Assistant user.
 - `:7424` is the add-on's host port; it maps to `:7420` inside the container (the server: web UI, WebSocket API).
-  Direct LAN use, the phone PWA and the Assist integration use `:7424`.
+  Direct LAN use and the phone PWA use `:7424`.
 
 ## Direct LAN and PWA sign-in
 
@@ -23,24 +23,33 @@ the owner asks you to (read-only first, and ask before changing anything).
    `https://host[:port]`), then restart the add-on.
 3. Add to the home screen for the PWA. Web Push needs the direct address (or a reverse proxy at `/`); inside Ingress it is unsupported.
 
-## Home Assistant integration (applet devices and Assist voice)
+## Home Assistant connection
 
-The integration gives the applets their devices in Home Assistant, and is also the voice conversation agent.
+In the Home Assistant app the connection is automatic. Elsewhere: **Settings → Home Assistant**, choose **External Home
+Assistant URL**, enter the address and a long-lived access token from a Home Assistant profile, and save. The page shows
+whether it is connected.
 
-1. In **Settings → Home Assistant**, create the integration token (the integration and voice Assist use it; turn Assist on for voice). Check that Home Assistant shows connected.
-2. Copy EVERY file of the integration folder `custom_components/jeffi`, keeping its `translations/` subfolder, to
-   `/config/custom_components/jeffi` on the Home Assistant machine; with a file missing, the integration may not
-   load at all. The one exception is `brand/`: it holds only pictures, which `skill_read` cannot carry, so leave it out
-   when you copy this way. The folder ships next to this runbook (also in the repository under `deploy/ha-custom-component`).
-   `skill_read` of this skill without `file` ends with "Other files in this skill:", which names them all; read each
-   with `skill_read` and that name as `file`. Over SSH, write them with a heredoc or `scp`; ask first.
-3. Restart Home Assistant, then **Settings → Devices & services → Add integration → Jeffi**. Enter the URL
-   (`http://homeassistant.local:7424`, or `http://local-jeffi:7420` from inside the add-on network) and the integration token.
-   Errors: `invalid_auth` is a wrong token, `ha_disabled` means Home Assistant is off in Settings, `version_mismatch`
-   means the add-on is older than 1.1.0, `cannot_connect` is the URL.
-4. **Settings → Voice assistants**: pick Jeffi as the conversation agent for the voice assistant. Satellites then
-   run scoped to their own room.
-5. Requests that need approval go to the person's phone as an actionable `notify.mobile_app_*` notification (Voice → Phone).
+## Voice for room speakers
+
+Only in the Home Assistant app, with Home Assistant 2026.6 or newer.
+
+1. **Settings → Voice**: turn on **Answer room speakers** and save.
+2. In Home Assistant, **Settings → Devices & services** shows *Wyoming Protocol: Jeffi*. Click **Add**.
+3. **Settings → Voice assistants**: create an assistant for the speakers, choose Jeffi as its conversation agent, then
+   choose that assistant on each speaker. Each speaker needs an area.
+
+A speaker acts only in its own room, never on locks, alarms or garage doors. It switches lights and other devices there
+without asking, so expose to Assist only what may be switched that way. A cover needs a device class. It cannot approve:
+what needs approval waits for an admin in Jeffi.
+
+## Applets in Home Assistant (MQTT)
+
+1. Home Assistant needs its MQTT integration with a broker, such as the Mosquitto app.
+2. **Settings → Home Assistant**: turn on **Show applets in Home Assistant (MQTT)**.
+
+Each approved applet that has been started is then a device in Home Assistant. Everyone who can use the MQTT broker can
+read and control these applets. An automation runs an applet with a call trigger by publishing an MQTT message (the
+Applets section of the reference has the example). Turn the switch off before uninstalling Jeffi.
 
 ## Household roles and room permissions
 
@@ -54,7 +63,7 @@ The integration gives the applets their devices in Home Assistant, and is also t
 ## Mobile notifications
 
 **Settings → Notifications**: register push devices (needs the direct `:7424` address) and optionally an outbound URL.
-For Assist approvals, set the person's phone in **Settings → Household**.
+For approval notifications, set the person's phone in **Settings → Household**.
 
 ## Models and Claude Code login
 

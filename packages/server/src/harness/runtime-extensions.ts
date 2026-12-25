@@ -113,7 +113,7 @@ export async function installExtensions(deps: ExtensionWiring) {
 		},
 	});
 	registry.install(packages.loaded().extension);
-	await packages.reload().catch((error) => console.warn(`[jeffi] could not load the installed packages: ${(error as Error).message}`));
+	await packages.reload().catch((error) => console.warn(`[jeffi] could not load the installed packages:`, error));
 	const idleCompaction = new IdleCompaction();
 	registry.install(idleCompaction.extension);
 	// Installed before the gate: jeffi-gate stays strictly the last extension installed on the registry.

@@ -32,6 +32,8 @@ export class MockHa {
 	/** Refuse an area on an entity, as Core does for one that takes its area from the device. */
 	refuseEntityArea = false;
 	commands: Record<string, unknown>[] = [];
+	/** What `http/config` answers; undefined: the command is unknown, as before Core had it. */
+	httpConfig: unknown;
 	states: Record<string, unknown>[] = [STATE_LIGHT];
 	timeZone = "UTC";
 	/** What call_service answers for "domain.service": response data, or a refusal. Others get the context alone. */
@@ -81,6 +83,9 @@ export class MockHa {
 			case "config/entity_registry/list": return reply(this.entities);
 			case "get_services": return reply({ notify: { mobile_app_pixel: {}, notify: {} } });
 			case "network/url": return reply(this.nullNetworkUrl ? null : { internal: "http://ha.local:8123", external: null, cloud: null });
+			case "http/config":
+				if (this.httpConfig !== undefined) return reply(this.httpConfig);
+				return void ws.send(JSON.stringify({ id: msg.id, type: "result", success: false, error: { code: "unknown_command", message: "Unknown command." } }));
 			case "trace/list": return reply([{ run_id: "r1" }]);
 			case "trace/get": return reply({ run_id: msg.run_id });
 			case "call_service": {
@@ -125,7 +130,7 @@ export async function setup(mode: "auto" | "external" = "auto", timing: Partial<
 	cleanups.push(() => settings.close());
 	if (mode === "external") {
 		settings.secrets.set(HA_TOKEN_SECRET, TOKEN);
-		settings.save(HA_SECTION, { mode, url: `http://${host}/lovelace/0`, assistEnabled: false });
+		settings.save(HA_SECTION, { mode, url: `http://${host}/lovelace/0` });
 	}
 	const ha = new HaClient({ settings, supervisorToken: TOKEN, supervisorEndpoint: { httpBase: `http://${host}/core/api`, wsUrl: `ws://${host}/core/websocket` }, minBackoffMs: 10, maxBackoffMs: 20, ...timing });
 	cleanups.push(() => ha.stop(), () => mock.close());

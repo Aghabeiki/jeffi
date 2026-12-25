@@ -11,7 +11,8 @@
  *   settings.secrets.set("notify/token", token);                 // write-only: no API returns it to the browser
  *
  * - **Validation**: `parse` runs on every save and on every read of a stored row, so a section's type is always what
- *   its parser returns (a stored row that no longer parses is reported and replaced by the defaults for that read).
+ *   its parser returns. A stored row that no longer parses is a state (`Saved.unreadable`, `onUnreadable`): the section
+ *   is its `unreadableValue` or defaults until it is saved again, and `update` refuses to build on it.
  * - **Revisions**: each save bumps the section's revision; `expectRevision` makes a save from a stale screen fail
  *   instead of silently overwriting another tab's change. Revision 0 means "never saved".
  * - **Live change events**: listeners run after the write is committed (after the outermost `transaction`).
@@ -28,6 +29,8 @@ export interface SettingsSection<T> {
 	readonly id: string;
 	/** The value before the first save. */
 	defaults(): T;
+	/** The value in force while the stored row cannot be read. Default: `defaults()`. */
+	unreadableValue?(): T;
 	/** Validate and normalize a stored or submitted value; throw SettingsError with a message for the owner. */
 	parse(raw: unknown): T;
 }
@@ -42,6 +45,17 @@ export interface Saved<T> {
 	/** 0 until the first save. */
 	revision: number;
 	updatedAt: number;
+	/** Set when the stored row could not be read: `value` is then not what the owner saved. */
+	unreadable?: Unreadable;
+}
+
+/** A section whose stored row no longer parses. */
+export interface Unreadable {
+	section: string;
+	/** The parser's text, for the owner's eyes only: it may quote what was stored. */
+	reason: string;
+	/** Paths of the refused keys that are made of the section's own words only: safe for a log. */
+	keys: readonly string[];
 }
 
 export interface SaveOptions {
@@ -57,6 +71,12 @@ export interface SettingsChange {
 
 export class SettingsError extends Error {
 	override name = "SettingsError";
+	/** Paths of the refused keys that hold the section's own words only (never a name or a value of the owner's). */
+	readonly keys: readonly string[];
+	constructor(message: string, keys: readonly string[] = []) {
+		super(message);
+		this.keys = keys;
+	}
 }
 
 /** The section changed since the revision the caller based its change on. */
@@ -86,6 +106,7 @@ export function changedKeys(before: unknown, after: unknown): string[] {
 
 type Listener = (change: SettingsChange) => void;
 type SecretListener = (name: string) => void;
+type UnreadableListener = (found: Unreadable | undefined) => void;
 
 /** What every SettingsStore handle of one database file shares. */
 class Core {
@@ -93,6 +114,9 @@ class Core {
 	readonly cache = new Map<string, Saved<unknown>>();
 	readonly listeners = new Map<string | null, Set<Listener>>();
 	readonly secretListeners = new Set<SecretListener>();
+	/** The sections met so far whose stored row cannot be read, by id. */
+	readonly unreadable = new Map<string, Unreadable>();
+	readonly unreadableListeners = new Set<UnreadableListener>();
 	/** Events of the open transaction, delivered after its commit. */
 	pending: (() => void)[] = [];
 	refs = 0;
@@ -107,8 +131,6 @@ export class SettingsStore {
 	readonly #handle: SettingsDb;
 	readonly #core: Core;
 	readonly secrets: SecretStore;
-	/** Problems met while reading stored rows (a row that no longer parses), for the boot log. */
-	readonly warnings: string[] = [];
 	#closed = false;
 
 	private constructor(handle: SettingsDb, core: Core) {
@@ -178,20 +200,54 @@ export class SettingsStore {
 			if (cached !== undefined) return cached as Saved<T>;
 		}
 		const row = core.db.prepare("SELECT value, revision, updated_at FROM settings WHERE section = ?").get(section.id) as { value: string; revision: number; updated_at: number } | undefined;
-		let saved: Saved<T>;
-		if (row === undefined) saved = { value: section.defaults(), revision: 0, updatedAt: 0 };
-		else {
-			let value: T;
-			try {
-				value = section.parse(JSON.parse(row.value));
-			} catch (error) {
-				this.warnings.push(`settings section "${section.id}" no longer parses (${(error as Error).message}); using its defaults until it is saved again`);
-				value = section.defaults();
-			}
-			saved = { value, revision: Number(row.revision), updatedAt: Number(row.updated_at) };
-		}
+		const saved: Saved<T> = row === undefined ? { value: section.defaults(), revision: 0, updatedAt: 0 } : { ...this.#read(section, row.value), revision: Number(row.revision), updatedAt: Number(row.updated_at) };
 		if (!core.db.isTransaction) core.cache.set(section.id, saved);
+		if (saved.unreadable === undefined) this.#readable(section.id);
+		else if (!core.unreadable.has(section.id)) {
+			core.unreadable.set(section.id, saved.unreadable);
+			for (const fn of core.unreadableListeners) fn(saved.unreadable);
+		}
 		return saved;
+	}
+
+	#read<T>(section: SettingsSection<T>, stored: string): { value: T; unreadable?: Unreadable } {
+		let raw: unknown;
+		let reason = "the saved value is not valid JSON";
+		let keys: readonly string[] = [];
+		try {
+			raw = JSON.parse(stored);
+			return { value: section.parse(raw) };
+		} catch (error) {
+			if (raw !== undefined) {
+				reason = (error as Error).message;
+				if (error instanceof SettingsError) keys = error.keys;
+			}
+		}
+		return { value: (section.unreadableValue ?? section.defaults)(), unreadable: { section: section.id, reason, keys } };
+	}
+
+	#readable(sectionId: string): void {
+		if (this.#core.unreadable.delete(sectionId)) for (const fn of this.#core.unreadableListeners) fn(undefined);
+	}
+
+	/** The sections read so far whose stored row cannot be read. */
+	unreadable(): Unreadable[] {
+		return [...this.#core.unreadable.values()];
+	}
+
+	/**
+	 * Told about every unreadable section, those already met first, and with `undefined` when one is readable again.
+	 * Returns the unsubscribe function.
+	 */
+	onUnreadable(fn: UnreadableListener): () => void {
+		for (const found of this.unreadable()) fn(found);
+		this.#core.unreadableListeners.add(fn);
+		return () => this.#core.unreadableListeners.delete(fn);
+	}
+
+	/** Refuse (SettingsError) a change that builds on the stored value while it cannot be read. */
+	requireReadable(section: SettingsSection<unknown>): void {
+		if (this.get(section).unreadable !== undefined) throw new SettingsError(`The saved ${section.id} settings can't be read, so nothing was changed. Open their settings page and save it first.`);
 	}
 
 	/** Shorthand for `get(section).value`. Treat it as read-only (it is shared). */
@@ -215,9 +271,13 @@ export class SettingsStore {
 		});
 	}
 
-	/** Read-modify-write in one transaction: `change` gets a private copy of the current value. */
+	/**
+	 * Read-modify-write in one transaction: `change` gets a private copy of the current value. Refused while the stored
+	 * row cannot be read, since the result would replace what the owner had; only an explicit `save` does that.
+	 */
 	update<T>(section: SettingsSection<T>, change: (current: T) => T | void, options: SaveOptions = {}): Saved<T> {
 		return this.transaction(() => {
+			this.requireReadable(section);
 			const before = this.get(section);
 			if (options.expectRevision !== undefined && options.expectRevision !== before.revision) throw new SettingsConflict(section.id, before.revision);
 			const draft = structuredClone(before.value);
@@ -244,17 +304,17 @@ export class SettingsStore {
 		if (!emit) return;
 		core.pending.push(() => {
 			core.cache.set(sectionId, saved);
+			this.#readable(sectionId);
 			const change: SettingsChange = { section: sectionId, revision: saved.revision, value: saved.value };
 			for (const fn of [...(core.listeners.get(sectionId) ?? []), ...(core.listeners.get(null) ?? [])]) {
 				try {
 					fn(change);
 				} catch (error) {
-					console.error(`[settings] ${sectionId} change listener failed:`, (error as Error).message);
+					console.error(`[settings] ${sectionId} change listener failed:`, error);
 				}
 			}
 		});
 	}
-
 }
 
 /**
@@ -359,7 +419,7 @@ export class SecretStore {
 				try {
 					fn(name);
 				} catch (error) {
-					console.error("[settings] secret listener failed:", (error as Error).message);
+					console.error("[settings] secret listener failed:", error);
 				}
 			}
 		});

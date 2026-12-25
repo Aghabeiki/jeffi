@@ -1,7 +1,9 @@
 /** The admin's list of applets (rows; cards on a phone), and the page that stands for it while there is none. */
 import type { AppletSummary } from "@jeffi/shared/protocol";
 import { useState } from "react";
-import { useController, useServerNow } from "../../hooks.ts";
+import { useAppState, useController, useServerNow } from "../../hooks.ts";
+import type { MqttView } from "../settings/mqtt-lib.ts";
+import { useSectionLoad } from "../settings/owner-ui.tsx";
 import { isFailing, lastRunText, triggerChips } from "./applets-lib.ts";
 import { PageHead } from "./PageHead.tsx";
 
@@ -40,7 +42,14 @@ export function AdminList({ applets }: { applets: AppletSummary[] }) {
 			{error}
 		</p>
 	);
-	const lead = "Small programs the agent writes for your home. They run on their own.";
+	const mqtt = useAppState((s) => s.settingsViews.mqtt) as MqttView | undefined;
+	useSectionLoad("mqtt", mqtt !== undefined, useAppState((s) => s.conn.phase === "connected"));
+	const lead = (
+		<>
+			Small programs the agent writes for your home. They run on their own.
+			{mqtt?.values?.enabled === false && <span data-testid="applets-not-shown"> Not shown in Home Assistant.</span>}
+		</>
+	);
 
 	if (applets.length === 0) {
 		return (

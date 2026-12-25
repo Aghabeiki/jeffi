@@ -58,8 +58,8 @@ export class ImportError extends SettingsError {
 	override name = "ImportError";
 }
 
-/** Describe a secret by its name (a name never holds a value). */
-export function describeSecret(name: string): string {
+/** Describe a secret by its name (a name never holds a value); undefined for a name this version does not know. */
+export function describeSecret(name: string): string | undefined {
 	const part = (prefix: string): string => name.slice(prefix.length);
 	if (name.startsWith("models/provider/")) return `API key of the model provider ${part("models/provider/")} (Settings → Models)`;
 	if (name.startsWith("models/endpoint/")) return `API key of the model endpoint ${part("models/endpoint/")} (Settings → Models)`;
@@ -87,8 +87,7 @@ export function describeSecret(name: string): string {
 	if (name.startsWith("applets/")) return `applet secret ${part("applets/")} (Settings → Applet secrets)`;
 	if (name === "notify/token") return "bearer token for outbound notifications (Settings → Notifications)";
 	if (name === "ha/token") return "Home Assistant long-lived access token (Settings → Home Assistant)";
-	if (name === "ha/assist_token") return "Home Assistant integration token for voice Assist and the Jeffi integration (Settings → Home Assistant)";
-	return "secret";
+	return undefined;
 }
 
 /** Names of the secrets this install holds that a restore must have entered again (push keys are generated per install). */
@@ -96,14 +95,20 @@ export function secretNotes(store: SettingsStore, skip: readonly string[] = []):
 	return store.secrets
 		.names()
 		.filter((name) => !skip.includes(name))
-		.map((name) => ({ name, what: describeSecret(name) }));
+		.map((name) => ({ name, what: describeSecret(name) ?? "secret" }));
 }
 
 export function exportSettings(store: SettingsStore, sections: readonly ExportableSection[], meta: { agentVersion: string; skipSecrets?: readonly string[]; notIncluded?: readonly string[]; now?: number }): SettingsExport {
 	const out: Record<string, unknown> = {};
 	const reenter = secretNotes(store, meta.skipSecrets);
 	for (const entry of sections) {
-		const value = structuredClone(store.value(entry.section));
+		const saved = store.get(entry.section);
+		// What is in force then is not the owner's, so it must not travel as theirs.
+		if (saved.unreadable !== undefined) {
+			reenter.push({ name: `${entry.section.id} settings`, what: `the ${entry.label} settings could not be read, so they are not in this file` });
+			continue;
+		}
+		const value = structuredClone(saved.value);
 		const scrubbed = entry.scrub === undefined ? { value, notes: [] } : entry.scrub(value);
 		out[entry.section.id] = scrubbed.value;
 		for (const note of scrubbed.notes) reenter.push({ name: `${entry.section.id} settings`, what: note });

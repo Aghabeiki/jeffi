@@ -99,6 +99,24 @@ describe("a round trip", () => {
 		expect(applyPendingImport(dir)).toBe(false);
 	});
 
+	// A file of 1.0.0 or 1.1.0 has only the first migration; one may also hold the class that was removed.
+	it.each([
+		["a 1.1.0 file", '{"interactive":{"write":{"lab":"ask"}}}'],
+		["a file with the removed class", '{"interactive":{"write":{"lab":"ask"},"forbidden":{"lab":"deny"}}}'],
+		["a file with rules that cannot be read", '{"interactive":{"nonsense":"deny"}}'],
+	])("takes %s and migrates its database", async (_what, policy) => {
+		const from = await source((dir) => {
+			sql(dir, "jeffi.sqlite", `INSERT INTO settings (section, value, revision, updated_at) VALUES ('policy', '${policy}', 1, 1)`);
+			sql(dir, "jeffi.sqlite", "DELETE FROM schema_migrations WHERE id <> '0001_initial'; DROP TABLE mqtt_install");
+		});
+		const { dir, data } = await target();
+		await send(data, from);
+		applyPendingImport(dir);
+		const [row] = all(dir, "jeffi.sqlite", "SELECT value FROM settings WHERE section = 'policy'");
+		expect(row!.value).not.toContain("forbidden");
+		expect(all(dir, "jeffi.sqlite", "SELECT id FROM schema_migrations")).toHaveLength(4);
+	});
+
 	it("is not overruled by a -wal left beside the old database", async () => {
 		const from = await source();
 		const { dir, data } = await target();
@@ -317,22 +335,21 @@ describe("an upload", () => {
 });
 
 describe("the restart after an import", () => {
-	const answers = (status: number) => vi.fn(async (_url: unknown, _init?: RequestInit) => new Response(null, { status }));
+	const answers = (status: number) => ({ restart: vi.fn(async () => ({ ok: status < 300, status })) });
 
 	it("is the Supervisor's inside an add-on, and the end of the process elsewhere or when the Supervisor refuses", async () => {
 		const end = vi.fn();
-		const send = answers(200);
-		await restartServer("token", send, end);
-		expect(send.mock.calls[0]).toEqual(["http://supervisor/addons/self/restart", { method: "POST", headers: { Authorization: "Bearer token" } }]);
+		const supervisor = answers(200);
+		await restartServer(supervisor, end);
+		expect(supervisor.restart).toHaveBeenCalledTimes(1);
 		expect(end).not.toHaveBeenCalled();
 
-		await restartServer(undefined, send, end);
-		expect(send).toHaveBeenCalledTimes(1);
+		await restartServer(undefined, end);
 		expect(end).toHaveBeenCalledTimes(1);
 
 		vi.spyOn(console, "error").mockImplementation(() => undefined);
-		await restartServer("token", answers(403), end);
-		await restartServer("token", async () => Promise.reject(new Error("no network")), end);
+		await restartServer(answers(403), end);
+		await restartServer({ restart: async () => Promise.reject(new Error("no network")) }, end);
 		expect(end).toHaveBeenCalledTimes(3);
 	});
 });

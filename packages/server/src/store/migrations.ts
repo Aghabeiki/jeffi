@@ -2,10 +2,58 @@
  * The schema of the server's settings database, as versioned migrations: applied once each, in order, recorded in
  * `schema_migrations` (src/store/db.ts runs them). Add a table by appending one; never edit one that has shipped.
  */
-export interface Migration {
+import { randomBytes } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
+
+export type Migration = {
 	/** Unique, ordered id, e.g. `0001_initial`. */
 	id: string;
-	sql: string;
+} & ({ sql: string } | { run(db: DatabaseSync): void });
+
+type Json = Record<string, unknown>;
+const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** This install's name on an MQTT broker: random, made once, and not a setting. */
+function makeInstallId(db: DatabaseSync): void {
+	db.exec("CREATE TABLE mqtt_install (id TEXT NOT NULL)");
+	db.prepare("INSERT INTO mqtt_install (id) VALUES (?)").run(randomBytes(6).toString("hex"));
+}
+
+/** Remove the removed class `forbidden` from the rows of one origin; true when there was one. */
+function dropForbidden(cells: unknown): boolean {
+	if (!isObject(cells) || !Object.hasOwn(cells, "forbidden")) return false;
+	delete cells.forbidden;
+	return true;
+}
+
+/** True when the override is kept: one that loses its last rule here goes, since a rule-less override is refused. */
+function keepOverride(override: unknown): boolean {
+	if (!isObject(override)) return true;
+	const origins = [override.interactive, override.unattended];
+	const changed = origins.map(dropForbidden).includes(true);
+	return !changed || origins.some((cells) => isObject(cells) && Object.keys(cells).length > 0);
+}
+
+/** Take the class `forbidden` out of a stored policy. A row that is not a JSON object stays as it is. */
+function dropForbiddenClass(db: DatabaseSync): void {
+	const row = db.prepare("SELECT value FROM settings WHERE section = 'policy'").get() as { value: string } | undefined;
+	if (row === undefined) return;
+	let doc: unknown;
+	try {
+		doc = JSON.parse(row.value);
+	} catch {
+		// Not JSON: nothing to take out. The settings store reports the section as unreadable.
+		return;
+	}
+	if (!isObject(doc)) return;
+	const before = JSON.stringify(doc);
+	dropForbidden(doc.interactive);
+	dropForbidden(doc.unattended);
+	if (Array.isArray(doc.overrides)) doc.overrides = doc.overrides.filter(keepOverride);
+	// A tool of that class is now `unknown`: it asks, and unattended runs refuse it.
+	if (isObject(doc.tools)) for (const [name, cls] of Object.entries(doc.tools)) if (cls === "forbidden") doc.tools[name] = "unknown";
+	const after = JSON.stringify(doc);
+	if (after !== before) db.prepare("UPDATE settings SET value = ? WHERE section = 'policy'").run(after);
 }
 
 /** Every schema change, in order. */
@@ -237,4 +285,7 @@ CREATE TABLE applet_entities (
 	PRIMARY KEY (applet_id, domain, key)
 );`,
 	},
+	{ id: "0002_policy_without_forbidden", run: dropForbiddenClass },
+	{ id: "0003_mqtt_install", run: makeInstallId },
+	{ id: "0004_drop_ha_assist_token", sql: "DELETE FROM secrets WHERE name = 'ha/assist_token'" },
 ];

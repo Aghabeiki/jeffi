@@ -296,6 +296,40 @@ describe("event triggers", () => {
 	});
 });
 
+describe("finished runs", () => {
+	const finished = (data?: Record<string, unknown>) => ({ kind: "event", event: "jeffi_applet_finished", ...(data === undefined ? {} : { data }) });
+	const button = { kind: "button", key: "go", name: "Go" };
+
+	it("starts the applets that listen, with the run's data, from Jeffi and never from Home Assistant", async () => {
+		const rig = triggersRig();
+		const after = rig.started({ name: "after", triggers: [finished({ applet: "first", ok: true })] });
+		const other = rig.started({ name: "other", triggers: [finished({ applet: "nope" })] });
+		const first = rig.started({ name: "first", triggers: [button] }, "return 7");
+		expect(rig.home.subscriptions.size).toBe(0);
+		rig.home.emit("jeffi_applet_finished", { applet: "first", ok: true });
+		expect(await rig.runs(after)).toHaveLength(0);
+		rig.service.trigger(first, "button");
+		expect((await rig.runs(first)).map((r) => r.ok)).toEqual([true]);
+		expect((await rig.runs(after)).map((r) => r.trigger)).toEqual([{ kind: "event", data: { applet: "first", run_id: 1, ok: true, result: 7 } }]);
+		expect(await rig.runs(other)).toHaveLength(0);
+		expect(rig.detail(after).notConnected).toEqual([]);
+	});
+
+	it("never starts the applet that ran, and nothing while it is stopped or for a test run", async () => {
+		const rig = triggersRig();
+		const self = rig.started({ name: "self", triggers: [button, finished()] });
+		const stopped = rig.started({ name: "stopped", triggers: [finished()] });
+		rig.service.stop(stopped);
+		rig.service.trigger(self, "button");
+		expect(await rig.runs(self)).toHaveLength(1);
+		expect(await rig.runs(stopped)).toHaveLength(0);
+		rig.service.start(stopped, 1);
+		rig.service.testRun(self, 1);
+		await rig.runs(self);
+		expect(await rig.runs(stopped)).toHaveLength(0);
+	});
+});
+
 describe("listening", () => {
 	const door = { kind: "state", entity: DOOR };
 	const window = { kind: "state", entity: "binary_sensor.window" };

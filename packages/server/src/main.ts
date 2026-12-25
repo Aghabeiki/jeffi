@@ -12,6 +12,7 @@ import { applyPendingImport } from "./store/data-import.ts";
 import { SettingsStore } from "./store/settings.ts";
 import { captureConsole } from "./diagnostics/console.ts";
 import { Diagnostics } from "./diagnostics/index.ts";
+import { reportProblem } from "./diagnostics/problem.ts";
 
 // Everything the server writes (database, audit log, keys) is for the owner only, on bare metal as in the image.
 process.umask(0o077);
@@ -101,7 +102,7 @@ if (process.argv[2] === "reset-admin") {
 	);
 } else {
 	main().catch((error) => {
-		if (error instanceof ConfigError) console.error(`[jeffi] ${error.message}`);
+		if (error instanceof ConfigError) reportProblem("error", "config_invalid", {}, `[jeffi] ${error.message}`, error);
 		else console.error("[jeffi] failed to start:", error);
 		void Promise.resolve(diagnostics?.flush()).then(() => process.exit(1));
 	});

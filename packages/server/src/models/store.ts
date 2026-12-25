@@ -67,7 +67,6 @@ export class ModelStore {
 	readonly #settings: SettingsStore;
 	/** True when this store opened its own handle (a string dataDir); an injected SettingsStore is closed by its owner. */
 	readonly #ownsStore: boolean;
-	readonly warnings: string[];
 
 	constructor(source: string | SettingsStore) {
 		if (typeof source === "string") {
@@ -77,7 +76,6 @@ export class ModelStore {
 			this.#settings = source;
 			this.#ownsStore = false;
 		}
-		this.warnings = this.#settings.warnings;
 	}
 
 	get settings(): ModelSettings {

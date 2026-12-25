@@ -1,6 +1,7 @@
 /**
  * What starts an applet by itself. While it is on, the triggers of its active version are listened to: state changes
- * and named events here, schedules and follow-ups through the clock. While a version switch waits, nothing starts a run.
+ * and named events here, schedules and follow-ups through the clock, and Jeffi's own finished runs. While a version
+ * switch waits, nothing starts a run.
  */
 import type { AppletNotConnected, AppletTrigger } from "@jeffi/shared/protocol";
 import type { HaEntityState } from "../ha/types.ts";
@@ -8,6 +9,7 @@ import type { AppletHa } from "./calls.ts";
 import { AppletClock, inWindow, type Timer } from "./clock.ts";
 import type { AppletQueue, RunRequest } from "./runs.ts";
 import type { AppletStateStore } from "./state-store.ts";
+import type { FinishedRun } from "./service.ts";
 import type { AppletStore } from "./store.ts";
 
 type StateTrigger = Extract<AppletTrigger, { kind: "state" }>;
@@ -23,10 +25,14 @@ export interface TriggerDeps {
 	changed: () => void;
 }
 
-/** What the Home Assistant integration fires when a run ended; `applet` in its data is the slug. */
+/** The event of a finished run: Jeffi's own, never one of Home Assistant. `applet` in its data is the slug. */
 const FINISHED_EVENT = "jeffi_applet_finished";
 /** A change to or from these counts only when the trigger names them. */
 const NO_VALUE = new Set(["unavailable", "unknown"]);
+
+/** What a run that ended is told as, to triggers and over MQTT. */
+export const finishedData = ({ applet, runId, ok, error, result }: FinishedRun) => ({ applet, run_id: runId, ok, ...(error === undefined ? {} : { error }), result });
+export type FinishedData = ReturnType<typeof finishedData>;
 
 function changes({ from, to }: StateTrigger, old: string, next: string): boolean {
 	return old !== next && (from === undefined || from === old) && (to === undefined || to === next) && [old, next].every((v) => !NO_VALUE.has(v) || from === v || to === v);
@@ -91,6 +97,17 @@ export class AppletTriggers {
 		this.#clock.arm();
 	}
 
+	/** A run ended: start the applets that listen for it, but never the one that ran. */
+	finished(run: FinishedRun): void {
+		const data: Record<string, unknown> = finishedData(run);
+		for (const [appletId, { triggers }] of this.#listening) {
+			if (this.#deps.applets.get(appletId)!.slug === run.applet) continue;
+			for (const trigger of triggers) {
+				if (trigger.kind === "event" && trigger.event === FINISHED_EVENT) this.#event(appletId, trigger, data);
+			}
+		}
+	}
+
 	/** A follow-up was scheduled. */
 	followUpsChanged(): void {
 		this.#clock.arm();
@@ -121,7 +138,6 @@ export class AppletTriggers {
 	#add(id: number, version: number): void {
 		const { events } = this.#deps.ha;
 		const { triggers } = this.#deps.applets.version(id, version)!.settings;
-		const { slug } = this.#deps.applets.get(id)!;
 		const listening: Listening = { version, triggers, off: [], refused: new Map() };
 		this.#listening.set(id, listening);
 		this.#clock.schedule(
@@ -130,14 +146,10 @@ export class AppletTriggers {
 		);
 		for (const trigger of triggers) {
 			if (trigger.kind === "state") listening.off.push(events.onState(trigger.entity, this.#stateListener(id, trigger)));
-			if (trigger.kind !== "event") continue;
+			if (trigger.kind !== "event" || trigger.event === FINISHED_EVENT) continue;
 			listening.off.push(
 				events.onEvent(trigger.event, {
-					event: (data) => {
-						// Its own run that ended would start the next one, for ever.
-						if (trigger.event === FINISHED_EVENT && data.applet === slug) return;
-						if (Object.entries(trigger.data ?? {}).every(([key, value]) => data[key] === value)) this.#fire({ appletId: id, trigger: { kind: "event", data } });
-					},
+					event: (data) => this.#event(id, trigger, data),
 					refused: (reason) => {
 						if (listening.refused.get(trigger) === reason) return;
 						if (reason === undefined) listening.refused.delete(trigger);
@@ -147,6 +159,10 @@ export class AppletTriggers {
 				}),
 			);
 		}
+	}
+
+	#event(appletId: number, trigger: Extract<AppletTrigger, { kind: "event" }>, data: Record<string, unknown>): void {
+		if (Object.entries(trigger.data ?? {}).every(([key, value]) => data[key] === value)) this.#fire({ appletId, trigger: { kind: "event", data } });
 	}
 
 	#stateListener(id: number, trigger: StateTrigger) {

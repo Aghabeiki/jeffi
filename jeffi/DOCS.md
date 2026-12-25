@@ -54,9 +54,10 @@ Jeffi restarts, and everyone signs in again.
   **Undo** in the chat card.
 - **Photos, files and drawings.** Attach photos and text files to a message. Jeffi can draw charts and tables in the
   chat.
-- **Assist voice.** The custom integration in `deploy/ha-custom-component/custom_components/jeffi` makes
-  Jeffi a conversation agent for Assist. Voice satellites run scoped to their own room, and a request that needs
-  approval is handed to your phone as an actionable `notify.mobile_app_*` notification (Voice → Phone).
+- **Voice for room speakers** (Settings → Voice, off by default; Home Assistant 2026.6 or newer). Turn it on, click
+  **Add** on *Wyoming Protocol: Jeffi* under Devices & services, then create a voice assistant that uses Jeffi and
+  choose it on each speaker. A speaker acts only in its own room, never on locks. It switches lights and other devices
+  there without asking. It cannot approve: what needs approval waits for an admin in Jeffi.
 - **Optional homelab superpowers** for admins: the SSH guard with approvals, MCP servers (HTTP with bearer/header or
   per-person OAuth sign-in, plus stdio packages installed directly from `npm:`, `pypi:` or `git:`), web search and page
   reading via the built-in `pi-web-access` MCP server, the Bitwarden vault, observability sources, and a remote browser
@@ -77,8 +78,9 @@ writing a morning brief. For a simple rule, use an automation.
 2. The admin reads the code and approves it. Read it: nothing asks again while it runs.
 3. The admin starts it under **Applets** in the sidebar, and can stop it there at any time.
 
-With the Jeffi integration, each started applet is a device in Home Assistant. Other people in your home see only
-what an applet has for them. Keys and passwords go in **Settings → Applet secrets**, never in chat.
+To see applets as devices in Home Assistant, set up MQTT there and turn on **Show applets in Home Assistant (MQTT)**
+in Settings → Home Assistant. Everyone who can use your MQTT broker can then read and control them. Turn it off before
+you uninstall Jeffi. In Jeffi, other people in your home see only what an applet has for them. Keys and passwords go in **Settings → Applet secrets**, never in chat.
 
 Everything else is in the [Applets section of the reference](https://github.com/Aghabeiki/jeffi/blob/main/docs/REFERENCE.md#applets).
 

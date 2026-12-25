@@ -67,7 +67,7 @@ class MockHa {
 		const path = new URL(String(input)).pathname.replace(/^\/api/, "") + new URL(String(input)).search;
 		if (path.startsWith("/camera_proxy/")) return reply(200, this.jpeg, this.cameraType);
 		if (path.startsWith("/history/period/")) return reply(200, this.history);
-		if (path.startsWith("/logbook/")) return reply(200, [{ when: "2026-01-01T10:00:00Z", message: "turned on", context_name: "hallway motion" }]);
+		if (path.startsWith("/logbook/")) return reply(200, this.logbook);
 		if (path === "/config/core/check_config") return reply(200, { result: "valid", errors: null });
 		const m = /^\/config\/(automation|script|scene)\/config\/([A-Za-z0-9_-]+)$/.exec(path);
 		if (m === null) return reply(404, {});
@@ -86,6 +86,7 @@ class MockHa {
 	jpeg = Buffer.from([0xff, 0xd8, 0xff]);
 	cameraType = "image/jpeg";
 	history: unknown = [[{ entity_id: "sensor.temp", state: "20", last_changed: "2026-01-01T10:00:00Z" }, { entity_id: "sensor.temp", state: "24", last_changed: "2026-01-01T11:00:00Z" }]];
+	logbook: unknown = [{ when: "2026-01-01T10:00:00Z", message: "turned on", context_name: "hallway motion" }];
 	failWrites = false;
 	/** Refuse an area on an entity that has a device, as Core does when the entity takes the device's area. */
 	refuseEntityArea = false;
@@ -214,12 +215,13 @@ const ACTORS = new Map<number, ActorView>([
 	[7, actorOf(7, { allowedDomains: ["switch"] })],
 ]);
 
-async function setup() {
+async function setup(prepare?: (mock: MockHa) => void) {
 	const mock = new MockHa();
+	prepare?.(mock);
 	const dir = await tempDir("jeffi-ha-tools-");
 	const settings = SettingsStore.open(dir);
 	settings.secrets.set(HA_TOKEN_SECRET, TOKEN);
-	settings.save(HA_SECTION, { mode: "external", url: "http://ha.test:8123", assistEnabled: false });
+	settings.save(HA_SECTION, { mode: "external", url: "http://ha.test:8123" });
 	const ha = new HaClient({ settings, transport: { socket: (url) => mock.socket(url), fetch: mock.fetch } });
 	const undo = new HaUndoStore(dir);
 	cleanups.push(() => undo.close(), () => ha.stop(), () => settings.close(), () => mock.sockets.forEach((ws) => ws.terminate()), () => removeDir(dir));
@@ -650,11 +652,11 @@ describe("ha tools: signal for the model (P1-10, P1-11, P1-13, P1-17, P1-18)", (
 		expect(describeChange(before, { state: "on", attrs: { brightness: "200" } })).toBe("still on, brightness 10 -> 200");
 	});
 
-	it("a voice run neither lists nor controls an entity hidden from Assist; a satellite sees only its room", async () => {
+	it("a room speaker neither lists nor controls an entity hidden from Assist, and sees only its room", async () => {
 		const { call } = await setup();
 		expect((await call("ha_entities", { query: "lamp" })).text).toContain("light.hidden");
-		expect((await call("ha_entities", { query: "lamp" }, 1, { voice: true })).text).not.toContain("light.hidden");
-		const refused = await call("ha_control", { service: "light.turn_on", entity_id: "light.hidden" }, 1, { voice: true });
+		expect((await call("ha_entities", { query: "lamp" }, 1, { satelliteAreaId: "kitchen" })).text).not.toContain("light.hidden");
+		const refused = await call("ha_control", { service: "light.turn_on", entity_id: "light.hidden" }, 1, { satelliteAreaId: "kitchen" });
 		expect(refused.text).toContain("not exposed to Assist");
 		const satellite = await call("ha_entities", { domain: "light" }, null, { satelliteAreaId: "kitchen" });
 		expect(satellite.text).toContain("light.kitchen");
@@ -662,11 +664,34 @@ describe("ha tools: signal for the model (P1-10, P1-11, P1-13, P1-17, P1-18)", (
 		expect(satellite.text).not.toContain("light.hidden");
 	});
 
+	it("a room speaker gets no picture, history, trace or trigger name of what is hidden from Assist", async () => {
+		const { call, mock } = await setup((m) => {
+			for (const id of ["camera.porch", "automation.kitchen_motion"]) Object.assign(m.registry.find((e) => e.entity_id === id)!, { options: { conversation: { should_expose: false } } });
+			m.logbook = [{ when: "2026-01-01T10:00:00Z", message: "turned on", context_entity_id: "light.hidden", context_entity_id_name: "Hidden lamp" }];
+		});
+		const voice = { satelliteAreaId: "kitchen" };
+		for (const [tool, args, id] of [
+			["ha_camera_snapshot", { entity_id: "camera.porch" }, "camera.porch"],
+			["ha_history", { entity_id: ["light.kitchen", "light.hidden"] }, "light.hidden"],
+			["ha_trace", { item_id: "automation.kitchen_motion" }, "automation.kitchen_motion"],
+		] as const) {
+			const refused = await call(tool, args, null, voice);
+			expect(refused.text).toBe(`Failed: \`${id}\` is not exposed to Assist, so voice cannot use it.`);
+			expect(refused.output).toHaveLength(1);
+			expect((await call(tool, args, 1)).isError).toBeUndefined();
+		}
+		expect((await call("ha_camera_snapshot", { entity_id: "camera.bedroom_cam" }, null, voice)).text).toContain("not available to this account");
+		const logbook = { entity_id: "light.kitchen", mode: "logbook" };
+		expect((await call("ha_history", logbook, null, voice)).text).not.toContain("Hidden lamp");
+		expect((await call("ha_history", logbook, 1)).text).toContain("triggered by Hidden lamp");
+		expect(mock.commands.filter((c) => c.type === "trace/get")).toHaveLength(0);
+	});
+
 	it("ha_control looks its targets up one by one, never copying the whole home per entity or per poll", async () => {
 		const { call, ha, mock } = await setup();
 		const snapshot = vi.spyOn(ha, "snapshot");
 		mock.silent.add("light.bedroom");
-		await call("ha_control", { service: "light.turn_off", entity_id: ["light.kitchen", "light.bedroom"] }, 1, { voice: true });
+		await call("ha_control", { service: "light.turn_off", entity_id: ["light.kitchen", "light.bedroom"] }, 1, { satelliteAreaId: "kitchen" });
 		expect(snapshot).not.toHaveBeenCalled();
 	});
 
@@ -679,14 +704,14 @@ describe("ha tools: signal for the model (P1-10, P1-11, P1-13, P1-17, P1-18)", (
 		expect(subset.mobileNotifyServices).toEqual([]);
 	});
 
-	it("a voice run by room only reaches the room's entities exposed to Assist; allowed domains hold when only an area is named", async () => {
+	it("a room speaker naming an area only reaches the room's entities exposed to Assist; allowed domains hold when only an area is named", async () => {
 		const { call, mock } = await setup();
 		const sent = () => mock.commands.filter((c) => c.type === "call_service");
-		const ok = await call("ha_control", { service: "light.turn_on", area_id: "kitchen" }, 1, { voice: true });
+		const ok = await call("ha_control", { service: "light.turn_on", area_id: "kitchen" }, 1, { satelliteAreaId: "kitchen" });
 		expect(ok.isError).toBeUndefined();
 		expect(sent()[0]).toMatchObject({ target: { entity_id: ["light.kitchen"] } });
 		expect(sent()[0]?.target).not.toHaveProperty("area_id");
-		const none = await call("ha_control", { service: "switch.turn_on", area_id: "kitchen" }, 1, { voice: true });
+		const none = await call("ha_control", { service: "switch.turn_on", area_id: "kitchen" }, 1, { satelliteAreaId: "kitchen" });
 		expect(none.text).toContain("exposed to Assist");
 		expect(sent()).toHaveLength(1);
 		// Without voice the room goes to Core as named.

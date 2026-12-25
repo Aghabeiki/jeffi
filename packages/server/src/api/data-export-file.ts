@@ -35,7 +35,7 @@ export async function handleDataExportFile(ctx: DataExportContext, req: Incoming
 		await pipeline(createReadStream(file.path), res);
 	} catch (error) {
 		// The browser went away or the read failed: the file stays for another try.
-		console.warn(`[export] the download did not complete: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message}`);
+		console.warn("[export] the download did not complete:", error);
 		return;
 	}
 	await ctx.data.discard(file);

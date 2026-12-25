@@ -2,8 +2,8 @@
 # No Docker API and no privileges; the browser, if wanted, runs on another Docker host (deploy/remote-browser).
 name: Jeffi
 slug: jeffi
-description: "Home-first AI agent for Home Assistant & Homelab with multi-user household roles, undoable automations, Assist voice bridge, and optional remote browser"
-version: "1.1.0"
+description: "Home-first AI agent for Home Assistant & Homelab with multi-user household roles, undoable automations, voice for room speakers, and optional remote browser"
+version: "2.0.0"
 url: "https://github.com/Aghabeiki/jeffi"
 arch:
   - aarch64
@@ -15,6 +15,9 @@ image: "ghcr.io/aghabeiki/jeffi"
 ingress: true
 ingress_port: 7422
 homeassistant_api: true
+# Voice for room speakers: Jeffi offers itself to the Wyoming integration. Its port (7423) is not published.
+discovery:
+  - wyoming
 panel_icon: "mdi:fireplace"
 panel_title: "Jeffi"
 # Every household member sees the panel; Jeffi itself decides what each account may do.

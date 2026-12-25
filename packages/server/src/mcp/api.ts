@@ -17,6 +17,7 @@ import type { McpInstallOutcome } from "./installer.ts";
 import { McpOAuthError } from "./oauth.ts";
 import { McpSourceError } from "./source.ts";
 import { McpUiError, specFrom, suggestedClass } from "./ui-store.ts";
+import { SettingsError } from "../store/settings.ts";
 
 export class McpApiError extends Error {
 	override name = "McpApiError";
@@ -241,7 +242,7 @@ export async function handleMcpFrame(
 				});
 		}
 	} catch (error) {
-		if (error instanceof McpUiError || error instanceof McpConfigError || error instanceof McpApiError || error instanceof McpSourceError || error instanceof InstallError || error instanceof McpOAuthError) {
+		if (error instanceof McpUiError || error instanceof McpConfigError || error instanceof McpApiError || error instanceof McpSourceError || error instanceof InstallError || error instanceof McpOAuthError || error instanceof SettingsError) {
 			throw new McpApiError(runtime.guard.redact(error.message));
 		}
 		throw error;

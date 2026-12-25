@@ -31,10 +31,11 @@ const MAX_PENDING = 64;
 /** One address's own unfinished sign-ins: the oldest of its own goes first, never another address's. */
 const MAX_PENDING_PER_CALLER = 8;
 const HA_TIMEOUT_MS = 10_000;
-/** Core as add-ons reach it for the OAuth token request when no URL is configured (the Supervisor's `/core` proxy only carries /api and /websocket). */
-const SUPERVISOR_TOKEN_URL = "http://homeassistant:8123/auth/token";
-/** The Supervisor's `/core/websocket` proxy only accepts the Supervisor token, so a user's OAuth token is checked on Core itself. */
-const SUPERVISOR_USER_WS_URL = "ws://homeassistant:8123/api/websocket";
+/**
+ * Core's name in the add-on network. With no URL configured, the code is traded and the user's token checked on Core
+ * itself: the Supervisor's `/core` proxy carries no `/auth`, and its WebSocket only takes the Supervisor token.
+ */
+const SUPERVISOR_CORE_HOST = "homeassistant";
 
 interface Pending {
 	verifier: string;
@@ -137,10 +138,10 @@ export class HaOAuthHandler {
 		const external = urls.external ?? urls.cloud ?? undefined;
 		const internal = urls.internal ?? undefined;
 		const chosen = appOrigin.startsWith("https:") ? (external ?? internal) : (internal ?? external);
-		return stripSlash(chosen ?? `http://${new URL(appOrigin).hostname}:8123`);
+		return stripSlash(chosen ?? `http://${new URL(appOrigin).hostname}:${this.#o.ha.serverPort()}`);
 	}
 
-	/** Where the code is traded and the token checked: the configured Home Assistant URL (any mode); Core's add-on address only in `auto` without one. */
+	/** Where the code is traded and the token checked: the configured Home Assistant URL (any mode); Core itself, on the port it told, only in `auto` without one. */
 	#endpoints(): { tokenUrl: string; wsUrl: string } {
 		if (this.#o.endpoints !== undefined) return this.#o.endpoints;
 		const values = this.#o.settings.value(HA_SECTION);
@@ -148,7 +149,8 @@ export class HaOAuthHandler {
 			const urls = normalizeHaUrl(values.url);
 			return { tokenUrl: `${urls.httpBase.replace(/\/api$/, "")}/auth/token`, wsUrl: urls.wsUrl };
 		}
-		return { tokenUrl: SUPERVISOR_TOKEN_URL, wsUrl: SUPERVISOR_USER_WS_URL };
+		const core = `${SUPERVISOR_CORE_HOST}:${this.#o.ha.serverPort()}`;
+		return { tokenUrl: `http://${core}/auth/token`, wsUrl: `ws://${core}/api/websocket` };
 	}
 
 	#start(req: IncomingMessage, res: ServerResponse): void {

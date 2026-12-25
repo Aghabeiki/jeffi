@@ -10,7 +10,7 @@ import { basename, dirname, join, resolve, sep } from "node:path";
 import { defineExtension, defineTool, type Extension, type ToolExecutionApi, type ToolRegistration } from "@earendil-works/pi-durable";
 import { num, obj, opt, str } from "@earendil-works/pi-schema";
 import { CALL_MEMO } from "../approvals/call-context.ts";
-import type { RunRef } from "../harness/docs.ts";
+import { memoizedRun } from "../approvals/run-ref.ts";
 import { wrapUntrusted } from "../guard/untrusted.ts";
 
 /** The extension (and tool) that reads a saved full MCP result in parts; not a server's, so it never matches `mcp:`. */
@@ -141,7 +141,7 @@ export function outputReadExtension(dir: string): Extension {
 			const fail = (text: string) => ({ output: [{ type: "text" as const, text }], isError: true });
 			let targetDir: string;
 			try {
-				const run = await (api as Partial<ToolExecutionApi> | undefined)?.memo?.<RunRef>(CALL_MEMO.run, context);
+				const run = await memoizedRun(api as Partial<ToolExecutionApi> | undefined, context);
 				targetDir = ownerDir(dir, run?.userId);
 			} catch {
 				return fail("only the saved full outputs of your own MCP results can be read with this tool");

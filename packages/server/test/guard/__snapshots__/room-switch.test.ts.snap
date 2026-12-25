@@ -1,0 +1,166 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the same calls typed > give the same verdicts as the guard did before 1`] = `
+{
+  "a blind": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.ha_control.destructive | deny actor.locks-forbidden | deny actor.locks-forbidden",
+  ],
+  "a blind set": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.ha_control.destructive | deny actor.locks-forbidden | deny actor.locks-forbidden",
+  ],
+  "a button": [
+    "ask tool.label.write | ask actor.runner-ask | ask actor.runner-ask",
+    "ask tool.label.write | deny actor.target | deny actor.target",
+  ],
+  "a cover with an empty class": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.ha_control.destructive | deny actor.locks-forbidden | deny actor.locks-forbidden",
+  ],
+  "a cover without a class": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.ha_control.destructive | deny actor.locks-forbidden | deny actor.locks-forbidden",
+  ],
+  "a cover without a class through homeassistant": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.ha_control.destructive | deny actor.locks-forbidden | deny actor.locks-forbidden",
+  ],
+  "a damper": [
+    "ask tool.ha_control.destructive | deny actor.locks-forbidden | deny actor.locks-forbidden",
+    "ask tool.ha_control.destructive | deny actor.locks-forbidden | deny actor.locks-forbidden",
+  ],
+  "a domain not on the list": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "a door": [
+    "ask tool.ha_control.destructive | deny actor.locks-forbidden | deny actor.locks-forbidden",
+    "ask tool.ha_control.destructive | deny actor.locks-forbidden | deny actor.locks-forbidden",
+  ],
+  "a fan": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "a fan set": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "a garage": [
+    "ask tool.ha_control.destructive | deny actor.locks-forbidden | deny actor.locks-forbidden",
+    "ask tool.ha_control.destructive | deny actor.locks-forbidden | deny actor.locks-forbidden",
+  ],
+  "a gate": [
+    "ask tool.ha_control.destructive | deny actor.locks-forbidden | deny actor.locks-forbidden",
+    "ask tool.ha_control.destructive | deny actor.locks-forbidden | deny actor.locks-forbidden",
+  ],
+  "a heating mode": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "a humidifier": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "a humidifier mode": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "a light": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "a listed device through homeassistant": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "a lock": [
+    "ask tool.ha_control.destructive | deny actor.locks-forbidden | deny actor.locks-forbidden",
+    "ask tool.ha_control.destructive | deny actor.locks-forbidden | deny actor.locks-forbidden",
+  ],
+  "a media player": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "a raw vacuum command": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "a scene": [
+    "ask tool.label.write | ask actor.runner-ask | ask actor.runner-ask",
+    "ask tool.label.write | deny actor.target | deny actor.target",
+  ],
+  "a script": [
+    "ask tool.label.write | ask actor.runner-ask | deny actor.runner-forbidden",
+    "ask tool.label.write | deny actor.target | deny actor.target",
+  ],
+  "a service nobody listed": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "a switch": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "a vacuum": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "a vacuum sent home": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "an admin service": [
+    "ask tool.label.write | deny actor.service-forbidden | deny actor.service-forbidden",
+    "ask tool.label.write | deny actor.service-forbidden | deny actor.service-forbidden",
+  ],
+  "an alarm": [
+    "ask tool.ha_control.destructive | deny actor.locks-forbidden | deny actor.locks-forbidden",
+    "ask tool.ha_control.destructive | deny actor.locks-forbidden | deny actor.locks-forbidden",
+  ],
+  "another domain's service": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "another room": [
+    "ask tool.label.write | deny actor.area | deny actor.area",
+    "ask tool.label.write | deny actor.area | deny actor.area",
+  ],
+  "heating": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "one unlisted device among listed ones": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "players grouped through data": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "players ungrouped": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "rooms to clean": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "something played by address": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "such a domain through homeassistant": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+  "such a service through homeassistant": [
+    "ask tool.label.write | deny actor.service-forbidden | deny actor.service-forbidden",
+    "ask tool.ha_control.destructive | deny actor.locks-forbidden | deny actor.locks-forbidden",
+  ],
+  "volume and source": [
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+    "ask tool.label.write | ask tool.label.write | ask tool.label.write",
+  ],
+}
+`;

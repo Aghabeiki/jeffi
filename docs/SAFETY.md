@@ -19,7 +19,14 @@ still hold parts of it.
   uses it with the stored login and approves their own calls. It is off by default.
 - **Applets are not guarded.** Once you approve an applet's code and start it, its calls run without asking. Read the
   code first.
+- **Applets over MQTT** (off by default) have no sign-in of their own. Everyone who can use your MQTT broker can read
+  what applets show and return, press their buttons, set their inputs and call them.
 - Packages you install run with Jeffi's rights. Install only code you trust.
+- **Voice** has no sign-in of its own. Another app on the host network, or any Home Assistant account through its API,
+  can pretend to be a speaker. It can then read and control what the room has and is exposed, never locks.
+  Anyone in the room, also a voice on the TV, can switch its lights, switches, fans, heating and cooling, humidifiers,
+  media players, vacuums and covers without being asked. Expose to Assist only what may be switched that way.
+  A garage door or gate that Home Assistant knows only as a switch looks like any other switch: do not expose it.
 - The optional remote browser can reach the network of the machine it runs on.
 - This is a new project. Keep backups, and give it only the access you are willing to lose control of.
 
