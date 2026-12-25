@@ -503,10 +503,12 @@ export class AgentRuntime {
 		const sandbox = sandboxOf(meta, ownerOf);
 		const member = options.memberTools === true || sandbox.member;
 		const tools = member
-			? memberAllowedTools(this.registry, (n) => this.brain.mcp.isOAuthTool(n), {
+			? memberAllowedTools(this.registry, this.brain.mcp, {
 					automations: sandbox.automations,
 					primary: sandbox.primary === true,
 					oauth: mayUseOAuthInConversation(meta, ownerOf),
+					household: meta.visibility === "household",
+					voice: meta.source === "assist",
 				})
 			: undefined;
 		return this.harness.createConversation(
@@ -543,7 +545,7 @@ export class AgentRuntime {
 			harness: this.harness,
 			registry: this.registry,
 			ownerOf: (userId: number) => this.auth?.actorById(userId),
-			isOAuthTool: (name: string) => this.brain.mcp.isOAuthTool(name),
+			mcp: this.brain.mcp,
 			conversation: (id: ConversationId, context: Context) => this.conversation(id, context),
 		};
 	}

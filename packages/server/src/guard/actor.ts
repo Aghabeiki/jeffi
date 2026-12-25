@@ -8,6 +8,8 @@ export interface ActorLookups {
 	entity: ((entityId: string) => HaEntityGuardInfo | undefined) | undefined;
 	/** Whether a tool belongs to an MCP server each person signs in to themselves (OAuth); undefined: none do. */
 	oauthMcpTool?: ((tool: string) => boolean) | undefined;
+	/** Whether a tool belongs to an MCP server an admin opened to household chats; undefined: none is. */
+	householdMcpTool?: ((tool: string) => boolean) | undefined;
 }
 
 /** Tools every account that is not `restricted` may call besides the Home Assistant ones: reading a cut-off MCP result, and finding a deferred tool. */
@@ -240,7 +242,7 @@ function checkService(actor: ActorGuardPolicy, targets: Pick<ReferencedTargets, 
  * one at a time (locks, alarms, garage doors, an automation change, a script or scene run without `canLocks`). Undefined
  * `userId`: no actor sandbox (unattended runs, or a record without a user: the admin). A `userId` with no account resolver wired is
  * refused (fail closed). In a household (shared) chat and in an Assist voice turn everyone, an admin too, is limited to
- * the shared Home Assistant tools.
+ * the shared Home Assistant tools (and MCP servers: per-person ones, and in a household chat the ones opened to it).
  */
 export function checkActor(input: GuardInput, lookups: ActorLookups): { deny: GuardVerdict } | { elevate: GuardVerdict } | undefined {
 	// Only an interactive pinned primary timeline (Main or a member's Home) folds sessions into episodes; never unattended runs, sub-agents, side/household chats or voice turns.
@@ -294,11 +296,15 @@ interface Call {
 /** Which tools this account, in this kind of chat, may call at all. */
 function toolGate(input: GuardInput, lookups: ActorLookups, actor: ActorGuardPolicy, household: boolean, voice: boolean): Outcome | typeof PROCEED {
 	const tool = input.tool;
-	if (tool === "episode_recall") return undefined;
+	// `show` only puts a drawing into the caller's own chat: every account, in private and household chats.
+	if (tool === "episode_recall" || tool === "show") return undefined;
 	// Tools of an MCP server each person signs in to (their own tokens, never another person's) and the helpers they need
 	// are open to admins and members whoever is identified (a personal chat, a household chat, a linked speaker's voice).
 	// Their classes and approvals are the policy's, unchanged. Satellites without a linked person have no `userId`.
 	if (actor.role !== "restricted" && input.userId !== undefined && lookups.oauthMcpTool !== undefined && (MEMBER_MCP_HELPERS.includes(tool) || lookups.oauthMcpTool(tool))) return undefined;
+	// An MCP server an admin opened to household chats: typed chats only, for whoever may open them (auth/household.ts seesWholeHome).
+	const wholeHome = actor.role === "admin" || (actor.role === "member" && actor.allowedAreas.length === 0);
+	if (household && !voice && wholeHome && input.userId !== undefined && lookups.householdMcpTool !== undefined && (MEMBER_MCP_HELPERS.includes(tool) || lookups.householdMcpTool(tool))) return undefined;
 	if (actor.role === "admin" && !household && !voice) return undefined;
 	const allowedTool = MEMBER_HA_TOOLS.includes(tool) || (!household && !voice && actor.canAutomations && MEMBER_AUTOMATION_TOOLS.includes(tool));
 	if (!allowedTool) {
@@ -306,7 +312,7 @@ function toolGate(input: GuardInput, lookups: ActorLookups, actor: ActorGuardPol
 			deny: deny(
 				"actor.tool",
 				household
-					? `\`${tool}\` is not available in a chat shared with the household; only the Home Assistant tools are.`
+					? `\`${tool}\` is not available in a chat shared with the household; only the Home Assistant tools and the MCP servers an admin opened to it are.`
 					: voice
 						? `\`${tool}\` is not available by voice; only the Home Assistant tools are.`
 						: `\`${tool}\` is not available to this account; household members may only use the Home Assistant tools.`,

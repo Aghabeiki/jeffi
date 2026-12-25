@@ -13,6 +13,7 @@ import { primaryConvId } from "../state/store.ts";
 import { AppletsEntry } from "./applets/AppletsNav.tsx";
 import { DeleteChatDialog } from "./DeleteChats.tsx";
 import { FingerprintList, Mark, StatusDot, TierBadge } from "./bits.tsx";
+import { LiveMark } from "./LiveMark.tsx";
 import { useChecklist } from "./GetStarted.tsx";
 import { convRowMenu, copyBlocked, splitConversations } from "./settings/prompt-lib.ts";
 import { useShell } from "./shell-context.ts";
@@ -334,7 +335,7 @@ function HostRow({ h, onOpen }: { h: HostInfo; onOpen: (name: string) => void })
 	);
 }
 
-export function Sidebar({ onNavigate, hostsRef }: { onNavigate: () => void; hostsRef: React.RefObject<HTMLElement | null> }) {
+export function Sidebar({ liveMark, onNavigate, hostsRef }: { liveMark: boolean; onNavigate: () => void; hostsRef: React.RefObject<HTMLElement | null> }) {
 	const ctl = useController();
 	const conversations = useAppState((s) => s.conversations);
 	const hosts = useAppState((s) => s.hosts);
@@ -388,7 +389,7 @@ export function Sidebar({ onNavigate, hostsRef }: { onNavigate: () => void; host
 	return (
 		<nav className="sidebar-inner" aria-label="Conversations and hosts">
 			<div className="side-brand">
-				<Mark size={22} />
+				{liveMark ? <LiveMark /> : <Mark size={22} />}
 				<span className="brand-name">{agent?.name || "Jeffi"}</span>
 				<span className="brand-ver dim">{agent?.version ?? ""}</span>
 			</div>

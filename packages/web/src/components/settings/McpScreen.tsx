@@ -132,10 +132,19 @@ function McpServerRow({ server, editing, onEdit }: { server: McpServerView; edit
 				<div className="prov-sub dim">
 					<label>
 						Trust{" "}
-						<select value={server.trust ?? "ask"} disabled={busy !== null} onChange={(e) => void run("trust", () => ctl.mcpSetTrust(server, e.target.value as McpTrustMode))} data-testid={`mcp-trust-${server.name}`}>
+						<select value={server.trust ?? "ask"} disabled={busy !== null} onChange={(e) => void run("trust", () => ctl.mcpSetTrust(server.name, e.target.value as McpTrustMode))} data-testid={`mcp-trust-${server.name}`}>
 							{TRUST_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
 						</select>
 					</label>
+				</div>
+			)}
+			{ui && !editing && server.auth !== "oauth" && (
+				<div className="prov-sub mcp-household">
+					<label>
+						<input type="checkbox" checked={server.household === true} disabled={busy !== null} onChange={(e) => void run("household", () => ctl.mcpEnable(server.name, e.target.checked, "household"))} data-testid={`mcp-household-${server.name}`} />
+						Available in household chats
+					</label>
+					<span className="dim">Everyone who can open household chats can use this server with its stored credentials, and approve the calls they ask for.</span>
 				</div>
 			)}
 			{(server.status !== "connected" || server.lastError) && !(server.status === "needs_auth" && !server.lastError) && !server.installPhase && (

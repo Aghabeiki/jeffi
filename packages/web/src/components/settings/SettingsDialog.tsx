@@ -223,6 +223,7 @@ function SettingsDialog() {
 	const wide = useMediaQuery("(min-width: 760px)");
 	const summaries = useSummaries();
 	const isAdmin = useAuth().role === "admin";
+	const version = useAppState((s) => s.agent?.version);
 	const groups = isAdmin ? SETTINGS_GROUPS : MEMBER_GROUPS;
 	const boxRef = useRef<HTMLDivElement>(null);
 	const close = useCallback(() => ctl.settingsClose(), [ctl]);
@@ -342,6 +343,12 @@ function SettingsDialog() {
 									})}
 								</div>
 							))}
+							<p className="settings-menu-foot">
+								Jeffi {version} ·{" "}
+								<a href="third-party-notices.txt" target="_blank" rel="noreferrer" data-testid="settings-notices">
+									Third-party notices
+								</a>
+							</p>
 						</nav>
 					)}
 					{section !== null && (

@@ -9,7 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { ConversationSummary, ServerFrame } from "@jeffi/shared/protocol";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { type FauxResponseFactory, fauxProvider } from "@earendil-works/pi-ai/providers/faux";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { type App, startApp } from "../src/app.ts";
 import { loadGuard } from "../src/config/guard.ts";
@@ -288,6 +288,7 @@ describe("conversation delete", () => {
 		await say(b, a2, "delegate lab");
 		await say(b, live, "say three");
 		for (const id of [a1, a2, archivedBusy]) expect((await b.client.request({ type: "conversation_update", conversationId: id, archived: true })).ok).toBe(true);
+		const sql = vi.spyOn(b.app.runtime.durableDb, "exec");
 		await b.client.request({ type: "submit", conversationId: archivedBusy, text: "long lab 40", requestId: "long-2" });
 		await waitFor(async () => (await statusOf(b, archivedBusy)) === "running", 10_000, "running");
 		const ack = (await b.client.request({ type: "conversation_delete", allArchived: true })) as unknown as { ok: boolean; data: { deleted: string[]; skipped: { id: string; reason: string }[] } };
@@ -298,7 +299,22 @@ describe("conversation delete", () => {
 		expect(ids).not.toContain(a1);
 		expect(ids).not.toContain(a2);
 		expect(ack.data.deleted).toHaveLength(3); // a1, a2 and a2's sub-agent
+		expect(sql.mock.calls.filter(([s]) => s === "VACUUM")).toHaveLength(1); // once per request, not per chat
 		expect(await recordIdsConsistent(b)).toEqual({ missing: 0, orphan: 0 });
+	});
+
+	it("a VACUUM that fails (a full disk) is reported and never undoes the delete", async () => {
+		const b = await boot();
+		const chat = await newChat(b, "mine");
+		const db = b.app.runtime.durableDb;
+		const exec = db.exec.bind(db);
+		vi.spyOn(db, "exec").mockImplementation(async (statement) => {
+			if (statement === "VACUUM") throw new Error("database or disk is full");
+			await exec(statement);
+		});
+		expect((await del(b, chat)).ok).toBe(true);
+		expect((await list(b)).some((c) => c.id === chat)).toBe(false);
+		expect(await auditFilesText(b.dir, "cleanup problems")).toContain("database compaction: database or disk is full");
 	});
 
 	it("needs a signed-in session: an unauthenticated socket cannot delete", async () => {

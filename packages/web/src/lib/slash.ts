@@ -40,8 +40,13 @@ export function foldHelpNote(isAdmin: boolean, onPrimary: boolean, primaryTitle?
 export function composerSendable(text: string, locked: boolean, commands: readonly SlashCommand[]): boolean {
 	const t = text.trim();
 	if (t === "") return false;
-	const slash = parseSlash(t);
-	return !locked || (slash !== null && isKnownSlash(slash.name, commands));
+	return !locked || isCommand(t, commands);
+}
+
+/** Whether the text runs a command, rather than being a message. */
+export function isCommand(text: string, commands: readonly SlashCommand[]): boolean {
+	const slash = parseSlash(text);
+	return slash !== null && isKnownSlash(slash.name, commands);
 }
 
 /** What the composer says after `/fold` (ack data `FoldAckData`). */

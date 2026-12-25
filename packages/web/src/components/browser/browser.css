@@ -38,17 +38,7 @@
 	height: auto;
 	border-radius: 4px;
 }
-.browser-lightbox {
-	position: fixed;
-	inset: 0;
-	z-index: 50;
-	background: rgba(0, 0, 0, 0.82);
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	cursor: zoom-out;
-}
-.browser-lightbox:focus { outline: none; }
+.browser-lightbox { cursor: zoom-out; }
 .browser-lightbox img {
 	max-width: 96vw;
 	max-height: 94vh;

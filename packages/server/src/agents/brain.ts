@@ -51,6 +51,7 @@ export interface Brain {
 		skillsIndex: () => string | undefined;
 		rolesIndex: () => string | undefined;
 		oauthServerNames: () => readonly string[];
+		householdServerNames: () => readonly string[];
 		subagents: true;
 	};
 	/** Boot-log lines: config problems that disabled a part (never values of secrets). */
@@ -153,6 +154,7 @@ export function createBrain(options: {
 			rolesIndex: () => rolesIndex(roles),
 			// Only servers whose tools are registered: the member sandbox offers tool_search exactly when such tools exist.
 			oauthServerNames: () => mcp.oauthServers().filter((s) => s.enabled && mcp.toolNames(s.name).length > 0).map((s) => s.name),
+			householdServerNames: () => mcp.householdServers(),
 			subagents: true,
 		},
 		notices,

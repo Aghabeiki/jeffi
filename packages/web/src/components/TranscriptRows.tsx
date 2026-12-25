@@ -1,5 +1,7 @@
 import type { AssistantItem, EpisodeFoldItem, NoticeItem, UserItem } from "@jeffi/shared/protocol";
 import { memo, useState } from "react";
+import { fileNames } from "./attachments/files.ts";
+import { SentFiles } from "./attachments/SentFiles.tsx";
 import { useAppState, useController } from "../hooks.ts";
 import { formatClock } from "../lib/format.ts";
 import { episodeDate, type Row } from "../lib/transcript.ts";
@@ -31,6 +33,7 @@ const UserRow = memo(function UserRow({ item, onRewind }: { item: UserItem; onRe
 		const conv = s.conversations.find((c) => c.id === s.currentId);
 		return conv !== undefined && mayRewind(conv, item, me);
 	});
+	const chatId = useAppState((s) => s.conv?.id);
 	return (
 		<div className="row row-user">
 			{!owner && <div className="user-source">{item.source}</div>}
@@ -49,6 +52,7 @@ const UserRow = memo(function UserRow({ item, onRewind }: { item: UserItem; onRe
 					{formatClock(item.at)}
 				</time>
 			</div>
+			{item.attachments && chatId && <SentFiles conversationId={chatId} itemId={item.id} attachments={item.attachments} />}
 		</div>
 	);
 });
@@ -176,7 +180,7 @@ function OutgoingRow({ msg }: { msg: OutgoingMessage }) {
 				<span className="caret" aria-hidden="true">
 					&gt;
 				</span>
-				<div className="prompt-text">{msg.text}</div>
+				<div className="prompt-text">{[msg.text, fileNames(msg.attachments)].filter(Boolean).join(" · ")}</div>
 				<span className="prompt-time">{msg.state === "failed" ? "not sent" : msg.state === "sent" ? "sent" : msg.attempts > 1 ? "resending…" : "sending…"}</span>
 			</div>
 			{msg.state === "failed" && (
@@ -185,7 +189,7 @@ function OutgoingRow({ msg }: { msg: OutgoingMessage }) {
 					<button type="button" className="btn btn-small" onClick={() => ctl.client.retry(msg.requestId)}>
 						Retry
 					</button>
-					<button type="button" className="btn btn-small btn-ghost" onClick={() => ctl.client.discard(msg.requestId)}>
+					<button type="button" className="btn btn-small btn-ghost" onClick={() => ctl.discard(msg.requestId)}>
 						Discard
 					</button>
 				</div>

@@ -86,6 +86,12 @@ function tokenize(sql: string, client: SqlClient): Token[] | undefined {
   return groups.length ? undefined : tokens;
 }
 
+/** Every word that stands before `(`: the functions a query calls, and the keywords that take a list. A quoted name is `<quoted>`. */
+export function calledNames(sql: string, client: SqlClient): string[] {
+  const tokens = tokenize(sql, client) ?? [];
+  return tokens.flatMap((token, i) => (tokens[i + 1]?.text === "(" && /^[<A-Z_\u0080-\uFFFF]/.test(token.text) && token.text !== "<" ? [token.text] : []));
+}
+
 /** Destructive operation, null for none, or undefined if the query could not be inspected. */
 export function destructiveSql(sql: string, client: SqlClient = "psql"): string | null | undefined {
   if (client === "sqlite3" || client === "duckdb") {

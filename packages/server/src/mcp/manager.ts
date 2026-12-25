@@ -150,6 +150,13 @@ export class McpManager {
 	/** Add or replace a UI server, live: the old connection and tools go, the new one connects when enabled. */
 	async upsert(spec: McpServerSpec, previousName?: string): Promise<void> {
 		if (this.#closed) return;
+		// The household switch changes who may call the tools, not the server: its connection and tools stay.
+		const current = this.#servers.get(spec.name);
+		if (current?.origin === "ui" && (previousName ?? spec.name) === spec.name && current.spec.household !== spec.household && JSON.stringify({ ...current.spec, household: undefined }) === JSON.stringify({ ...spec, household: undefined })) {
+			current.spec = spec;
+			this.#emit();
+			return;
+		}
 		for (const name of new Set([previousName ?? spec.name, spec.name])) {
 			const old = this.#servers.get(name);
 			if (old === undefined) continue;
@@ -317,11 +324,11 @@ export class McpManager {
 		}));
 	}
 
-	/** Instructions of every connected server that sent some (raw text; the prompt redacts and caps it). `oauth` marks per-person OAuth servers. */
-	instructions(): { server: string; text: string; oauth?: boolean }[] {
+	/** Instructions of every connected server that sent some (raw text; the prompt redacts and caps it). `oauth` marks per-person OAuth servers, `household` the ones opened to household chats. */
+	instructions(): { server: string; text: string; oauth?: boolean; household?: boolean }[] {
 		return [...this.#servers.values()]
 			.filter((s) => s.status === "connected" && s.instructions !== undefined)
-			.map((s) => ({ server: s.spec.name, text: s.instructions!, ...(s.origin !== "builtin" && s.spec.kind === "http" && s.spec.auth === "oauth" ? { oauth: true } : {}) }));
+			.map((s) => ({ server: s.spec.name, text: s.instructions!, ...(s.origin !== "builtin" && s.spec.kind === "http" && s.spec.auth === "oauth" ? { oauth: true } : {}), ...(s.spec.household === true ? { household: true } : {}) }));
 	}
 
 	/**
@@ -370,12 +377,27 @@ export class McpManager {
 
 	/** The tool belongs to an OAuth server: each person's own sign-in is used, so members may call it (src/guard/actor.ts). */
 	isOAuthTool(registered: string): boolean {
-		if (!registered.startsWith("mcp__")) return false;
+		const spec = this.#specOf(registered);
+		return spec?.kind === "http" && spec.auth === "oauth";
+	}
+
+	/** The tool belongs to an enabled server an admin opened to household chats (src/guard/actor.ts). */
+	isHouseholdTool(registered: string): boolean {
+		const spec = this.#specOf(registered);
+		return spec?.enabled === true && spec.household === true;
+	}
+
+	/** Names of the servers opened to household chats that offer tools. */
+	householdServers(): string[] {
+		return [...this.#servers.values()].filter((s) => s.spec.enabled && s.spec.household === true && s.names.size > 0).map((s) => s.spec.name);
+	}
+
+	#specOf(registered: string): McpServerSpec | undefined {
+		if (!registered.startsWith("mcp__")) return undefined;
 		for (const s of this.#servers.values()) {
-			if (s.spec.kind !== "http" || s.spec.auth !== "oauth") continue;
-			for (const name of s.names.values()) if (name === registered) return true;
+			for (const name of s.names.values()) if (name === registered) return s.spec;
 		}
-		return false;
+		return undefined;
 	}
 
 	/**

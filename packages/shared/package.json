@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "exports": { ".": "./src/index.ts", "./protocol": "./src/protocol.ts" },
+  "exports": { ".": "./src/index.ts", "./protocol": "./src/protocol.ts", "./drawing": "./src/drawing.ts", "./drawing-size": "./src/drawing-size.ts" },
   "scripts": { "typecheck": "tsgo --noEmit -p tsconfig.json" },
   "devDependencies": { "typescript": "^5.9.3" }
 }

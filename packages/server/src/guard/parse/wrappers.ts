@@ -4,6 +4,8 @@ import { COREUTILS_INFO, literalArg, optionTable, parseOptions } from "./argv.ts
 
 export const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh"]);
 export const OTHER_SHELLS = new Set(["ash", "fish", "mksh"]);
+/** Shells that are not parsed as bash or sh: what they are given cannot be checked. */
+export const FOREIGN_SHELLS = new Set(["zsh", "ksh", "mksh", "fish"]);
 export const SUDO_LIKE = new Set(["sudo", "doas", "run0", "pkexec"]);
 export const SU_LIKE = new Set(["su", "runuser"]);
 export const BUSYBOX_LIKE = new Set(["busybox", "toybox"]);
@@ -29,7 +31,7 @@ const WRAPPER_OPTIONS = {
   exec: optionTable({ short: "cl", valued: ["a"] }),
   command: optionTable({ short: "pvV" }),
 };
-export const envAssignment = (word: Word) => /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(literalArg(word) ?? wordText(word));
+export const envAssignment = (word: Word) => /^([A-Za-z_][A-Za-z0-9_]*)(?:\[[^\]]*\])?\+?=/.exec(literalArg(word) ?? wordText(word));
 const SH_OPTIONS = optionTable({ short: "abcefhikmnprstuvxBCEHPTlD", valued: ["o"] });
 const BASH_OPTIONS = SH_OPTIONS.concat(optionTable({ long: "debugger dump-po-strings dump-strings help login noediting noprofile norc posix restricted verbose version", valued: ["O", "init-file", "rcfile"] }));
 

@@ -191,9 +191,9 @@ export class MockMcp {
 		return {
 			...base(d.name),
 			transport: d.transport,
-			...(d.url !== undefined ? { url: d.url } : {}),
-			...(d.command !== undefined ? { command: d.command } : {}),
-			...(d.args !== undefined ? { args: d.args } : {}),
+			...((d.url ?? old?.url) !== undefined ? { url: d.url ?? old?.url } : {}),
+			...((d.command ?? old?.command) !== undefined ? { command: d.command ?? old?.command } : {}),
+			...((d.args ?? old?.args) !== undefined ? { args: d.args ?? old?.args } : {}),
 			headers: mergeNames(old?.headers ?? [], d.headers),
 			env: mergeNames(old?.env ?? [], d.env),
 			enabled: d.enabled ?? true,
@@ -202,6 +202,7 @@ export class MockMcp {
 			...(oauth ? { oauth } : {}),
 			...(d.source ? { source: d.source } : old?.source ? { source: old.source } : {}),
 			...(old?.installed ? { installed: old.installed } : {}),
+			...(old?.household && d.auth !== "oauth" ? { household: true } : {}),
 		};
 	}
 
@@ -231,7 +232,8 @@ export class MockMcp {
 		if (f.type === "mcp_remove") {
 			this.#servers = this.#servers.filter((s) => s.name !== f.name);
 			this.#signedIn.delete(f.name);
-		} else if (f.type === "mcp_enable") this.#servers = this.#servers.map((s) => (s.name === f.name ? { ...s, enabled: f.enabled } : s));
+		} else if (f.type === "mcp_enable") this.#servers = this.#servers.map((s) => (s.name === f.name ? { ...s, [f.for ?? "enabled"]: f.enabled } : s));
+		else if (f.type === "mcp_trust") this.#servers = this.#servers.map((s) => (s.name === f.name ? { ...s, trust: f.trust } : s));
 		else if (f.type === "mcp_test") return void ack(this.#test(f));
 		else if (f.type === "mcp_signin") {
 			const server = this.#servers.find((s) => s.name === f.server && s.auth === "oauth");

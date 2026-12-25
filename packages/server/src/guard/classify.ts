@@ -11,14 +11,16 @@
 // per-CLI classification table in commands.ts.
 import type { CommandClass } from "@jeffi/shared/protocol";
 import type { Command, ParsedScript, PipelineNode, AndOr, CompoundList, Redirection, SyntaxNode, Word } from "./vendor/unbash/types.js";
-import { astChildren, containsType, EXPANSION_TYPES, isLiteral, literalPrefix, literalValue, parseScript, wordText } from "./parse/ast.ts";
+import { astChildren, containsType, EXPANSION_TYPES, firstOutsideForm, isLiteral, literalPrefix, literalValue, Numbers, parseScript, syntheticWord, wordText, type OutsideForm } from "./parse/ast.ts";
 import { argvWords, hasUnquotedGlob, literalArg } from "./parse/argv.ts";
 import { BUSYBOX_LIKE, envAssignment, hasWrapperOptions, OPAQUE_WRAPPERS, OTHER_SHELLS, RUNNERS, SHELLS, SU_LIKE, SUDO_LIKE } from "./parse/wrappers.ts";
 import { basename, extractTargets } from "./parse/targets.ts";
-import { classifyPath, containsProtected, globMayReachSecret, globReachesProtected, normalizePath, secretDir, type Finding, type PathRules } from "./paths.ts";
+import { classifyPath, containsProtected, globMayReachSecret, globHoldsSecret, globReachesProtected, holdsSecret, secretDir, type Finding, type PathRules } from "./paths.ts";
 import { COMMANDS } from "./commands.ts";
-import { F, type CmdCtx, type Result, type Stdin } from "./commands/spec.ts";
-import { HIJACK_VARS, TTY, awk, evalCmd, find, interpreter, sed, shell, strace, sudo, su, time, trap, watch, wrapper, xargs } from "./runners.ts";
+import { declaration, DECLARING, envChange, HIJACK_VARS, nameChange } from "./rebinding.ts";
+import { F, hasFlag, operandsOf, type CmdCtx, type Result, type Stdin } from "./commands/spec.ts";
+import { READ_ONLY } from "./commands/tables.ts";
+import { TTY, awk, evalCmd, find, interpreter, sed, shell, strace, sudo, su, time, trap, watch, wrapper, xargs } from "./runners.ts";
 import { DEFAULT_HINTS } from "./types.ts";
 
 export type { Finding } from "./paths.ts";
@@ -46,10 +48,16 @@ export interface CommandClassification extends Finding {
 
 export interface ClassifyOptions {
 	rules?: PathRules;
+	/** Sees every source the walk parses, nested ones included (src/guard/sh-dialect.ts). */
+	onSource?: (tree: ParsedScript) => void;
 }
 
 const MAX_DEPTH = 16;
 const MAX_HOPS = 10;
+/** A loop body is walked once per value up to here; nested loops multiply, so their walks are capped too. */
+const MAX_VALUES = 16;
+const MAX_WALKS = 256;
+const MAX_FOLDERS = 32;
 const DOWNLOADERS = new Set(["curl", "wget", "fetch", "aria2c", "http", "https", "xh", "lwp-request", "GET"]);
 /** Commands that only see names or metadata of their path operands, or never touch them at all. */
 const META = new Set([
@@ -57,13 +65,12 @@ const META = new Set([
 	"namei", "realpath", "readlink", "basename", "dirname", "mkdir", "which", "type", "command", "echo", "printf",
 	"ssh-keygen", "file", "find", "systemctl", "journalctl",
 ]);
-/** Expanding a variable in these is harmless: they print or compare and touch no file. */
-const SAFE_DYNAMIC = new Set(["echo", "printf", "test", "[", "true", "false", ":", "sleep", "basename", "dirname", "seq", "expr", "export", "local", "declare", "typeset", "readonly", "unset", "read", "set", "shift", "exit", "return", "let", "cd", "pushd", "popd", "wait"]);
+/** Expanding a variable in these is harmless: they print or compare and touch no file, or their handler checks the words. */
+const SAFE_DYNAMIC = new Set(["echo", "printf", "test", "[", "true", "false", ":", "sleep", "basename", "dirname", "seq", "expr", "export", "local", "readonly", "read", "shift", "exit", "return", "cd", "pushd", "popd", "wait"]);
 const WRITE_REDIRECTS = new Set([">", ">>", ">|", "&>", "&>>", "<>"]);
 const TRUNCATING = new Set([">", ">|", "&>"]);
 const SAFE_DEVICES = /^\/dev\/(?:null|stdout|stderr|tty|fd\/\d+)$/;
 const INTERPRETER = /^(?:python[0-9.]*|pypy[0-9.]*|perl[0-9.]*|ruby[0-9.]*|node|nodejs|php[0-9.]*|bun|deno|tsx|ts-node|lua[0-9.]*|luajit|Rscript|pwsh|powershell|irb|jshell|groovy|julia|tclsh|wish|expect)$/;
-
 
 /** Severity-max finding; ties keep the first. */
 export function topFinding(findings: readonly Finding[]): Finding {
@@ -81,19 +88,24 @@ function isProcSubWord(word: Word): boolean {
 class Walker {
 	parts: Part[] = [];
 	remoteCode = false;
-	private functions = new Set<string>();
 	private depth = 0;
-	/** for-loop variables bound to a list of exact words */
-	readonly bound = new Map<string, string[]>();
+	/** The value each enclosing `for` variable has in this walk of its body. */
+	private readonly bound = new Map<string, string>();
+	private walks = 1;
+	private formReported = false;
+	readonly numbers = new Numbers();
 
-	/** Path rules with the current working directory (literal `cd`s are followed; subshells restore it). */
+	/** Path rules with the folders a relative path may be in (every `cd` adds one; a subshell's are gone after it). */
 	rules: PathRules;
 
-	constructor(rules: PathRules) {
+	private readonly onSource: ClassifyOptions["onSource"];
+
+	constructor(rules: PathRules, onSource?: ClassifyOptions["onSource"]) {
 		this.rules = rules;
+		this.onSource = onSource;
 	}
 
-	/** Run `fn` in a subshell: a `cd` inside it does not change the directory after it. */
+	/** Run `fn` in a subshell: a `cd` inside it does not exist after it. */
 	private subshell(fn: () => void) {
 		const saved = this.rules;
 		try {
@@ -103,9 +115,10 @@ class Walker {
 		}
 	}
 
-	private setCwd(cwd: string | undefined) {
-		const { cwd: _old, ...rest } = this.rules;
-		this.rules = cwd === undefined ? rest : { ...rest, cwd };
+	form(outside: OutsideForm | undefined) {
+		if (!outside || this.formReported) return;
+		this.formReported = true;
+		this.structural(F("dynamic", "bash.form", `The command is written in an unusual way (${outside.what}), so Jeffi cannot tell exactly what it does.`, outside.hint));
 	}
 
 	private push(argv: string[] | null, findings: Finding[], loose?: Pick<Part, "program" | "args" | "openArgs">) {
@@ -118,12 +131,14 @@ class Walker {
 
 	// ── structure ──
 
-	source(text: string, what: string) {
-		// A nested shell does not see this shell's unexported loop variables.
+	source(text: string, what: string, sameShell = false) {
+		// A nested shell does not see this shell's unexported loop variables, nor keep them.
 		const saved = new Map(this.bound);
 		this.bound.clear();
 		try {
-			this.subshell(() => this.parseAndWalk(text, what));
+			// `eval` and `trap` run here: a `cd` in them stays.
+			if (sameShell) this.parseAndWalk(text, what);
+			else this.subshell(() => this.parseAndWalk(text, what));
 		} finally {
 			for (const [k, v] of saved) this.bound.set(k, v);
 		}
@@ -137,6 +152,9 @@ class Walker {
 			this.structural(F("unknown", "bash.parse-error", `The ${what} could not be parsed as bash (${e instanceof Error ? e.message : String(e)}).`, "Fix the quoting and send a simpler command."));
 			return;
 		}
+		this.onSource?.(tree);
+		this.form(firstOutsideForm(tree, this.numbers));
+		if (text.includes("\0")) this.structural(F("unknown", "bash.nul-byte", `The ${what} holds a NUL byte, which cuts off the word it is in.`, "Send the command without NUL bytes."));
 		this.script(tree, what);
 	}
 
@@ -197,15 +215,22 @@ class Walker {
 			case "For":
 			case "Select": {
 				for (const w of n.wordlist ?? []) this.scan(w);
-				// `for s in nginx redis; do systemctl status $s; done`: $s is one of these exact words.
 				const name = literalValue(n.name) ?? "";
-				const values = n.type === "For" && n.wordlist ? n.wordlist.map((w) => literalArg(w)) : [];
-				if (!name || !values.length || values.some((v) => v === null) || rebinds(n.body, name)) return this.list(n.body, stdin);
-				const before = this.bound.get(name);
-				this.bound.set(name, values as string[]);
-				this.list(n.body, stdin);
-				if (before) this.bound.set(name, before);
-				else this.bound.delete(name);
+				const bad = nameChange(name);
+				if (bad) this.structural(bad);
+				// `for s in nginx redis; do systemctl status $s; done`: the body runs once with each of these exact words.
+				const values = n.type === "For" ? (n.wordlist ?? []).map((w) => literalArg(w)) : [];
+				const walks = this.walks * values.length;
+				if (!values.length || values.length > MAX_VALUES || walks > MAX_WALKS || values.some((v) => v === null) || rebinds(n.body, name)) return this.list(n.body, stdin);
+				const [before, outer] = [this.bound.get(name), this.walks];
+				this.walks = walks;
+				for (const value of values) {
+					this.bound.set(name, value!);
+					this.list(n.body, stdin);
+				}
+				this.walks = outer;
+				if (before === undefined) this.bound.delete(name);
+				else this.bound.set(name, before);
 				return;
 			}
 			case "ArithmeticFor":
@@ -230,7 +255,6 @@ class Walker {
 			}
 			case "Function": {
 				const name = literalValue(n.name) ?? "";
-				this.functions.add(name);
 				if (name && forkBomb(n.body as SyntaxNode, name)) {
 					this.structural(F("destructive", "bash.fork-bomb", `The function \`${name}\` calls itself in a pipe or in the background: a fork bomb.`, "Never run fork bombs."));
 				}
@@ -268,18 +292,19 @@ class Walker {
 				continue;
 			}
 			this.scan(r.target);
+			const file = r.target ? this.value(r.target) : undefined;
 			if (r.descriptor?.type === "FileDescriptorVariable") findings.push(F("dynamic", "bash.dynamic-redirect", "A redirect uses a file descriptor variable.", DEFAULT_HINTS.dynamic));
 			if (r.type === "HereString") {
 				if (toStdin) stdin = { kind: "heredoc", text: literalValue(r.target) };
 				continue;
 			}
 			const op = r.operator;
-			const target = r.target ? literalArg(r.target) : null;
+			const target = file ? literalArg(file) : null;
 			if ((op === ">&" || op === "<&") && target !== null && /^(?:\d+-?|-)$/.test(target)) continue;
 			if (op === "<") {
 				if (target === null) findings.push(F("dynamic", "bash.dynamic-redirect", `Input is read from \`${wordText(r.target)}\`, which is not an exact path.`, DEFAULT_HINTS.dynamic));
 				else {
-					const f = classifyPath(target, "read", this.rules);
+					const f = classifyPath(target, "read", this.rules) ?? this.lostFolder(target);
 					if (f) findings.push(f);
 				}
 				if (toStdin) stdin = { kind: "file", path: target };
@@ -308,8 +333,10 @@ class Walker {
 		const assigns = c.prefix.filter((p) => p.type === "Assignment");
 		if (c.name && assigns.length > 0) extra.push(F("read", "bash.env-prefix", "The command runs with variables set in front of it.", DEFAULT_HINTS.read));
 		for (const a of assigns) {
+			this.scan(a.index);
 			this.scan(a.value);
 			if (HIJACK_VARS.test(a.name)) extra.push(F("dynamic", "bash.env-hijack", `Setting ${a.name} changes what the command runs or how it parses.`, `Run the command without overriding ${a.name}.`));
+			else extra.push(...[(c.name ? envChange(a.name) : nameChange(a.name)) ?? []].flat());
 		}
 		const r = this.redirects(c.redirects, stdin);
 		extra.push(...r.findings);
@@ -319,7 +346,16 @@ class Walker {
 		}
 		this.scan(c.name);
 		for (const a of c.args) this.scan(a.type === "Assignment" ? a.value : a);
-		this.simple(c.name, argvWords(c.args), r.stdin, 0, extra, false);
+		// Both as this walk of a loop sees them.
+		this.simple(this.value(c.name), argvWords(c.args).map((w) => this.value(w)), r.stdin, 0, extra, false);
+	}
+
+	/** The word as this walk of a loop sees it: `$s`, `${s}` or `"$s"` of a bound `s` is its value. */
+	private value(word: Word): Word {
+		const name = variableOf(word);
+		const value = name === null ? undefined : this.bound.get(name);
+		// Unquoted values split on whitespace and glob: only words without either stay one exact argument.
+		return value && !/[\s*?[\]]/.test(value) ? syntheticWord(value) : word;
 	}
 
 	/** Classify one simple command (or a wrapped argv). Records exactly one part unless delegated. */
@@ -333,8 +369,9 @@ class Walker {
 			return;
 		}
 		const written = literalArg(nameWord);
-		if (written === null) {
-			this.push(null, [F("dynamic", "bash.dynamic-command-name", `The program name \`${wordText(nameWord)}\` comes from an expansion, so what runs is not explicit.`, "Write the program name literally."), ...extra]);
+		// `sudo X=/bin/ls rm` sets X and runs rm.
+		if (written === null || written.includes("=")) {
+			this.push(null, [F("dynamic", "bash.dynamic-command-name", `The program name \`${wordText(nameWord)}\` comes from an expansion or holds \`=\`, so what runs is not explicit.`, "Write the program name literally."), ...extra]);
 			return;
 		}
 		const name = basename(written);
@@ -349,16 +386,15 @@ class Walker {
 			lits,
 			stdin,
 			rules: this.rules,
-			nested: (source, what) => this.source(source, what),
+			nested: (source, what, sameShell) => this.source(source, what, sameShell),
 			inner: (inner, opts = {}) => this.simple(inner[0], inner.slice(1), opts.stdin ?? stdin, hops + 1, opts.extra ?? [], inputArgs || !!opts.inputArgs),
 			markRemoteCode: () => {
 				this.remoteCode = true;
 			},
+			numeric: (name) => this.numbers.use(name),
 		};
 
-		let result: Result;
-		if (this.functions.has(name)) result = F("read", "bash.function-call", `\`${name}\` calls a function defined in this command; its body is classified where it is defined.`);
-		else result = this.dispatch(ctx);
+		const result = this.dispatch(ctx);
 		if (result !== "delegated") {
 			const own = Array.isArray(result) ? result : [result];
 			this.push(argv, [...own, ...this.post(ctx, own, inputArgs)], { program: written, args: lits, openArgs: inputArgs });
@@ -394,25 +430,31 @@ class Walker {
 		if (name === "sed" || name === "gsed") return sed(c);
 		if (name === "find") return find(c);
 		if (name === RUNNERS.xargs) return xargs(c);
-		if (name === "export" || name === "declare" || name === "typeset" || name === "local" || name === "readonly") {
-			const hijack = c.words.map((w) => envAssignment(w)?.[1]).find((v) => v && HIJACK_VARS.test(v));
-			return hijack
-				? F("dynamic", "bash.env-hijack", `Setting ${hijack} changes what later commands run or how they parse.`, `Don't override ${hijack}.`)
-				: F("read", "bash.builtin", `\`${name}\` only changes shell variables.`);
-		}
+		if (DECLARING.has(name)) return declaration(c);
 		const handler = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
 		if (handler) return handler(c);
 		if (/^mkfs(?:\.|$)/.test(name) || /^mkswap$/.test(name)) return F("destructive", `cmd.${name}`, `\`${name}\` formats a device, erasing it.`, DEFAULT_HINTS.destructive);
 		return F("unknown", "bash.unknown-program", `\`${name}\` is not a command the guard knows, so its effect is unknown.`, "Use a known command, or explain exactly what the program does so the owner can decide.");
 	}
 
-	/** Follow a literal `cd`, also one under `~`, so later relative paths resolve; anything else makes the directory unknown. */
+	/**
+	 * Add the folder a `cd` may leave the shell in. It never replaces one: the `cd` may fail, or not run. A `cd` that is
+	 * not one literal word leaves a folder nobody can tell.
+	 */
 	private followCd(name: string, lits: readonly (string | null)[], inputArgs: boolean) {
-		const ops = lits.filter((v) => v === null || !/^-[LPe@]*$/.test(v) || v === "-");
-		const target = ops.length === 1 && !inputArgs && name !== "popd" ? ops[0] : null;
-		if (target === null || target === undefined || target === "-") return this.setCwd(undefined);
-		if (/^[/~]/.test(target)) return this.setCwd(target);
-		return this.setCwd(this.rules.cwd === undefined ? undefined : `${this.rules.cwd}/${target}`);
+		const ops = lits.filter((v) => v === null || !/^(?:-[LPe@]+|--)$/.test(v));
+		// `cd` alone goes home.
+		const target = inputArgs || name === "popd" || ops.length > 1 ? null : ops.length ? ops[0] : name === "cd" ? "~" : null;
+		const known = this.rules.cwd ?? [];
+		const added = !target || /^[-+]/.test(target) ? [] : /^[/~]/.test(target) || !known.length ? [target] : known.map((folder) => `${folder}/${target}`);
+		const cwd = [...new Set([...known, ...added])];
+		if (!added.length || cwd.length > MAX_FOLDERS) this.rules = { ...this.rules, cwdLost: true };
+		else this.rules = { ...this.rules, cwd };
+	}
+
+	/** A relative path that is read after a `cd` nobody can follow. */
+	private lostFolder(path: string): Finding | null {
+		return this.rules.cwdLost && !/^[/~-]/.test(path) ? F("dynamic", "bash.lost-folder", `\`${path}\` is read from a folder that an earlier \`cd\` does not name exactly.`, "`cd` to one literal folder, or use the absolute path.") : null;
 	}
 
 	/** Generic checks after the command's own classification: secret paths, dynamic words, protected targets. */
@@ -424,10 +466,12 @@ class Walker {
 		const skip = new Set<number>();
 		if (c.name === "ssh" || c.name === "scp" || c.name === "sftp") c.lits.forEach((v, i) => (v === "-i" ? skip.add(i + 1) : undefined));
 		let dynamicWord: Word | undefined;
+		let relative: Word | undefined;
 		let globWord: Word | undefined;
 		c.words.forEach((w, i) => {
 			if (skip.has(i) || isProcSubWord(w)) return;
 			const v = c.lits[i];
+			if (!meta && !SAFE_DYNAMIC.has(c.name) && !/^[/~-]/.test(w.value)) relative ??= w;
 			if (v !== null && v !== undefined) {
 				if (recursion && !/^-/.test(v)) {
 					for (const candidate of pathCandidates(v)) {
@@ -442,22 +486,16 @@ class Walker {
 				for (const candidate of pathCandidates(v)) {
 					const f = classifyPath(candidate, "read", this.rules);
 					if (f) return void out.push(f);
+					if (recursion === "read" && !/^-/.test(v) && READS_CONTENT.test(c.name) && holdsSecret(candidate, this.rules)) return void out.push(secretHolder(candidate, c.name));
 					if (secretDir(candidate, this.rules) && !/^-/.test(v)) {
 						return void out.push(F("unknown", "path.secret-dir", `\`${candidate}\` holds secret material (private keys or vault data) and \`${c.name}\` reads it.`, "List it with ls -l or check single public files instead."));
 					}
 				}
 				return;
 			}
-			const loop = boundValues(w, this.bound);
-			if (loop) {
-				if (!meta) for (const value of loop) for (const candidate of pathCandidates(value)) {
-					const f = classifyPath(candidate, "read", this.rules);
-					if (f) out.push(f);
-				}
-				return;
-			}
 			if (isLiteral(w) && hasUnquotedGlob(w)) {
 				globWord ??= w;
+				if (recursion === "read" && READS_CONTENT.test(c.name) && globHoldsSecret(w.value, this.rules)) out.push(secretHolder(w.value, c.name));
 				for (const candidate of pathCandidates(w.value)) {
 					const reach = globReachesProtected(candidate, this.rules, recursion !== "write");
 					if (!reach) continue;
@@ -478,6 +516,10 @@ class Walker {
 			if (!meta && dir && secretDir(dir, this.rules)) out.push(F("unknown", "path.secret-glob", `\`${wordText(w)}\` expands to a path inside a secret directory.`, "Name the exact non-secret files instead."));
 			else if (!meta && dir && classifyPath(dir, "read", this.rules)?.rule === "path.agent-read") out.push(F("unknown", "path.agent-read", `\`${wordText(w)}\` expands to a path inside the agent's own protected files.`, "Leave the agent's own files alone."));
 		});
+		// `grep -r pattern` and `rg pattern` search the folder they are in.
+		if (recursion === "read" && /^(?:grep|egrep|fgrep|rgrep|zgrep|rg)$/.test(c.name) && operandsOf(c.words, READ_ONLY[c.name]!).length <= (hasFlag(c.lits, "-e", "-f", "--regexp", "--file") ? 0 : 1) && holdsSecret(".", this.rules)) out.push(secretHolder(".", c.name));
+		const lost = relative && this.lostFolder(relative.value);
+		if (lost) out.push(lost);
 		if (dynamicWord && !SAFE_DYNAMIC.has(c.name) && !inputArgs) {
 			out.push(ownMax === "read"
 				? F("dynamic", "bash.dynamic-args", `\`${wordText(dynamicWord)}\` is expanded at run time, so what \`${c.name}\` reads is not exact.`, DEFAULT_HINTS.dynamic)
@@ -497,10 +539,7 @@ class Walker {
 
 	/** Literal paths a mutating command changes: modelled targets when known, else every path-like operand. */
 	private mutationTargets(c: CmdCtx): string[] {
-		const values = (w: Word): string[] => {
-			const v = literalArg(w);
-			return v !== null ? [v] : boundValues(w, this.bound) ?? [];
-		};
+		const values = (w: Word) => literalArg(w) ?? [];
 		const targets = extractTargets(c.name, c.words);
 		if (targets.length) return targets.flatMap(values);
 		if (["cp", "mv", "install", "ln", "rsync", "dd", "tee", "sed", "perl"].includes(c.name)) return [];
@@ -561,25 +600,25 @@ function forkBomb(body: SyntaxNode, name: string): boolean {
 	return visit(body, false);
 }
 
-/** The exact values of a word that is only a bound loop variable (`$s`, `${s}`, `"$s"`), else null. */
-function boundValues(word: Word, bound: ReadonlyMap<string, string[]>): string[] | null {
-	if (!bound.size) return null;
+/** The name of a word that is only a variable (`$s`, `${s}`, `"$s"`), else null. */
+function variableOf(word: Word): string | null {
 	let parts = word.parts;
 	if (parts?.length === 1 && parts[0]!.type === "DoubleQuoted") parts = parts[0]!.parts;
-	if (!parts || parts.length !== 1) return null;
-	const p = parts[0]!;
-	const name = p.type === "SimpleExpansion" ? p.text.replace(/^\$/, "") : p.type === "ParameterExpansion" && !p.operation && !p.index && !p.prefix ? p.parameter : null;
-	if (!name) return null;
-	const values = bound.get(name);
-	// Unquoted values split on whitespace and glob: only words without either stay one exact argument.
-	return values && values.every((v) => v && !/[\s*?[\]]/.test(v)) ? values : null;
+	const p = parts?.length === 1 ? parts[0]! : undefined;
+	if (p?.type === "SimpleExpansion") return p.text.slice(1);
+	return p?.type === "ParameterExpansion" && !p.operation && !p.index && !p.prefix ? p.parameter : null;
 }
+
+/** Programs that print or copy what is in the files below a folder they are given. */
+const READS_CONTENT = /^(?:grep|egrep|fgrep|rgrep|zgrep|rg|diff|cp|tar|bsdtar)$/;
+const secretHolder = (path: string, name: string) => F("unknown", "path.secret-dir", `\`${path}\` holds secret material (password hashes, private keys or credentials) and \`${name}\` reads everything in it.`, "Name the exact files or a narrower folder.");
 
 /** Could the loop body rebind the variable? (assignments, read/declare-style builtins, functions, eval) */
 function rebinds(body: SyntaxNode | undefined, name: string): boolean {
 	const visit = (n: SyntaxNode | undefined): boolean => {
 		if (!n) return false;
 		if (n.type === "Assignment" && n.name === name) return true;
+		if (n.type === "For" && literalValue(n.name) === name) return true;
 		if (n.type === "Function") return true;
 		if (n.type === "ParameterExpansion" && n.parameter === name && n.operation?.type === "Default") return true;
 		if (n.type === "Command" && n.name && /^(?:read|mapfile|readarray|getopts|printf|declare|typeset|local|export|unset|eval|source|\.|let)$/.test(literalValue(n.name) ?? "")) return true;
@@ -592,12 +631,13 @@ const NO_RULES: PathRules = { agentPaths: [] };
 
 /** Classify a bash command string. Pure; never throws (an internal failure is `unknown`). */
 export function classifyCommand(command: string, options: ClassifyOptions = {}): CommandClassification {
-	const walker = new Walker(options.rules ?? NO_RULES);
+	const walker = new Walker(options.rules ?? NO_RULES, options.onSource);
 	try {
 		if (!command.trim()) {
 			return { ...F("unknown", "bash.empty", "The command is empty.", "Send a command."), parts: [], remoteCode: false };
 		}
 		walker.source(command, "command");
+		walker.form(walker.numbers.unproven());
 	} catch (e) {
 		walker.parts.push({ argv: null, findings: [F("unknown", "guard.classify-error", `The command could not be classified (${e instanceof Error ? e.message : String(e)}).`, "Send a simpler command.")] });
 	}

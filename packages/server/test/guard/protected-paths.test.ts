@@ -86,7 +86,7 @@ const ROWS: Row[] = [
 	// recursive readers, archivers and copiers over a parent directory: never `read` (an operand inside the data dir
 	// itself is also refused outright: tar/cp/chmod name it as a target, and the data dir is never written)
 	["bash", `grep -r token ${DATA}`, "ask"],
-	["bash", `grep -R token /home/agent`, "ask"],
+	["bash", `grep -R token /home/agent`, "protected"],
 	["bash", `rg token ${DATA}`, "ask"],
 	["bash", `tar czf - ${DATA}`, "protected"],
 	["bash", `tar -C ${DATA} -cf - .`, "protected"],
@@ -95,7 +95,7 @@ const ROWS: Row[] = [
 	["bash", `cp -a ${DATA}/push /tmp/copy`, "protected"],
 	["bash", `rsync -a ${DATA}/ /tmp/copy`, "ask"],
 	["bash", `zip -r /tmp/x.zip ${DATA}/..`, "ask"],
-	["bash", "tar czf - /", "ask"],
+	["bash", "tar czf - /", "protected"],
 	["bash", `find ${DATA} -type f -exec cat {} +`, "protected"],
 	["bash", `find ${DATA}/push -type f -exec cat {} +`, "protected"],
 	["bash", `grep -r token ${DATA}/*`, "protected"],
@@ -119,7 +119,7 @@ function outcome(guard: Guard, row: Row): GuardAction | "protected" {
 	const args = tool === "bash" ? { host: "self", command: arg } : tool === "write" ? { host: "self", path: arg, content: "x" } : { host: "self", path: arg };
 	const v = verdict(guard, tool, args, cwd);
 	if (v.action !== "ask") return v.action;
-	const rules = { agentPaths: [DATA_RW, PUSH, KEYS], ...(cwd ? { cwd } : {}) };
+	const rules = { agentPaths: [DATA_RW, PUSH, KEYS], ...(cwd ? { cwd: [cwd] } : {}) };
 	const findings = tool === "bash" ? classifyCommand(arg, { rules }).parts.flatMap((p) => p.findings) : [classifyPath(arg, tool === "write" ? "write" : "read", rules)];
 	return findings.some((f) => f !== null && /^path\.(?:agent|secret|audit)/.test(f.rule) && (f.class === "unknown" || f.class === "destructive")) ? "protected" : "ask";
 }

@@ -2,6 +2,8 @@
  * Glue between the Client (socket) and the store (state), plus the actions the
  * UI calls. Still free of React so it stays easy to reason about.
  */
+import { attachmentPath, type UploadedAttachment } from "@jeffi/shared/protocol";
+import { appPath } from "../lib/base-url.ts";
 import type { ClientFrame, ApprovalDecision, ConversationVisibility, EpisodeLandmark, PushSubscriptionJson, ServerFrame } from "@jeffi/shared/protocol";
 import type { EndpointDraft, EndpointModelPins, ModelChoice, ModelTestResult } from "@jeffi/shared/protocol";
 import type { HostFields, McpServerDraft, McpServerView, McpTrustMode, PromptView } from "@jeffi/shared/protocol";
@@ -11,7 +13,6 @@ import type { SettingsSectionId as RpcSettingsSectionId } from "@jeffi/shared/pr
 import type { DiagnosticsTestResult, ObservabilityBeszelSource, ObservabilityHttpSource, ObservabilitySecretInput, ObservabilitySourceId, ObservabilityTestResult } from "@jeffi/shared/protocol";
 import { type AckOf, type AckResult, Client, type SocketFactory } from "./client.ts";
 import { AppletsRpc } from "./applets-rpc.ts";
-import { savedServerDraft } from "../lib/mcp-draft.ts";
 import { SettingsRpc } from "./settings-rpc.ts";
 import { episodeTarget } from "./conv-state.ts";
 import { type AppState, primaryConvId, type SettingsSectionId, Store } from "./store.ts";
@@ -147,12 +148,19 @@ export class Controller {
 		}
 	}
 
-	submit(text: string, mode: "follow_up" | "steer" = "follow_up"): void {
+	submit(text: string, mode: "follow_up" | "steer" = "follow_up", attachments: UploadedAttachment[] = []): void {
 		const id = this.state.currentId;
-		if (!id || !text.trim()) return;
+		if (!id || (!text.trim() && attachments.length === 0)) return;
 		this.store.dispatch({ type: "restick" });
 		if (this.state.conv?.detached) this.latest();
-		this.client.submit(id, text, mode);
+		this.client.submit(id, text, mode, attachments);
+	}
+
+	/** Forget a message that was not sent. Its files may be gone from the server: the typed text waits in the input again. */
+	discard(requestId: string): void {
+		const msg = this.state.outbox.find((m) => m.requestId === requestId);
+		this.client.discard(requestId);
+		if (msg?.attachments && msg.text) this.store.dispatch({ type: "applets", action: { type: "prefill", prefill: { conversationId: msg.conversationId, text: msg.text } } });
 	}
 
 	/** Scroll the open conversation to its bottom (where its approvals and the newest items are). */
@@ -508,7 +516,11 @@ export class Controller {
 		const r = await this.client.request(entryId === undefined ? { type: "conversation_fork", conversationId } : { type: "conversation_rewind", conversationId, entryId }, 60_000);
 		if (!r.ok || typeof r.data?.conversationId !== "string") return r;
 		this.select(r.data.conversationId);
-		if ("text" in r.data) this.store.dispatch({ type: "applets", action: { type: "prefill", prefill: { conversationId: r.data.conversationId, text: r.data.text } } });
+		if ("text" in r.data) {
+			// The rewound message's files wait with its text; a picture is previewed from where it was sent.
+			const attachments = r.data.attachments?.map((a, i) => (a.kind === "image" ? { ...a, preview: appPath(attachmentPath(conversationId, entryId!, i)) } : a));
+			this.store.dispatch({ type: "applets", action: { type: "prefill", prefill: { conversationId: r.data.conversationId, text: r.data.text, ...(attachments ? { attachments } : {}) } } });
+		}
 		return r;
 	}
 
@@ -524,17 +536,18 @@ export class Controller {
 		return this.client.request({ type: "mcp_save", draft }, draft.source ? 600_000 : 30_000);
 	}
 
-	/** Change only a saved server's tool trust (the draft keeps everything else as it is: secrets, auth mode, package source). */
-	mcpSetTrust(server: McpServerView, trust: McpTrustMode): Promise<AckResult> {
-		return this.mcpSave(savedServerDraft(server, { trust }));
+	/** Change only a saved server's tool trust; nothing else of it is sent. */
+	mcpSetTrust(name: string, trust: McpTrustMode): Promise<AckResult> {
+		return this.client.request({ type: "mcp_trust", name, trust }, 30_000);
 	}
 
 	mcpRemove(name: string): Promise<AckResult> {
 		return this.client.request({ type: "mcp_remove", name }, 30_000);
 	}
 
-	mcpEnable(name: string, enabled: boolean): Promise<AckResult> {
-		return this.client.request({ type: "mcp_enable", name, enabled }, 30_000);
+	/** `target` "household": the "Available in household chats" switch instead of the server's own on/off. */
+	mcpEnable(name: string, enabled: boolean, target?: "household"): Promise<AckResult> {
+		return this.client.request({ type: "mcp_enable", name, enabled, ...(target ? { for: target } : {}) }, 30_000);
 	}
 
 	/** Start signing in to an OAuth server (ack data `McpSignInResult.startPath`), or finish with the pasted address (`redirectUrl`; ack `signedIn`). */

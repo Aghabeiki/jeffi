@@ -1,0 +1,27 @@
+# Privacy and safety
+
+**Where your data is.** Chats, settings and keys are stored on your machine, in the add-on's data folder. Home Assistant
+includes that folder in its backups. Keys are **not encrypted** there, so protect your backups.
+
+**What leaves your home.** To answer you, Jeffi sends the conversation to the model provider you chose. That includes
+the photos and files you attach, and what it reads for you: names and states of devices, command output, and camera
+pictures when you ask for them. Web search is off until you turn it on. Servers, tools and packages you add receive what Jeffi sends them.
+
+**Deleted chats.** Their text is removed from the database file. Notes, the audit log, earlier backups and exports may
+still hold parts of it.
+
+**The limits, plainly.**
+
+- Jeffi can act on your home and your machines. Read an approval before you say yes.
+- No check catches everything. A guard that reads commands can misjudge one, and an AI model can be wrong or be misled
+  by text it reads on a web page or in a tool result.
+- An admin can turn on **Available in household chats** for an MCP server. Everyone who can open household chats then
+  uses it with the stored login and approves their own calls. It is off by default.
+- **Applets are not guarded.** Once you approve an applet's code and start it, its calls run without asking. Read the
+  code first.
+- Packages you install run with Jeffi's rights. Install only code you trust.
+- The optional remote browser can reach the network of the machine it runs on.
+- This is a new project. Keep backups, and give it only the access you are willing to lose control of.
+
+The guard, the vault and the browser are described in detail in [the reference](REFERENCE.md). Found a security
+problem? See [SECURITY.md](../SECURITY.md).

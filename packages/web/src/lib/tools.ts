@@ -29,6 +29,7 @@ const NAMES: Record<string, string> = {
 	ha_control: "Home control",
 	ha_camera_snapshot: "Camera",
 	ha_config: "Home config",
+	show: "Drawing",
 };
 
 /** `mcp__<server>__<tool>` → its parts (server names keep `_`; the first `__` after the prefix splits). */
@@ -65,6 +66,9 @@ export function toolSummary(name: string, args: Json): string {
 		return undefined;
 	};
 	switch (name) {
+		// The card below names it.
+		case "show":
+			return "";
 		case "bash":
 			return pick("command", "cmd") ?? "";
 		case "read":

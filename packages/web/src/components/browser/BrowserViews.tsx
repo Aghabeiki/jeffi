@@ -4,8 +4,8 @@
  */
 import "./browser.css";
 import type { BrowserToolInfo, Json, ToolResultItem } from "@jeffi/shared/protocol";
-import { useRef, useState } from "react";
-import { useBackLayer, useModalKeys } from "../../hooks.ts";
+import { useState } from "react";
+import { Lightbox } from "../Lightbox.tsx";
 import { countLines, formatBytes } from "../../lib/format.ts";
 import { stripFence } from "../../lib/tools.ts";
 import { OutputBlock } from "../Output.tsx";
@@ -42,7 +42,6 @@ export function BrowserOriginBadge({ info, args }: { info?: BrowserToolInfo; arg
 export function BrowserBody({ result, info, conversationId }: { result: ToolResultItem; info: BrowserToolInfo; conversationId: string }) {
 	const [open, setOpen] = useState(false);
 	const [full, setFull] = useState(false);
-	useBackLayer(full, () => setFull(false), 75);
 	const failed = result.isError === true;
 	const text = stripFence(result.output);
 	const parts: React.ReactNode[] = [];
@@ -78,7 +77,9 @@ export function BrowserBody({ result, info, conversationId }: { result: ToolResu
 		);
 		if (full) {
 			parts.push(
-				<ScreenshotLightbox key="full" src={src} alt={`Screenshot of ${info.origin ?? "the page"}`} onClose={() => setFull(false)} />,
+				<Lightbox key="full" label="Screenshot" className="browser-lightbox" onClose={() => setFull(false)} onBackdrop={() => setFull(false)}>
+					<img src={src} alt={`Screenshot of ${info.origin ?? "the page"}`} />
+				</Lightbox>,
 			);
 		}
 	}
@@ -100,17 +101,6 @@ export function BrowserBody({ result, info, conversationId }: { result: ToolResu
 	const plain = info.action !== "snapshot" && !info.screenshot && files.length === 0 && !failed;
 	if (plain) parts.push(<OutputBlock key="out" text={text} preview={3} />);
 	return <>{parts}</>;
-}
-
-/** The full-size screenshot: a modal dialog that takes focus, closes on Escape or a click, and gives focus back to the thumbnail. */
-function ScreenshotLightbox({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
-	const boxRef = useRef<HTMLDivElement>(null);
-	useModalKeys(boxRef, onClose);
-	return (
-		<div ref={boxRef} className="browser-lightbox" role="dialog" aria-modal="true" aria-label="Screenshot" tabIndex={-1} onClick={onClose}>
-			<img src={src} alt={alt} />
-		</div>
-	);
 }
 
 /** Approval prompt detail for a browser call: what it does where. */

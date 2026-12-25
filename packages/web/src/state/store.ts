@@ -26,6 +26,7 @@ import type {
 	SettingsSectionId as RpcSettingsSectionId,
 	SettingsView,
 	ChatModels,
+	UploadedAttachment,
 } from "@jeffi/shared/protocol";
 import { type AppletsAction, type AppletsState, reduceApplets } from "./applets-state.ts";
 import { applyConvFrame, type ConvState, reduceConv } from "./conv-state.ts";
@@ -63,6 +64,7 @@ export interface OutgoingMessage {
 	conversationId: string;
 	text: string;
 	mode: "follow_up" | "steer";
+	attachments?: UploadedAttachment[];
 	at: number;
 	/** pending: not acked yet (re-sent until it is) · sent: acked, waiting to show up in the transcript · failed: refused. */
 	state: "pending" | "sent" | "failed";

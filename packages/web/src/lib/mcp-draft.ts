@@ -1,17 +1,15 @@
 import type { McpServerDraft, McpServerView } from "@jeffi/shared/protocol";
 
 /**
- * The draft that saves a saved server again as it is, plus `patch`. Everything the view knows is carried (the auth mode,
- * the package source) so a change of trust or an update never strips an install or resets how it signs in. Secret values
- * are omitted, which keeps them. Only `reinstall` makes it install again.
+ * The draft that saves a saved server again as it is, plus `patch` (an update, a switch to sign-in). The auth mode and the
+ * package source are carried so neither is lost. The address, command, arguments and secret values are omitted, which
+ * keeps them: the view hides what is secret in them. Only `reinstall` makes it install again.
  */
 export function savedServerDraft(server: McpServerView, patch: Partial<McpServerDraft> = {}): McpServerDraft {
-	const where = server.transport === "http" ? { url: server.url } : { command: server.command, ...(server.args ? { args: server.args } : {}) };
 	return {
 		name: server.name,
 		previousName: server.name,
 		transport: server.transport,
-		...where,
 		enabled: server.enabled,
 		...(server.trust ? { trust: server.trust } : {}),
 		...(server.auth ? { auth: server.auth } : {}),

@@ -10,6 +10,7 @@ import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi
 import { AgentDoc, type ConversationId, type EntryDraft, type EntryId, InboxDoc, LiveDoc } from "@earendil-works/pi-durable";
 import { afterEach, describe, expect, it } from "vitest";
 import type { App } from "../src/app.ts";
+import { AttachmentStaging } from "../src/api/attachments.ts";
 import { copyConversation } from "../src/api/conversation-fork.ts";
 import { USER_ENTRY_KIND } from "../src/api/mapping.ts";
 import { ConversationMetaDoc } from "../src/harness/docs.ts";
@@ -294,7 +295,7 @@ describe("fork", () => {
 			},
 		} as unknown as typeof real;
 		const actor = app!.runtime.auth.actorById((await summaryOf(source)).ownerUserId!)!;
-		await expect(copyConversation(app!.runtime, held, actor, { type: "conversation_fork", conversationId: source })).rejects.toThrow(/This chat is busy/);
+		await expect(copyConversation(app!.runtime, held, actor, { type: "conversation_fork", conversationId: source }, new AttachmentStaging())).rejects.toThrow(/This chat is busy/);
 	});
 
 	it("stops at an entry kind it does not know and leaves nothing behind", async () => {

@@ -1,0 +1,42 @@
+.drawing {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	border: 1px solid var(--border);
+	border-radius: 10px;
+	background: var(--bg);
+	overflow: hidden;
+}
+.drawing-open { cursor: zoom-in; }
+.drawing-picture {
+	display: block;
+	position: absolute;
+	width: 100%;
+	height: 100%;
+	border: 0;
+	object-fit: contain;
+}
+.drawing-inert { pointer-events: none; }
+
+.drawing-stage {
+	position: absolute;
+	inset: 0;
+}
+/* Inside the stage's margin, which an absolute picture would ignore. */
+.drawing-stage .drawing-picture { position: static; }
+.view-head .drawing-turn { display: none; }
+@media (max-width: 759px) {
+	.drawing-max span { display: none; }
+}
+@media (max-width: 759px) and (orientation: portrait) {
+	.view-head .drawing-turn { display: inline-flex; }
+	/* A quarter turn: the stage takes the frame's height as its width. */
+	.drawing-turned {
+		inset: auto;
+		top: 50%;
+		left: 50%;
+		width: 100cqh;
+		height: 100cqw;
+		transform: translate(-50%, -50%) rotate(90deg);
+	}
+}

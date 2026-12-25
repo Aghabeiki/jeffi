@@ -32,6 +32,16 @@ async function measure(app: Page): Promise<{ sheet: number; main: number; overfl
 	});
 }
 
+test.describe("phone menu", () => {
+	test.use({ viewport: SIZES[1]!.viewport, hasTouch: true, isMobile: true });
+
+	test("the notices link is tall enough to tap", async ({ app }) => {
+		await openSettings(app, "general");
+		await app.getByTestId("settings-back").click();
+		expect((await app.getByTestId("settings-notices").boundingBox())?.height).toBeGreaterThanOrEqual(44);
+	});
+});
+
 for (const size of SIZES) {
 	test.describe(size.name, () => {
 		test.use({ viewport: size.viewport, ...(size.phone ? { hasTouch: true, isMobile: true } : {}) });

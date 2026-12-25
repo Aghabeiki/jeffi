@@ -4,15 +4,26 @@ import type { Json } from "@jeffi/shared/protocol";
 
 export const REDACTED = "[REDACTED]";
 
-const CREDENTIAL_NAMES = /^(?:auth|authorization|bearer|cookies?|key|pass|session|sid)$/;
-const CREDENTIAL_SUFFIX = /(?:pass(?:word|wd|phrase)|(?:access|api|private|secret)key)$/;
-const KEY_QUALIFIERS = /^(?:access|api|encryption|license|master|private|signing|ssh|stripe)$/;
+const CREDENTIAL_NAMES = /^(?:auth|authorization|bearer|cookies?|key|pass|psk|session|sid|rediscli auth|requirepass|masterauth)$/;
+const CREDENTIAL_SUFFIX = /(?:pass(?:word|wd|phrase)|(?:access|api|auth|preshared|private|secret)key)$/;
+const KEY_QUALIFIERS = /^(?:access|api|app|auth|client|encryption|license|master|preshared|private|signing|ssh|stripe)$/;
+// `SMTP_PASS`, `MYSQL_PWD`, `WIFI_PSK`: short words that count only as the last part of a longer name.
+const LAST_PART = /^(?:pass|pwd|pw|psk)$/;
+// Before such a word it is not a password: a folder (`OLD_PWD`), a count of passes, a filter, nginx's `proxy_pass`.
+const NOT_A_PASSWORD = /^(?:old|orig|init|first|second|final|single|one|two|multi|low|high|band|all|tests?|proxy)$/;
+// The same words written without a separator. A list, so that `bypass`, `compass` and `OLDPWD` stay readable.
+const GLUED_PASSWORD = /^(?:db|root|user|admin|smtp|mail|mysql|redis|pg|ftp|mqtt|wifi|ldap|sudo|rpc)(?:pass|pwd|pw)$/;
 const TOKEN_COUNT_PREFIXES = /^(?:max|input|output|total|context)$/;
 
 /** Recognize credential words and unambiguous glued suffixes, not every name containing `key`. */
 export function isCredentialName(name: string): boolean {
   const parts = name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z])([A-Z][a-z])/g, "$1 $2")
     .toLowerCase().split(/[\s._-]+/);
+  // The variable `sshpass -e` reads; the lower-case word is the program.
+  if (name === "SSHPASS") return true;
+  if (parts.includes("snmp") && parts.includes("community")) return true;
+  const last = parts.at(-1)!;
+  if (GLUED_PASSWORD.test(last) || (LAST_PART.test(last) && parts.length > 1 && !NOT_A_PASSWORD.test(parts.at(-2)!))) return true;
   return CREDENTIAL_NAMES.test(parts.join(" ")) || parts.some((part, i) => {
     const previous = parts[i - 1] ?? "";
     return CREDENTIAL_SUFFIX.test(part) || part === "secret" || part === "secrets" ||
@@ -56,9 +67,10 @@ function scrubPem(text: string): string {
   return stack.length > 0 ? out + text.slice(copied, blockStart) + REDACTED : out + text.slice(copied);
 }
 const HEADER_SCHEME = /(?:bearer|basic|token|digest)[ \t]+/iy;
-const AUTH_SCHEME = /\b(bearer)[ \t]+[^\s"'\[\];&|()<>]+|\b(token)[ \t]+[A-Za-z0-9._~+/=-]{8,}/gi;
+// The word after a scheme is the credential, except a next flag (`--token-type bearer --verbose`).
+const AUTH_SCHEME = /\b(bearer)[ \t]+(?!--)[^\s"'\[\];&|()<>]+|\b(token)[ \t]+(?!--)[A-Za-z0-9._~+/=-]{8,}/gi;
 // Bound scheme matching: retries on a long non-URL token must not be quadratic.
-const URL_CREDENTIALS = /([a-z][a-z0-9+.-]{0,63}:\/\/)([^\s/:@]+):([^\s@/]+)@/gi;
+const URL_CREDENTIALS = /([a-z][a-z0-9+.-]{0,63}:\/\/)([^\s/:@]*):([^\s@/]+)@/gi;
 const TOKEN_PREFIX = /\b(?:(gh[pousr]_)[A-Za-z0-9]{16,}|(github_pat_)[A-Za-z0-9_]{20,}|(glpat-)[A-Za-z0-9_-]{16,}|(sk-(?:ant-|proj-|live-|test-)?)[A-Za-z0-9_-]{16,}|(tskey-(?:auth-|api-|client-)?)[A-Za-z0-9_-]{8,}|(xox[abposr]-)[A-Za-z0-9-]{8,}|(AKIA|ASIA)[0-9A-Z]{16})/g;
 
 // A short option is only a credential in these commands, and never inside another quoted argument.
@@ -67,7 +79,32 @@ const shellOption = (head: string, gap = "") => new RegExp(String.raw`${SHELL_QU
 const CURL_USER = shellOption(String.raw`-u[ \t]*|--user(?:=|[ \t]+)`);
 const PASSWORD_P = shellOption("-p", String.raw`[ \t]*`);
 const REDIS_A = shellOption(String.raw`-a[ \t]+`);
-const PASSWORD_FLAG = new RegExp(String.raw`(--(?:password|passwd|pass)(?:=|[ \t]+))${SHELL_VALUE}`, "gi");
+// `--name=value` and `--name value`; the name says whether it is a credential. After a space, a word with a dash is the next flag.
+const LONG_FLAG = new RegExp(String.raw`(?<![\w-])(--([A-Za-z][\w-]*)(?:=(?=[^\s;&|)])|[ \t]+(?=${SHELL_VALUE})))(?:${SHELL_QUOTED}|${BRACKETED_VALUE}|[^\s"';&|)]+)`, "g");
+// Flags that take no value, so the word after them is not one.
+const BARE_FLAG = /^no-|-stdin$/i;
+// What a credential-named flag may take that is no secret, judged by the flag's name and the value's shape together.
+// `sort --key 2,2n`: a field position. No key is that short.
+const FIELD_POSITION = /^\d{1,3}(?:\.\d{1,3})?[bdfghiMnRrV]*(?:,\d{1,3}(?:\.\d{1,3})?[bdfghiMnRrV]*)?$/;
+const COUNT_FLAG = /^(?:num|min|max)[_-]|[_-](?:count|limit|length|len|size|ttl|budget|timeout|days|seconds)$/i;
+const COUNT = /^\d{1,9}[smhd]?$/;
+// `--secret-name db-creds`: words only, since passwords mostly have digits or signs.
+const LABEL_FLAG = /[_-](?:name|field|type)$/i;
+const LABEL = /^[A-Za-z][A-Za-z_.-]{0,63}$/;
+const FILE_FLAG = /[_-](?:file|path|dir)$/i;
+const FILE_PATH = /^(?:~|\.{1,2})?\//;
+// `--private-key /root/.ssh/id_rsa`. A base64 key may begin with `/`, so only well-known folders count here.
+const KEY_FLAG = /(?:^|[_-])key$/i;
+const KEY_PATH = /^(?:(?:~|\.{1,2})\/|\/(?:etc|run|var|home|root|opt|usr|srv|tmp|mnt|config|data|ssl|certs|share)\/)/;
+
+function holdsNoSecret(flag: string, quoted: string): boolean {
+  const value = quoted.replace(/^(["'])(.*)\1$/, "$2");
+  return (flag === "key" && FIELD_POSITION.test(value)) ||
+    (COUNT_FLAG.test(flag) && COUNT.test(value)) ||
+    (LABEL_FLAG.test(flag) && LABEL.test(value)) ||
+    (FILE_FLAG.test(flag) && FILE_PATH.test(value)) ||
+    (KEY_FLAG.test(flag) && KEY_PATH.test(value));
+}
 const SUDO_STDIN = new RegExp(String.raw`(^|[\s;&|(])((?:echo[ \t]+(?:-n[ \t]+)?|printf[ \t]+${SHELL_VALUE}[ \t]+))${SHELL_VALUE}(?=[ \t]*\|[ \t]*sudo\b[^;&|\r\n]*?[ \t]-S(?=[ \t;&|\r\n]|$))`, "g");
 
 /** A quoted value that itself contains a credential assignment is ambiguous: the quote may
@@ -108,6 +145,64 @@ function scrubAssignments(text: string): string {
   return out + text.slice(cursor);
 }
 
+// Forms without `:` or `=` after the name, each a whole line (a diff marker may lead it).
+const LINE_VALUE = String.raw`'[^'\r\n]*'|"[^"\r\n]*"|[^\s'"]+`;
+// OpenWrt's `option key 'x'`, also as `list`.
+const UCI_OPTION = new RegExp(String.raw`^([+\- ]?[ \t]*(?:option|list)[ \t]+([\w-]+)[ \t]+)(?:${LINE_VALUE})(?=[ \t\r]*$)`, "gm");
+// `uci show`: `wireless.@wifi-iface[0].key='x'`.
+const UCI_SHOW = new RegExp(String.raw`^((?:wireless|network)\.[\w@\[\]-]+\.([\w-]+)=)(?:${LINE_VALUE})(?=[ \t\r]*$)`, "gm");
+// redis.conf's `requirepass x`, and the reply of `redis-cli config get requirepass`: the name, then the value on its own line.
+const REDIS_SETTING = new RegExp(String.raw`^([ \t]*(?:\d+\)[ \t]*)?"?(?:requirepass|masterauth)"?(?:[ \t]*\r?\n[ \t]*(?:\d+\)[ \t]*)?|[ \t]+))(?:${LINE_VALUE})(?=[ \t\r]*$)`, "gm");
+
+// netrc: `machine h login u password x`, over one line or several. Without a login it must be a line of its own, so that
+// a sentence about a machine's password stays readable.
+const NETRC_PAIRS = String.raw`(?:\s+(?:login|account|port)\s+\S+)`;
+const NETRC_LOGIN = new RegExp(String.raw`(\bmachine\s+\S+${NETRC_PAIRS}+\s+password\s+)(?:${LINE_VALUE})`, "g");
+const NETRC_LINE = new RegExp(String.raw`^([+\- ]?[ \t]*(?:machine\s+\S+|default)${NETRC_PAIRS}*\s+password[ \t]+)(?:${LINE_VALUE})(?=[ \t\r]*$|[ \t]+(?:login|account|port|machine|macdef)\b)`, "gm");
+const REDIS_CONFIG_SET = new RegExp(String.raw`(\bconfig[ \t]+set[ \t]+["']?(?:requirepass|masterauth)["']?[ \t]+)${SHELL_VALUE}`, "gi");
+// `<password>x</password>`, with a namespace, attributes or CDATA.
+const XML_ELEMENT = /(<((?:[\w-]+:)?([\w.-]+))(?:\s[^<>]*)?>)(<!\[CDATA\[[\s\S]*?\]\]>|[^<]+)(?=<\/\2\s*>)/g;
+
+// PHP's `define('DB_PASSWORD', 'x')` and `'password' => 'x'`. Only a quoted value is a value; a call or a variable is code.
+const PHP_VALUE = new RegExp(String.raw`((?:\bdefine\s*\(\s*(["'])([\w.-]+)\2\s*,|(["'])([\w.-]+)\4\s*=>)\s*)(?:${QUOTED_VALUE})`, "g");
+
+// A setting written as two entries, `name: DB_PASSWORD` and `value: x`, as in Kubernetes and Compose files: in either
+// order, as YAML or JSON. Each key opens a line or follows `{` or `,`, and a value ends before the next key, so that no
+// line is read twice over.
+const entry = (key: string, closing: string) => String.raw`(?:^|[{,])[+\- ]?[ \t]*(?:-[ \t]+)?(["']?)${key}${closing}[ \t]*:[ \t]*`;
+const UNQUOTED_ENTRY = String.raw`[^\s"'{}\[\]|>](?:[^\r\n,{}]|[,{}](?![ \t]*(?:[\w"'.-]+[ \t]*:|[,}\]]|\r?$)))*`;
+// To the next entry of the same item: after a comma, or on the next line unless that begins a new list item.
+const NEXT_ENTRY = String.raw`(?:[ \t]*,\s*|[ \t]*\r?\n(?![+\-]?[ \t]*-[ \t])[+\- ]?[ \t]*)`;
+// Groups: the head, the key's quote, the name's quote, the name, the second key's quote.
+const NAME_THEN_VALUE = new RegExp(String.raw`(${entry("name", String.raw`\2`)}(["']?)([\w.-]+)\3${NEXT_ENTRY}(["']?)value\5[ \t]*:[ \t]*)(?:${QUOTED_VALUE}|${UNQUOTED_ENTRY})`, "gim");
+// Groups: the head, the key's quote, the second key's quote, the name's quote, the name.
+const VALUE_THEN_NAME = new RegExp(String.raw`(${entry("value", String.raw`\2`)})(?:${QUOTED_VALUE}|${UNQUOTED_ENTRY})(?=${NEXT_ENTRY}(["']?)name\3[ \t]*:[ \t]*(["']?)([\w.-]+)\4(?![\w.-]))`, "gim");
+// The same pair as escaped JSON inside a string: the manifest `kubectl apply` keeps in an annotation.
+// Groups: the head, the name.
+const ESCAPED_NAME_VALUE = /(\\"name\\":\\"([\w.-]+)\\",\\"value\\":)\\"(?:[^"\\]|\\\\(?:\\["\\]|[^"\\]))*\\"/g;
+
+function scrubNamedValues(text: string): string {
+  return text
+    .replace(PHP_VALUE, (match, head: string, _quote, defined: string | undefined, _second, key: string | undefined) => isCredentialName(defined ?? key!) ? head + REDACTED : match)
+    .replace(NAME_THEN_VALUE, (match, head: string, _key, _quote, name: string) => isCredentialName(name) ? head + REDACTED : match)
+    .replace(VALUE_THEN_NAME, (match, head: string, _key, _second, _quote, name: string) => isCredentialName(name) ? head + REDACTED : match)
+    .replace(ESCAPED_NAME_VALUE, (match, head: string, name: string) => isCredentialName(name) ? head + REDACTED : match);
+}
+
+function scrubFileForms(text: string): string {
+  return text
+    .replace(NETRC_LOGIN, (_match, head: string) => head + REDACTED)
+    .replace(NETRC_LINE, (_match, head: string) => head + REDACTED)
+    .replace(REDIS_CONFIG_SET, (_match, head: string) => head + REDACTED)
+    // A bare `<key>` names a setting (every plist is full of them), it does not hold one.
+    .replace(XML_ELEMENT, (match, open: string, _tag, name: string, value: string) => name.toLowerCase() !== "key" && value.trim() !== "" && isCredentialName(name) ? open + REDACTED : match);
+}
+
+function scrubLineSettings(text: string): string {
+  const named = (match: string, head: string, name: string) => isCredentialName(name) ? head + REDACTED : match;
+  return text.replace(UCI_OPTION, named).replace(UCI_SHOW, named).replace(REDIS_SETTING, (_match, head: string) => head + REDACTED);
+}
+
 const scrubUrlCredentials = (text: string) => text.replace(URL_CREDENTIALS, (_match, scheme, user) => `${scheme}${user}:${REDACTED}@`);
 const scrubTokenPrefixes = (text: string) =>
   text.replace(TOKEN_PREFIX, (_match, gh, pat, gl, sk, ts, xo, aws) => (gh ?? pat ?? gl ?? sk ?? ts ?? xo ?? aws) + REDACTED);
@@ -120,8 +215,12 @@ function scrubCredentials(text: string): string {
     return pre + command + args.replace(option, (match, head) => head === undefined ? match : head + REDACTED);
   });
   out = out.replace(SUDO_STDIN, (match, pre, command) => pre + command + REDACTED);
-  out = out.replace(PASSWORD_FLAG, (_match, flag) => flag + REDACTED);
+  out = out.replace(LONG_FLAG, (match, flag: string, name: string) =>
+    isCredentialName(name) && !BARE_FLAG.test(name) && !holdsNoSecret(name, match.slice(flag.length)) ? flag + REDACTED : match);
   out = scrubUrlCredentials(out);
+  out = scrubLineSettings(out);
+  out = scrubFileForms(out);
+  out = scrubNamedValues(out);
   out = scrubAssignments(out);
   out = out.replace(AUTH_SCHEME, (_match, bearer, token) => `${bearer ?? token} ${REDACTED}`);
   return scrubTokenPrefixes(out);

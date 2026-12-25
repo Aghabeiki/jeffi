@@ -40,6 +40,8 @@ import { sendTest } from "../diagnostics/send.ts";
 import { handleObservabilityFrame, isObservabilityFrame, ObservabilityApiError } from "../observability/api.ts";
 import { ConversationDeleteError, deleteConversations } from "./conversation-delete.ts";
 import { ConversationForkError, copyConversation } from "./conversation-fork.ts";
+import { AttachmentError } from "./attachment-content.ts";
+import { type AttachmentStaging, messageContent } from "./attachments.ts";
 import { authorsFor, CallIndex, type HubLive, USER_ENTRY_KIND } from "./mapping.ts";
 import { loadEarlier } from "./transcript-page.ts";
 import { getSettingsView, saveSettingsSection, SettingsSectionError } from "./settings-sections.ts";
@@ -426,24 +428,58 @@ export async function assertRunIsTheirs(
 }
 
 /** A person's message into a conversation (`submit`); returns the submission id. Their standing approvals here count as active. */
-export async function submitInput(runtime: AgentRuntime, conversation: Conversation, frame: { text: unknown; requestId: unknown; mode?: string }, userId: number): Promise<string> {
-	if (typeof frame.text !== "string" || frame.text.trim() === "") throw new ClientError("text is empty");
+export async function submitInput(
+	runtime: AgentRuntime,
+	conversation: Conversation,
+	frame: { text: unknown; requestId: unknown; mode?: string; attachments?: unknown },
+	userId: number,
+	staging?: AttachmentStaging,
+): Promise<string> {
+	const chat = String(conversation.id);
+	if (typeof frame.text !== "string") throw new ClientError("text is empty");
 	if (frame.text.length > MAX_TEXT) throw new ClientError(`text is longer than ${MAX_TEXT} characters`);
 	if (typeof frame.requestId !== "string" || frame.requestId === "" || frame.requestId.length > 200) throw new ClientError("requestId is required");
+	// A re-sent message with files: they are in the stored message now, so it is answered, not taken again.
+	if (frame.attachments !== undefined) {
+		const requestId = frame.requestId;
+		const stored = await runtime.harness.commit((tx) => tx.submissionByRequest(conversation.id as ConversationId, requestId), BACKGROUND_CONTEXT);
+		if (stored !== undefined) return String(stored.id);
+	}
+	const taken = await filesToSend(runtime, conversation, staging, frame.attachments, userId);
+	if (frame.text.trim() === "" && taken.length === 0) throw new ClientError("text is empty");
+	const { content, attachments } = messageContent(frame.text, taken.map((t) => t.file));
 	const submission = await conversation.submit(
 		{
 			type: "input",
-			content: frame.text,
+			content,
 			requestId: frame.requestId,
 			whenBusy: frame.mode === "steer" ? "steer" : "followUp",
 			// Placed as our own entry kind so the transcript item can carry the requestId (and who sent it) back.
-			entry: { kind: USER_ENTRY_KIND, data: { requestId: frame.requestId, source: "owner", userId } },
+			entry: { kind: USER_ENTRY_KIND, data: { requestId: frame.requestId, source: "owner", userId, ...(attachments.length === 0 ? {} : { attachments }) } },
 		},
 		BACKGROUND_CONTEXT,
 	);
-	await runtime.touch(conversation.id, frame.text, BACKGROUND_CONTEXT);
+	staging?.used(taken);
+	// A chat named after a message with only files is called by their kind, never by a file's name.
+	const title = frame.text.trim() !== "" ? frame.text : taken[0]!.file.kind === "image" ? "Picture" : "Text file";
+	await runtime.touch(conversation.id, title, BACKGROUND_CONTEXT);
 	await runtime.approvals.ownerActive(conversation.id, BACKGROUND_CONTEXT, userId);
 	return String(submission.id);
+}
+
+/** The uploads a submit names; pictures only for a model that sees them (never dropped without a word). */
+async function filesToSend(runtime: AgentRuntime, conversation: Conversation, staging: AttachmentStaging | undefined, ids: unknown, userId: number) {
+	try {
+		const files = staging?.take(userId, String(conversation.id), ids) ?? [];
+		if (files.some(({ file }) => file.kind === "image")) {
+			const meta = await runtime.harness.snapshot(ConversationMetaDoc, conversation.id as ConversationId, BACKGROUND_CONTEXT);
+			const model = await runtime.modelSetup.pictureSupport(meta?.ownModel);
+			if (!model.sees) throw new ClientError(`${model.name} cannot see pictures. Remove the picture or pick another model.`);
+		}
+		return files;
+	} catch (error) {
+		throw error instanceof AttachmentError ? new ClientError(error.message) : error;
+	}
 }
 
 /** Create a private or household chat for `actor` (refusing household visibility for restricted or room-limited accounts). */
@@ -461,6 +497,7 @@ export async function createChatForActor(
 
 export interface ClientDispatchDeps extends AdminFrameDeps {
 	actor(): Actor | undefined;
+	attachments: AttachmentStaging;
 	approvalActor(): { userId: number; role: UserRole };
 	/** Refuse (`no_model…`) a run whose model cannot answer. */
 	ensureModelReady(conversation: Conversation): Promise<void>;
@@ -506,7 +543,7 @@ async function conversationUpdate(deps: ClientDispatchDeps, frame: Handled<"conv
 async function conversationCopy(deps: ClientDispatchDeps, frame: Handled<"conversation_fork" | "conversation_rewind">): Promise<Reply> {
 	const conversation = await deps.conversation(frame.conversationId);
 	try {
-		const result = await copyConversation(deps.runtime, conversation, deps.actor()!, frame);
+		const result = await copyConversation(deps.runtime, conversation, deps.actor()!, frame, deps.attachments);
 		deps.scheduleConversations(0);
 		return result;
 	} catch (error) {
@@ -542,7 +579,7 @@ const CHAT_HANDLERS: { [T in ChatFrameType]: (deps: ClientDispatchDeps, frame: H
 		const actor = deps.approvalActor();
 		await assertRunIsTheirs(deps.runtime, conversation, actor, "submit");
 		await deps.ensureModelReady(conversation);
-		return { submissionId: await submitInput(deps.runtime, conversation, frame, actor.userId) };
+		return { submissionId: await submitInput(deps.runtime, conversation, frame, actor.userId, deps.attachments) };
 	},
 	async abort(deps, frame) {
 		const conversation = await deps.conversation(frame.conversationId);

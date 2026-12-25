@@ -1,0 +1,4572 @@
+: *
+:: program
+[ *
+[: program
+a2dismod: program
+a2dissite: program
+a2enmod: program
+a2ensite: program
+adduser: program
+alias -p
+alias: program
+ansible --args=
+ansible --become
+ansible --list-hosts
+ansible --module-name=
+ansible -a=
+ansible -mb
+ansible-galaxy -p=
+ansible-galaxy: program
+ansible-galaxy: read list|info|search *
+ansible-galaxy: read role|collection list|info|search *
+ansible-inventory --graph
+ansible-inventory: program
+ansible-playbook --limit=
+ansible-playbook --list-hosts
+ansible-playbook --list-tags
+ansible-playbook --list-tasks
+ansible-playbook --syntax-check
+ansible-playbook -l=
+ansible-playbook -v
+ansible-playbook: program
+ansible: program
+apache2ctl -D=
+apache2ctl -tSMvVlL
+apache2ctl: program
+apachectl -D=
+apachectl -tSMvVlL
+apachectl: program
+apachectl: read configtest|status|fullstatus
+apk --all
+apk --contents
+apk --depends
+apk --installed
+apk --quiet
+apk --rdepends
+apk --simulate
+apk --upgradable
+apk --verbose
+apk --who-owns
+apk -avqsdWLrR
+apk -qvs
+apk: program
+apk: read audit
+apk: read dot
+apk: read info
+apk: read list
+apk: read manifest
+apk: read policy
+apk: read search
+apk: read stats
+apk: read verify
+apk: read version
+apt --all-versions
+apt --dry-run
+apt --full
+apt --important
+apt --installed
+apt --just-print
+apt --names-only
+apt --no-act
+apt --no-install-recommends
+apt --no-recommends
+apt --no-suggests
+apt --quiet
+apt --recon
+apt --recurse
+apt --simulate
+apt --upgradable
+apt --yes
+apt -aqvsynfi
+apt -qsy
+apt-cache --all-versions
+apt-cache --dry-run
+apt-cache --full
+apt-cache --important
+apt-cache --installed
+apt-cache --just-print
+apt-cache --names-only
+apt-cache --no-act
+apt-cache --no-install-recommends
+apt-cache --no-recommends
+apt-cache --no-suggests
+apt-cache --quiet
+apt-cache --recon
+apt-cache --recurse
+apt-cache --simulate
+apt-cache --upgradable
+apt-cache --yes
+apt-cache -aqvsynfi
+apt-cache -qsy
+apt-cache: program
+apt-cache: read depends
+apt-cache: read dump
+apt-cache: read dumpavail
+apt-cache: read help
+apt-cache: read madison
+apt-cache: read pkgnames
+apt-cache: read policy
+apt-cache: read rdepends
+apt-cache: read search
+apt-cache: read show
+apt-cache: read showpkg
+apt-cache: read showsrc
+apt-cache: read stats
+apt-cache: read unmet
+apt-get --all-versions
+apt-get --dry-run
+apt-get --full
+apt-get --important
+apt-get --installed
+apt-get --just-print
+apt-get --names-only
+apt-get --no-act
+apt-get --no-install-recommends
+apt-get --no-recommends
+apt-get --no-suggests
+apt-get --quiet
+apt-get --recon
+apt-get --recurse
+apt-get --simulate
+apt-get --upgradable
+apt-get --yes
+apt-get -aqvsynfi
+apt-get -qsy
+apt-get: program
+apt-get: read changelog
+apt-get: read depends
+apt-get: read help
+apt-get: read list
+apt-get: read madison
+apt-get: read policy
+apt-get: read rdepends
+apt-get: read search
+apt-get: read show
+apt-get: read showsrc
+apt-mark: program
+apt-mark: read showhold|showmanual|showauto|showinstall|showremove|showpurge *
+apt: program
+apt: read changelog
+apt: read depends
+apt: read help
+apt: read list
+apt: read madison
+apt: read policy
+apt: read rdepends
+apt: read search
+apt: read show
+apt: read showsrc
+aptitude --all-versions
+aptitude --dry-run
+aptitude --full
+aptitude --important
+aptitude --installed
+aptitude --just-print
+aptitude --names-only
+aptitude --no-act
+aptitude --no-install-recommends
+aptitude --no-recommends
+aptitude --no-suggests
+aptitude --quiet
+aptitude --recon
+aptitude --recurse
+aptitude --simulate
+aptitude --upgradable
+aptitude --yes
+aptitude -aqvsynfi
+aptitude -qsy
+aptitude: program
+aptitude: read changelog
+aptitude: read help
+aptitude: read search
+aptitude: read show
+aptitude: read versions
+aptitude: read why
+aptitude: read why-not
+arch: program
+arp --numeric
+arp --verbose
+arp -H=
+arp -aenv
+arp -i=
+arp: program
+arping -I=
+arping -c=
+arping -fqbD
+arping -s=
+arping -w=
+arping: program
+arptables: program
+at: program
+atq -V
+atq -q=
+atq: program
+atrm: program
+auditctl -lsvh
+auditctl: program
+aureport --end=
+aureport --failed
+aureport --interpret
+aureport --start=
+aureport --success
+aureport --summary
+aureport -iaflmux
+aureport ~-au
+aureport ~-te
+aureport ~-ts
+aureport: program
+ausearch --end=
+ausearch --format=
+ausearch --interpret
+ausearch --key=
+ausearch --message=
+ausearch --raw
+ausearch --start=
+ausearch -c=
+ausearch -f=
+ausearch -i
+ausearch -k=
+ausearch -m=
+ausearch -p=
+ausearch -x=
+ausearch ~-te
+ausearch ~-ts
+ausearch ~-ua
+ausearch ~-ui
+ausearch: program
+aws: program
+aws: read s3 ls
+aws: read sts get-caller-identity
+az: program
+b2sum --check
+b2sum --length=
+b2sum --quiet
+b2sum --status
+b2sum -bctwz
+b2sum -l=
+b2sum: program
+base32 --decode
+base32 --ignore-garbage
+base32 --wrap=
+base32 -di
+base32 -w=
+base32: program
+base64 --decode
+base64 --ignore-garbage
+base64 --wrap=
+base64 -di
+base64 -w=
+base64: program
+basename *
+basename: program
+batch: program
+blkdiscard: program
+blkid -L=
+blkid -U=
+blkid -ik
+blkid -o=
+blkid -s=
+blkid -t=
+blkid: program
+brctl: program
+brctl: read show *
+brctl: read showmacs|showstp ?
+brew: program
+bridge -c
+bridge -sdjp
+bridge: program
+bridge: read link|fdb|vlan|mdb|vni
+bridge: read link|fdb|vlan|mdb|vni show|list|lst *
+bridge: read monitor *
+bsdtar: program
+btop --low-color
+btop --version
+btop -lV
+btop: program
+btrfs -v
+btrfs: program
+btrfs: read device stats|usage *
+btrfs: read filesystem show|df|usage|du *
+btrfs: read help *
+btrfs: read property get|list *
+btrfs: read qgroup show *
+btrfs: read scrub|balance status *
+btrfs: read subvolume list|show|get-default *
+btrfs: read version
+bunzip2 -ctkv
+bunzip2: program
+busctl --acquired
+busctl --full
+busctl --json=
+busctl --list
+busctl --no-legend
+busctl --no-pager
+busctl --system
+busctl --unique
+busctl --user
+busctl -lj
+busctl: program
+busctl: read 
+busctl: read list
+busctl: read status|tree|introspect|get-property *
+bw: program
+bw: read ls|list|status|version|help|find|search|whoami
+bzcat -s
+bzcat: program
+bzip2 --decompress
+bzip2 --stdout
+bzip2 --test
+bzip2 -cdtkv
+bzip2: program
+caddy --adapter=
+caddy --config=
+caddy --pretty
+caddy: program
+caddy: read fmt ?
+caddy: read validate|adapt|help *
+caddy: read version|list-modules|build-info|environ|hash-password
+cal #
+cal --monday
+cal --sunday
+cal --three
+cal --year
+cal -13smyjw
+cal -n=
+cal: program
+cat --number
+cat --number-nonblank
+cat --show-all
+cat --show-ends
+cat --show-nonprinting
+cat --show-tabs
+cat --squeeze-blank
+cat -AbeEnstTuv
+cat: program
+cd -LPe
+cd: program
+certbot: program
+certbot: read certificates|plugins
+cfdisk: program
+chage --list
+chage -l
+chage: program
+chattr: program
+chfn: program
+chgrp: program
+chmod: program
+chown: program
+chpasswd: program
+chronyc -nNcv46
+chronyc: program
+chronyc: read manual list
+chronyc: read tracking|sources|sourcestats|activity|ntpdata|clients|serverstats|rtcdata|smoothing|waitsync *
+chsh: program
+cksum --algorithm=
+cksum --check
+cksum --length=
+cksum -a=
+cksum -l=
+cksum: program
+clear -x
+clear: program
+cmp --bytes=
+cmp --ignore-initial=
+cmp --print-bytes
+cmp --quiet
+cmp --silent
+cmp --verbose
+cmp -bls
+cmp -i=
+cmp -n=
+cmp: program
+column --json
+column --output-separator=
+column --output-width=
+column --separator=
+column --table
+column -N=
+column -c=
+column -o=
+column -s=
+column -tnxeJ
+column: program
+comm --check-order
+comm --nocheck-order
+comm --output-delimiter=
+comm --total
+comm -123z
+comm: program
+conntrack --count
+conntrack --dump
+conntrack --event
+conntrack --get
+conntrack --stats
+conntrack -LCSGEn
+conntrack: program
+consul: program
+consul: read catalog datacenters|nodes|services
+consul: read members|info|version
+consul: read operator raft list-peers
+consul: read validate|rtt *
+coredumpctl --field=
+coredumpctl --no-legend
+coredumpctl --no-pager
+coredumpctl --reverse
+coredumpctl --since=
+coredumpctl --until=
+coredumpctl -1r
+coredumpctl -n=
+coredumpctl: program
+coredumpctl: read 
+coredumpctl: read list|info *
+cp: program
+createdb: program
+createuser: program
+crictl --all
+crictl --debug
+crictl --follow
+crictl --image=
+crictl --label=
+crictl --last=
+crictl --latest
+crictl --name=
+crictl --no-trunc
+crictl --output=
+crictl --quiet
+crictl --since=
+crictl --state=
+crictl --tail=
+crictl --timestamps
+crictl --verbose
+crictl -D
+crictl -aqslv
+crictl -f=
+crictl -n=
+crictl -o=
+crictl: program
+crictl: read imagefsinfo
+crictl: read images
+crictl: read info
+crictl: read inspect
+crictl: read inspecti
+crictl: read inspectp
+crictl: read logs
+crictl: read pods
+crictl: read ps
+crictl: read stats
+crictl: read statsp
+crictl: read version
+crontab -l
+crontab -u=
+crontab: program
+cryptsetup --verbose
+cryptsetup -v
+cryptsetup: program
+cryptsetup: read benchmark
+cryptsetup: read status|luksDump|isLuks|luksUUID|tcryptDump|bitlkDump ?
+csplit: program
+ctr --debug
+ctr --namespace=
+ctr --quiet
+ctr -n=
+ctr -q
+ctr: program
+ctr: read c info
+ctr: read c list
+ctr: read c ls
+ctr: read containers info
+ctr: read containers list
+ctr: read containers ls
+ctr: read i check
+ctr: read i list
+ctr: read i ls
+ctr: read images check
+ctr: read images list
+ctr: read images ls
+ctr: read info
+ctr: read namespaces list
+ctr: read namespaces ls
+ctr: read plugins
+ctr: read t list
+ctr: read t ls
+ctr: read t metrics
+ctr: read t ps
+ctr: read tasks list
+ctr: read tasks ls
+ctr: read tasks metrics
+ctr: read tasks ps
+ctr: read version
+curl --append
+curl --basic
+curl --cacert=
+curl --capath=
+curl --cert=
+curl --compressed
+curl --connect-timeout=
+curl --connect-to=
+curl --cookie-jar=
+curl --cookie=
+curl --data-ascii=
+curl --data-binary=
+curl --data-raw=
+curl --data-urlencode=
+curl --data=
+curl --digest
+curl --dump-header=
+curl --fail
+curl --fail-with-body
+curl --form-string=
+curl --form=
+curl --get
+curl --globoff
+curl --head
+curl --header=
+curl --http1.0
+curl --http1.1
+curl --http2
+curl --http2-prior-knowledge
+curl --http3
+curl --include
+curl --insecure
+curl --interface=
+curl --ipv4
+curl --ipv6
+curl --json=
+curl --key=
+curl --limit-rate=
+curl --location
+curl --location-trusted
+curl --max-redirs=
+curl --max-time=
+curl --no-buffer
+curl --no-progress-meter
+curl --noproxy=
+curl --output=
+curl --path-as-is
+curl --progress-bar
+curl --proto=
+curl --proxy=
+curl --range=
+curl --referer=
+curl --request=
+curl --resolve=
+curl --retry-all-errors
+curl --retry-delay=
+curl --retry-max-time=
+curl --retry=
+curl --show-error
+curl --silent
+curl --upload-file=
+curl --url=
+curl --use-ascii
+curl --user-agent=
+curl --user=
+curl --verbose
+curl --write-out=
+curl -46aBfGIjklNpRsSvZ#sSfLvIikgq
+curl -A=
+curl -D=
+curl -E=
+curl -F=
+curl -H=
+curl -T=
+curl -X=
+curl -Y=
+curl -b=
+curl -c=
+curl -d=
+curl -e=
+curl -m=
+curl -o=
+curl -r=
+curl -u=
+curl -w=
+curl -x=
+curl -y=
+curl -z=
+curl: program
+cut --bytes=
+cut --characters=
+cut --complement
+cut --delimiter=
+cut --fields=
+cut --only-delimited
+cut --output-delimiter=
+cut -b=
+cut -c=
+cut -d=
+cut -f=
+cut -snz
+cut: program
+date --date=
+date --iso-8601=?
+date --reference=
+date --rfc-3339=
+date --rfc-email
+date --universal
+date --utc
+date -I=?
+date -d=
+date -r=
+date -uR
+date: program
+dd: program
+debootstrap: program
+delgroup: program
+deluser: program
+df --all
+df --block-size=
+df --exclude-type=
+df --human-readable
+df --inodes
+df --local
+df --output=?
+df --portability
+df --print-type
+df --si
+df --total
+df --type=
+df -B=
+df -ahHiklPTv
+df -t=
+df -x=
+df: program
+diff #
+diff --brief
+diff --color=?
+diff --context=?
+diff --exclude=
+diff --ignore-all-space
+diff --ignore-blank-lines
+diff --ignore-case
+diff --ignore-space-change
+diff --new-file
+diff --no-dereference
+diff --recursive
+diff --report-identical-files
+diff --side-by-side
+diff --strip-trailing-cr
+diff --suppress-common-lines
+diff --text
+diff --unified=?
+diff --width=
+diff -C=
+diff -I=
+diff -U=
+diff -W=
+diff -c
+diff -e
+diff -n
+diff -qsuNribBwaEZpTty
+diff -x=
+diff: program
+dig -46
+dig -b=
+dig -c=
+dig -p=
+dig -q=
+dig -t=
+dig -u
+dig -x=
+dig: program
+dirname *
+dirname: program
+dirs -clpv
+dirs: program
+dmesg --color=?
+dmesg --ctime
+dmesg --decode
+dmesg --facility=
+dmesg --follow
+dmesg --human
+dmesg --json
+dmesg --kernel
+dmesg --level=
+dmesg --nopager
+dmesg --notime
+dmesg --show-delta
+dmesg --since=
+dmesg --until=
+dmesg --userspace
+dmesg -HkTtuxdLPr
+dmesg -f=
+dmesg -l=
+dmesg: program
+dmidecode --quiet
+dmidecode --string=
+dmidecode --type=
+dmidecode -qu
+dmidecode -s=
+dmidecode -t=
+dmidecode: program
+dnf --all
+dnf --assumeno
+dnf --available
+dnf --cacheonly
+dnf --extras
+dnf --installed
+dnf --list
+dnf --obsoletes
+dnf --provides
+dnf --quiet
+dnf --recent
+dnf --requires
+dnf --showduplicates
+dnf --updates
+dnf --upgrades
+dnf --whatprovides=
+dnf --whatrequires=
+dnf -qCy
+dnf -qvylC
+dnf5 --all
+dnf5 --assumeno
+dnf5 --available
+dnf5 --cacheonly
+dnf5 --extras
+dnf5 --installed
+dnf5 --list
+dnf5 --obsoletes
+dnf5 --provides
+dnf5 --quiet
+dnf5 --recent
+dnf5 --requires
+dnf5 --showduplicates
+dnf5 --updates
+dnf5 --upgrades
+dnf5 --whatprovides=
+dnf5 --whatrequires=
+dnf5 -qCy
+dnf5 -qvylC
+dnf5: program
+dnf5: read alias list
+dnf5: read check
+dnf5: read check-update
+dnf5: read deplist
+dnf5: read group info
+dnf5: read group list
+dnf5: read group summary
+dnf5: read help
+dnf5: read history info
+dnf5: read history list
+dnf5: read history summary
+dnf5: read history userinstalled
+dnf5: read info
+dnf5: read list
+dnf5: read module info
+dnf5: read module list
+dnf5: read module provides
+dnf5: read provides
+dnf5: read repo info
+dnf5: read repo list
+dnf5: read repoinfo
+dnf5: read repolist
+dnf5: read repoquery
+dnf5: read search
+dnf5: read updateinfo
+dnf5: read version
+dnf5: read whatprovides
+dnf: program
+dnf: read alias list
+dnf: read check
+dnf: read check-update
+dnf: read deplist
+dnf: read group info
+dnf: read group list
+dnf: read group summary
+dnf: read help
+dnf: read history info
+dnf: read history list
+dnf: read history summary
+dnf: read history userinstalled
+dnf: read info
+dnf: read list
+dnf: read module info
+dnf: read module list
+dnf: read module provides
+dnf: read provides
+dnf: read repo info
+dnf: read repo list
+dnf: read repoinfo
+dnf: read repolist
+dnf: read repoquery
+dnf: read search
+dnf: read updateinfo
+dnf: read version
+dnf: read whatprovides
+docker --all
+docker --ansi=
+docker --compatibility
+docker --context=
+docker --debug
+docker --details
+docker --digests
+docker --dry-run
+docker --file=
+docker --filter=
+docker --follow
+docker --format=
+docker --hash=
+docker --host=
+docker --human
+docker --images
+docker --json
+docker --last=
+docker --latest
+docker --limit=
+docker --log-level=
+docker --no-color
+docker --no-interpolate
+docker --no-log-prefix
+docker --no-stream
+docker --no-trunc
+docker --profile=
+docker --profiles
+docker --progress=
+docker --project-directory=
+docker --project-name=
+docker --quiet
+docker --services
+docker --since=
+docker --size
+docker --status=
+docker --tail=
+docker --timestamps
+docker --tls
+docker --tlsverify
+docker --type=
+docker --until=
+docker --verbose
+docker --volumes
+docker -D
+docker -H=
+docker -aefHlqstv
+docker -aefqt
+docker -c=
+docker -f=
+docker -l=
+docker -n=
+docker -p=
+docker-compose --all
+docker-compose --ansi=
+docker-compose --compatibility
+docker-compose --dry-run
+docker-compose --file=
+docker-compose --filter=
+docker-compose --follow
+docker-compose --format=
+docker-compose --hash=
+docker-compose --images
+docker-compose --json
+docker-compose --no-color
+docker-compose --no-interpolate
+docker-compose --no-log-prefix
+docker-compose --no-stream
+docker-compose --no-trunc
+docker-compose --profile=
+docker-compose --profiles
+docker-compose --progress=
+docker-compose --project-directory=
+docker-compose --project-name=
+docker-compose --quiet
+docker-compose --services
+docker-compose --since=
+docker-compose --status=
+docker-compose --tail=
+docker-compose --timestamps
+docker-compose --until=
+docker-compose --volumes
+docker-compose -aefqt
+docker-compose -f=
+docker-compose -n=
+docker-compose -p=
+docker-compose: program
+docker-compose: read config
+docker-compose: read convert
+docker-compose: read down
+docker-compose: read events
+docker-compose: read exec
+docker-compose: read images
+docker-compose: read logs
+docker-compose: read ls
+docker-compose: read port
+docker-compose: read ps
+docker-compose: read run
+docker-compose: read stats
+docker-compose: read top
+docker-compose: read version
+docker-credential-helper: program
+docker: program
+docker: read builder du
+docker: read builder ls
+docker: read buildx du
+docker: read buildx imagetools inspect
+docker: read buildx inspect
+docker: read buildx ls
+docker: read buildx version
+docker: read compose config
+docker: read compose convert
+docker: read compose down
+docker: read compose events
+docker: read compose exec
+docker: read compose images
+docker: read compose logs
+docker: read compose ls
+docker: read compose port
+docker: read compose ps
+docker: read compose run
+docker: read compose stats
+docker: read compose top
+docker: read compose version
+docker: read config inspect
+docker: read config ls
+docker: read container diff
+docker: read container exec
+docker: read container inspect
+docker: read container list
+docker: read container logs
+docker: read container ls
+docker: read container port
+docker: read container ps
+docker: read container run
+docker: read container stats
+docker: read container top
+docker: read container wait
+docker: read context inspect
+docker: read context ls
+docker: read context show
+docker: read diff
+docker: read events
+docker: read exec
+docker: read history
+docker: read image history
+docker: read image inspect
+docker: read image list
+docker: read image ls
+docker: read images
+docker: read info
+docker: read inspect
+docker: read logs
+docker: read manifest inspect
+docker: read network inspect
+docker: read network list
+docker: read network ls
+docker: read node inspect
+docker: read node ls
+docker: read node ps
+docker: read plugin inspect
+docker: read plugin ls
+docker: read port
+docker: read ps
+docker: read run
+docker: read scout compare
+docker: read scout cves
+docker: read scout quickview
+docker: read scout recommendations
+docker: read search
+docker: read secret inspect
+docker: read secret ls
+docker: read service inspect
+docker: read service logs
+docker: read service ls
+docker: read service ps
+docker: read stack config
+docker: read stack ls
+docker: read stack ps
+docker: read stack services
+docker: read stats
+docker: read swarm ca
+docker: read system df
+docker: read system events
+docker: read system info
+docker: read top
+docker: read trust inspect
+docker: read version
+docker: read volume inspect
+docker: read volume list
+docker: read volume ls
+docker: read wait
+doctl: program
+dpkg --audit
+dpkg --compare-versions
+dpkg --contents
+dpkg --field
+dpkg --get-selections
+dpkg --info
+dpkg --list
+dpkg --listfiles
+dpkg --print-architecture
+dpkg --print-avail
+dpkg --print-foreign-architectures
+dpkg --search
+dpkg --show
+dpkg --status
+dpkg --verify
+dpkg -lLsSpCcIfWV
+dpkg-query --list
+dpkg-query --listfiles
+dpkg-query --search
+dpkg-query --show
+dpkg-query --showformat=
+dpkg-query --status
+dpkg-query -f=
+dpkg-query -lLsSpW
+dpkg-query: program
+dpkg-reconfigure: program
+dpkg: program
+dracut: program
+dropdb: program
+dropuser: program
+du --all
+du --apparent-size
+du --block-size=
+du --dereference
+du --exclude=
+du --human-readable
+du --inodes
+du --max-depth=
+du --one-file-system
+du --si
+du --summarize
+du --threshold=
+du --time-style=
+du --time=?
+du --total
+du -B=
+du -abcDhHklLmsSx0
+du -d=
+du -t=
+du: program
+duckdb: program
+dumpe2fs -h
+dumpe2fs: program
+e2fsck -nfv
+e2fsck: program
+ebtables: program
+echo *
+echo: program
+ed: program
+efibootmgr --verbose
+efibootmgr -v
+efibootmgr: program
+egrep #
+egrep --color=?
+egrep --count
+egrep --exclude-dir=
+egrep --exclude=
+egrep --ignore-case
+egrep --include=
+egrep --invert-match
+egrep --line-number
+egrep --only-matching
+egrep --quiet
+egrep --recursive
+egrep -A=
+egrep -B=
+egrep -C=
+egrep -e=
+egrep -f=
+egrep -iwxvclLnHhoqsaIrRzZ
+egrep -m=
+egrep: program
+emacs: program
+envsubst -v
+envsubst: program
+etcdctl: program
+etcdctl: read endpoint health|status|hashkv
+etcdctl: read member|alarm list
+etcdctl: read version
+ethtool --driver
+ethtool --module-info
+ethtool --show-channels
+ethtool --show-coalesce
+ethtool --show-eee
+ethtool --show-features
+ethtool --show-offload
+ethtool --show-pause
+ethtool --show-permaddr
+ethtool --show-ring
+ethtool --show-time-stamping
+ethtool --statistics
+ethtool -acgikmPST
+ethtool: program
+exit *
+exit: program
+expand --initial
+expand --tabs=
+expand -i
+expand -t=
+expand: program
+exportfs -sv
+exportfs: program
+expr *
+expr: program
+factor: program
+fail2ban-client: program
+fail2ban-client: read status
+fail2ban-client: read status ?
+false *
+false: program
+fdisk --getsz
+fdisk --list
+fdisk -lsVh
+fdisk -o=
+fdisk -u=?
+fdisk: program
+fgrep #
+fgrep --color=?
+fgrep --count
+fgrep --exclude-dir=
+fgrep --exclude=
+fgrep --ignore-case
+fgrep --include=
+fgrep --invert-match
+fgrep --line-number
+fgrep --only-matching
+fgrep --quiet
+fgrep --recursive
+fgrep -A=
+fgrep -B=
+fgrep -C=
+fgrep -e=
+fgrep -f=
+fgrep -iwxvclLnHhoqsaIrRzZ
+fgrep -m=
+fgrep: program
+file --brief
+file --dereference
+file --mime
+file --mime-encoding
+file --mime-type
+file --separator=
+file -F=
+file -bihLszk0r
+file -e=
+file: program
+find #
+find -D=
+find -HLP
+find -O=
+find ~-a
+find ~-amin
+find ~-and
+find ~-anewer
+find ~-atime
+find ~-cmin
+find ~-cnewer
+find ~-ctime
+find ~-d
+find ~-daystart
+find ~-depth
+find ~-empty
+find ~-executable
+find ~-false
+find ~-follow
+find ~-fstype
+find ~-gid
+find ~-group
+find ~-ignore_readdir_race
+find ~-ilname
+find ~-iname
+find ~-inum
+find ~-ipath
+find ~-iregex
+find ~-links
+find ~-lname
+find ~-ls
+find ~-maxdepth
+find ~-mindepth
+find ~-mmin
+find ~-mount
+find ~-mtime
+find ~-name
+find ~-newer
+find ~-newermt
+find ~-nogroup
+find ~-noignore_readdir_race
+find ~-noleaf
+find ~-not
+find ~-nouser
+find ~-o
+find ~-or
+find ~-path
+find ~-perm
+find ~-print
+find ~-print0
+find ~-printf
+find ~-prune
+find ~-quit
+find ~-readable
+find ~-regex
+find ~-regextype
+find ~-samefile
+find ~-size
+find ~-true
+find ~-type
+find ~-uid
+find ~-used
+find ~-user
+find ~-writable
+find ~-xdev
+find ~-xtype
+findmnt --df
+findmnt --fstab
+findmnt --json
+findmnt --kernel
+findmnt --list
+findmnt --mountpoint=
+findmnt --mtab
+findmnt --noheadings
+findmnt --output=
+findmnt --raw
+findmnt --source=
+findmnt --target=
+findmnt --types=
+findmnt -M=
+findmnt -S=
+findmnt -T=
+findmnt -lDnrJfkm
+findmnt -o=
+findmnt -t=
+findmnt: program
+firewall-cmd --check-config
+firewall-cmd --get-active-zones
+firewall-cmd --get-default-zone
+firewall-cmd --get-services
+firewall-cmd --get-zones
+firewall-cmd --info-service=
+firewall-cmd --info-zone=
+firewall-cmd --list-all
+firewall-cmd --list-all-zones
+firewall-cmd --list-ports
+firewall-cmd --list-rich-rules
+firewall-cmd --list-services
+firewall-cmd --permanent
+firewall-cmd --query-port=
+firewall-cmd --query-service=
+firewall-cmd --state
+firewall-cmd --zone=
+firewall-cmd: program
+flatpak --app
+flatpak --columns=
+flatpak --runtime
+flatpak --system
+flatpak --user
+flatpak -d
+flatpak: program
+flatpak: read list|info|search|remotes|history|ps|documents|permissions *
+fmt --width=
+fmt -cstu
+fmt -g=
+fmt -p=
+fmt -w=
+fmt: program
+fold --bytes
+fold --spaces
+fold --width=
+fold -bs
+fold -w=
+fold: program
+free --bytes
+free --count=
+free --gibi
+free --giga
+free --human
+free --kibi
+free --kilo
+free --lohi
+free --mebi
+free --mega
+free --seconds=
+free --si
+free --total
+free --wide
+free -bkmghwtlLv
+free -c=
+free -s=
+free: program
+fsck -nNVAC
+fsck -t=
+fsck: program
+fuser --all
+fuser --ipv4
+fuser --ipv6
+fuser --list-signals
+fuser --mount
+fuser --namespace=
+fuser --silent
+fuser --user
+fuser --verbose
+fuser -almsuvw46
+fuser -n=
+fuser: program
+fw4: program
+fw4: read print
+gcloud: program
+gdisk -l
+gdisk: program
+gem --all
+gem --details
+gem --exact
+gem --installed
+gem --local
+gem --remote
+gem --versions
+gem -lradv
+gem: program
+gem: read contents
+gem: read dependency
+gem: read environment
+gem: read help
+gem: read info
+gem: read list
+gem: read outdated
+gem: read query
+gem: read search
+gem: read specification
+gem: read which
+getenforce: program
+getent -s=
+getent: program
+getent: read passwd|group|hosts|services|protocols|networks|ahosts|ahostsv4|ahostsv6|netgroup|rpc|ethers|aliases|initgroups *
+getfacl --absolute-names
+getfacl --access
+getfacl --default
+getfacl --numeric
+getfacl --omit-header
+getfacl --recursive
+getfacl -aceEsRLPtn
+getfacl: program
+getopts: program
+git #
+git --abbrev-commit
+git --abbrev-ref
+git --abbrev=?
+git --after=
+git --ahead-behind
+git --all
+git --always
+git --author=
+git --batch
+git --batch-check
+git --before=
+git --branch
+git --branches=?
+git --cached
+git --check
+git --color=?
+git --column=?
+git --committer=
+git --contains=?
+git --count
+git --date=
+git --decorate=?
+git --deleted
+git --diff-filter=
+git --dirty=?
+git --dry-run
+git --error-unmatch
+git --exclude-standard
+git --exclude=
+git --exit-code
+git --extended-regexp
+git --files-with-matches
+git --first-parent
+git --fixed-strings
+git --follow
+git --format=
+git --get
+git --get-all
+git --get-regexp
+git --get-urlmatch
+git --git-common-dir
+git --git-dir=
+git --global
+git --graph
+git --grep=
+git --heads
+git --ignore-all-space
+git --ignore-blank-lines
+git --ignore-case
+git --ignore-space-change
+git --ignore-submodules=?
+git --ignored=?
+git --is-inside-work-tree
+git --line-number
+git --list
+git --literal-pathspecs
+git --local
+git --long
+git --match=
+git --max-count=
+git --merged=?
+git --merges
+git --modified
+git --name-only
+git --name-status
+git --no-ahead-behind
+git --no-color
+git --no-contains=?
+git --no-decorate
+git --no-ext-diff
+git --no-merged=?
+git --no-merges
+git --no-optional-locks
+git --no-pager
+git --no-patch
+git --no-renames
+git --no-replace-objects
+git --no-textconv
+git --numstat
+git --oneline
+git --others
+git --paginate
+git --patch
+git --points-at=
+git --porcelain
+git --porcelain=?
+git --pretty=?
+git --quiet
+git --raw
+git --recurse-submodules
+git --refs
+git --relative=?
+git --remotes=?
+git --renames
+git --reverse
+git --short
+git --shortstat
+git --show-current
+git --show-origin
+git --show-scope
+git --show-signature
+git --show-stash
+git --show-toplevel
+git --since=
+git --skip=
+git --sort=
+git --stage
+git --staged
+git --stat=?
+git --summary
+git --symbolic-full-name
+git --system
+git --tags=?
+git --textconv
+git --unified=
+git --until=
+git --untracked-files=?
+git --verbose
+git --verify
+git --word-diff=?
+git --word-regexp
+git --work-tree=
+git -C=
+git -C=?
+git -G=
+git -L=
+git -M=?
+git -S=
+git -U=
+git -c: read core.quotepath|core.abbrev|color.ui|color.status|color.diff|color.branch|log.date|log.decorate|diff.context|diff.renames|diff.noprefix|diff.algorithm|safe.directory|advice.detachedHead
+git -c=
+git -e=
+git -pPvhCqsbuzrlnwaiEFGLMtcdomS
+git -u=?
+git branch: read -a|-r|-v|-l|-vv|-av|-va|-ar|-rv|-avv|-rvv|-vr|--all|--remotes|--verbose|--list|--show-current|--no-color|--color|--contains|--merged|--no-merged|--sort=*|--format=*|--points-at
+git config: read get|list
+git reflog: read show|list|exists|HEAD
+git remote: read show|get-url
+git stash: read list|show
+git submodule: read status|summary
+git tag: read -l|--list|-n*|--contains|--points-at|--sort=*|--merged|--no-merged|--format=*|-v|--verify
+git worktree: read list
+git: program
+git: read status|log|diff|show|rev-parse|describe|blame|annotate|ls-files|ls-remote|ls-tree|shortlog|grep|cat-file|show-ref|for-each-ref|count-objects|fsck|verify-commit|verify-tag|whatchanged|rev-list|name-rev|cherry|merge-base|show-branch|check-ignore|check-attr|var|help|version|range-diff|diff-tree|diff-files|diff-index
+gopass: program
+gopass: read ls|list|status|version|help|find|search|whoami
+gpasswd: program
+gpg --check-sigs
+gpg --fingerprint
+gpg --keyid-format
+gpg --list-keys
+gpg --list-public-keys
+gpg --list-secret-keys
+gpg --list-sigs
+gpg --verify
+gpg --with-colons
+gpg -kK
+gpg2 --fingerprint
+gpg2 --keyid-format
+gpg2 --list-keys
+gpg2 --list-secret-keys
+gpg2 --verify
+gpg2 --with-colons
+gpg2 -kK
+gpg2: program
+gpg: program
+grep #
+grep --after-context=
+grep --basic-regexp
+grep --before-context=
+grep --binary-files=
+grep --color=?
+grep --colour=?
+grep --context=
+grep --count
+grep --dereference-recursive
+grep --directories=
+grep --exclude-dir=
+grep --exclude=
+grep --extended-regexp
+grep --file=
+grep --files-with-matches
+grep --files-without-match
+grep --fixed-strings
+grep --ignore-case
+grep --include=
+grep --invert-match
+grep --line-buffered
+grep --line-number
+grep --line-regexp
+grep --max-count=
+grep --no-filename
+grep --no-messages
+grep --null
+grep --null-data
+grep --only-matching
+grep --perl-regexp
+grep --quiet
+grep --recursive
+grep --regexp=
+grep --silent
+grep --text
+grep --with-filename
+grep --word-regexp
+grep -A=
+grep -B=
+grep -C=
+grep -D=
+grep -EFGPiwxvclLnHhoqsabIrRzZTU
+grep -d=
+grep -e=
+grep -f=
+grep -m=
+grep: program
+groupadd: program
+groupdel: program
+groupmod: program
+groups: program
+grub-mkconfig: program
+gsutil: program
+gunzip --list
+gunzip --stdout
+gunzip --test
+gunzip -ctlvk
+gunzip: program
+gzip --decompress
+gzip --list
+gzip --stdout
+gzip --test
+gzip --to-stdout
+gzip -cdtlvkf
+gzip: program
+ha-manager --verbose
+ha-manager: program
+ha-manager: read status
+halt: program
+haproxy -cqvV
+haproxy -f=
+haproxy: program
+hash -rtld
+hash: program
+hcloud: program
+hdparm -IigCtTvhV
+hdparm: program
+head #
+head --bytes=
+head --lines=
+head --quiet
+head --silent
+head --verbose
+head -c=
+head -n=
+head -qvz
+head: program
+helm --all
+helm --all-namespaces
+helm --date
+helm --debug
+helm --deployed
+helm --dry-run=?
+helm --failed
+helm --filter=
+helm --kube-context=
+helm --max=
+helm --namespace=
+helm --output=
+helm --pending
+helm --release-name
+helm --revision=
+helm --selector=
+helm --set=
+helm --short
+helm --show-only=
+helm --uninstalled
+helm --values=
+helm --version=
+helm -Aaqr
+helm -f=
+helm -l=
+helm -m=
+helm -n=
+helm -o=
+helm -s=
+helm: program
+helm: read dep list
+helm: read dep ls
+helm: read dependency list
+helm: read dependency ls
+helm: read env
+helm: read get
+helm: read get metadata
+helm: read get notes
+helm: read get values
+helm: read hist
+helm: read history
+helm: read inspect
+helm: read lint
+helm: read list
+helm: read ls
+helm: read plugin list
+helm: read plugin ls
+helm: read repo list
+helm: read repo ls
+helm: read search
+helm: read search hub
+helm: read search repo
+helm: read show
+helm: read show all
+helm: read show chart
+helm: read show crds
+helm: read show readme
+helm: read show values
+helm: read status
+helm: read template
+helm: read verify
+helm: read version
+hexdump --canonical
+hexdump --length=
+hexdump --no-squeezing
+hexdump --skip=
+hexdump -bcCdovx
+hexdump -e=
+hexdump -f=
+hexdump -n=
+hexdump -s=
+hexdump: program
+host -46aCdlrsTvw
+host -N=
+host -R=
+host -W=
+host -c=
+host -t=
+host: program
+hostname --alias
+hostname --all-fqdns
+hostname --all-ip-addresses
+hostname --domain
+hostname --fqdn
+hostname --ip-address
+hostname --long
+hostname --short
+hostname -fsdiIAay
+hostname: program
+hostnamectl --json=
+hostnamectl --no-ask-password
+hostnamectl --pretty
+hostnamectl --static
+hostnamectl --transient
+hostnamectl: program
+hostnamectl: read 
+hostnamectl: read status|hostname|icon-name|chassis|deployment|location
+htop --no-color
+htop --tree
+htop -d=
+htop -p=
+htop -s=
+htop -tH
+htop -u=
+htop: program
+httpd -D=
+httpd -tSMvVlL
+httpd: program
+hwclock: program
+iconv --from-code=
+iconv --list
+iconv --silent
+iconv --to-code=
+iconv --verbose
+iconv -csl
+iconv -f=
+iconv -t=
+iconv: program
+id --context
+id --group
+id --groups
+id --name
+id --real
+id --user
+id -ugGnrzZ
+id: program
+ifconfig -asv
+ifconfig: program
+ifdown: program
+ifreload: program
+ifstat --json
+ifstat --pretty
+ifstat -ajpsz
+ifstat: program
+ifstatus: program
+ifstatus: read ?
+ifup: program
+init: program
+insmod: program
+install: program
+iostat --dec=
+iostat --human
+iostat --pretty
+iostat -cdhkmNstxyz
+iostat -g=
+iostat -j=
+iostat -o=
+iostat -p=
+iostat: program
+ip -46sdjo
+ip ~-br
+ip ~-brief
+ip ~-color
+ip ~-details
+ip ~-human
+ip ~-json
+ip ~-oneline
+ip ~-pretty
+ip ~-statistics
+ip ~-stats
+ip ~-timestamp
+ip6tables-legacy: program
+ip6tables-nft: program
+ip6tables-restore: program
+ip6tables-save -c
+ip6tables-save -t=
+ip6tables-save: program
+ip6tables: program
+ip: program
+ip: read ?
+ip: read ? show|list|lst|ls|sh|help *
+ip: read a|addr|address|r|ro|route|n|neigh|neighbour|neighbor|ru|rule s|l *
+ip: read help
+ip: read l|link|netns l *
+ip: read monitor *
+ip: read netns identify *
+ip: read r|ro|route|netns get *
+ip: read xfrm policy
+ip: read xfrm policy show|list *
+ipcs -mqsatpclubih
+ipcs: program
+ipset: program
+iptables --exact
+iptables --line-numbers
+iptables --list-rules=?
+iptables --list=?
+iptables --numeric
+iptables --table=
+iptables --verbose
+iptables --wait=?
+iptables -C=
+iptables -S
+iptables -V
+iptables -nvxL
+iptables -t=
+iptables -w=?
+iptables-legacy: program
+iptables-nft: program
+iptables-restore: program
+iptables-save -c
+iptables-save -t=
+iptables-save: program
+iptables: program
+iw: program
+iw: read dev ? get power_save
+iw: read dev ? info|link
+iw: read dev ? station get ?
+iw: read dev ? station|survey|scan dump
+iw: read list|phy|dev|help
+iw: read phy ? info
+iw: read reg get
+iwinfo: program
+iwinfo: read 
+iwinfo: read ? info|assoclist|freqlist|txpowerlist|countrylist|htmodelist
+join -1=
+join -2=
+join -a=
+join -e=
+join -iz
+join -j=
+join -o=
+join -t=
+join -v=
+join: program
+journalctl #
+journalctl --after-cursor=
+journalctl --all
+journalctl --boot=?
+journalctl --case-sensitive=?
+journalctl --catalog
+journalctl --cursor=
+journalctl --directory=
+journalctl --disk-usage
+journalctl --dmesg
+journalctl --dump-catalog
+journalctl --facility=
+journalctl --field=
+journalctl --fields
+journalctl --file=
+journalctl --follow
+journalctl --full
+journalctl --grep=
+journalctl --header
+journalctl --identifier=
+journalctl --lines=?
+journalctl --list-boots
+journalctl --list-catalog
+journalctl --merge
+journalctl --no-full
+journalctl --no-hostname
+journalctl --no-pager
+journalctl --no-tail
+journalctl --output-fields=
+journalctl --output=
+journalctl --pager-end
+journalctl --priority=
+journalctl --quiet
+journalctl --reverse
+journalctl --root=
+journalctl --show-cursor
+journalctl --since=
+journalctl --system
+journalctl --unit=
+journalctl --until=
+journalctl --user
+journalctl --user-unit=
+journalctl --utc
+journalctl --verify
+journalctl -D=
+journalctl -S=
+journalctl -U=
+journalctl -abefklmnqrx
+journalctl -c=
+journalctl -g=
+journalctl -i=
+journalctl -o=
+journalctl -p=
+journalctl -t=
+journalctl -u=
+journalctl: program
+jq --arg
+jq --argjson
+jq --args
+jq --ascii-output
+jq --color-output
+jq --compact-output
+jq --exit-status
+jq --from-file
+jq --indent=
+jq --join-output
+jq --jsonargs
+jq --monochrome-output
+jq --null-input
+jq --raw-input
+jq --raw-output
+jq --raw-output0
+jq --slurp
+jq --sort-keys
+jq --tab
+jq -L=
+jq -crRsnejaSCMf
+jq: program
+k3s *
+k3s: program
+kexec: program
+kill #
+kill --list
+kill --table
+kill -lL
+kill -s=
+kill ~-HUP
+kill ~-TERM
+kill: program
+killall5: program
+killall: program
+kubectl --all-containers
+kubectl --all-namespaces
+kubectl --api-group=
+kubectl --chunk-size=
+kubectl --client
+kubectl --container=
+kubectl --containers
+kubectl --context=
+kubectl --dry-run=?
+kubectl --field-selector=
+kubectl --filename=
+kubectl --follow
+kubectl --for=
+kubectl --ignore-not-found
+kubectl --label-columns=
+kubectl --minify
+kubectl --namespace=
+kubectl --namespaced=
+kubectl --no-headers
+kubectl --output=
+kubectl --prefix
+kubectl --previous
+kubectl --recursive
+kubectl --request-timeout=
+kubectl --revision=
+kubectl --selector=
+kubectl --short
+kubectl --show-events
+kubectl --show-labels
+kubectl --since-time=
+kubectl --since=
+kubectl --sort-by=
+kubectl --tail=
+kubectl --timeout=
+kubectl --timestamps
+kubectl --verbs=
+kubectl --watch
+kubectl -A
+kubectl -Afpw
+kubectl -L=
+kubectl -c=
+kubectl -l=
+kubectl -n=
+kubectl -o=
+kubectl: program
+kubectl: read api-resources
+kubectl: read api-versions
+kubectl: read auth can-i
+kubectl: read auth whoami
+kubectl: read cluster-info
+kubectl: read completion
+kubectl: read config current-context
+kubectl: read config get-clusters
+kubectl: read config get-contexts
+kubectl: read config get-users
+kubectl: read config view
+kubectl: read describe
+kubectl: read diff
+kubectl: read events
+kubectl: read exec
+kubectl: read explain
+kubectl: read get
+kubectl: read kustomize
+kubectl: read logs
+kubectl: read options
+kubectl: read plugin list
+kubectl: read rollout history
+kubectl: read rollout status
+kubectl: read top
+kubectl: read version
+kubectl: read wait
+kustomize: program
+kustomize: read build *
+kustomize: read version
+last #
+last --fullnames
+last --fulltimes
+last --ip
+last --limit=
+last --nohostname
+last --since=
+last --until=
+last -adFiRwx
+last -f=
+last -n=
+last -p=
+last -s=
+last -t=
+last: program
+lastb #
+lastb -adFiRwx
+lastb -n=
+lastb -p=
+lastb -s=
+lastb -t=
+lastb: program
+ldconfig: program
+less --RAW-CONTROL-CHARS
+less --chop-long-lines
+less --no-init
+less --quit-if-one-screen
+less -eEfFgGiIJmMnNqQrRsSuUwWX
+less -x=
+less: program
+linode-cli: program
+ln: program
+localectl --full
+localectl --no-pager
+localectl: program
+localectl: read 
+localectl: read list-x11-keymap-variants *
+localectl: read status|list-locales|list-keymaps|list-x11-keymap-models|list-x11-keymap-layouts|list-x11-keymap-options
+locate --basename
+locate --count
+locate --existing
+locate --ignore-case
+locate --limit=
+locate --regex
+locate -d=
+locate -ibcer0w
+locate -l=
+locate: program
+logger: program
+loginctl --all
+loginctl --full
+loginctl --no-legend
+loginctl --no-pager
+loginctl --property=
+loginctl --value
+loginctl -pals
+loginctl: program
+loginctl: read 
+loginctl: read list-sessions|list-users|list-seats
+loginctl: read session-status|user-status|seat-status|show-session|show-user|show-seat *
+logname: program
+logread -e=
+logread -f
+logread -l=
+logread: program
+logrotate --debug
+logrotate --state=
+logrotate --verbose
+logrotate -dv
+logrotate -s=
+logrotate: program
+look -adf
+look -t=
+look: program
+ls --all
+ls --almost-all
+ls --author
+ls --block-size=
+ls --classify=?
+ls --color=?
+ls --dereference
+ls --directory
+ls --escape
+ls --format=
+ls --full-time
+ls --group-directories-first
+ls --hide=
+ls --human-readable
+ls --ignore=
+ls --indicator-style=
+ls --inode
+ls --numeric-uid-gid
+ls --quoting-style=
+ls --recursive
+ls --reverse
+ls --si
+ls --size
+ls --sort=
+ls --time-style=
+ls --time=
+ls --width=
+ls --zero
+ls -I=
+ls -aAbBcCdfFgGhHiklLmnNopqQrRsStTuUvwxXZ1
+ls: program
+lsattr -aRdlpv
+lsattr: program
+lsb_release --all
+lsb_release --codename
+lsb_release --description
+lsb_release --id
+lsb_release --release
+lsb_release --short
+lsb_release -adircs
+lsb_release: program
+lsblk --all
+lsblk --bytes
+lsblk --exclude=
+lsblk --fs
+lsblk --include=
+lsblk --json
+lsblk --list
+lsblk --nodeps
+lsblk --noheadings
+lsblk --output-all
+lsblk --output=
+lsblk --pairs
+lsblk --paths
+lsblk --perms
+lsblk --raw
+lsblk --scsi
+lsblk --sort=
+lsblk --topology
+lsblk -I=
+lsblk -abdfmnpJlOPrStz
+lsblk -e=
+lsblk -o=
+lsblk -x=
+lsblk: program
+lscpu --all
+lscpu --extended=?
+lscpu --json
+lscpu --parse=?
+lscpu -aJxyb
+lscpu -c=?
+lscpu -e=?
+lscpu -p=?
+lscpu: program
+lsipc -i=
+lsipc -mqsgJlnrcP
+lsipc -o=
+lsipc: program
+lslocks --json
+lslocks --output=
+lslocks -Jnru
+lslocks -o=
+lslocks -p=
+lslocks: program
+lslogins -aeflnrsu
+lslogins -g=
+lslogins -l=
+lslogins -o=
+lslogins: program
+lsmem --all
+lsmem --bytes
+lsmem --json
+lsmem --output=
+lsmem -aJnr
+lsmem -b
+lsmem -o=
+lsmem: program
+lsmod: program
+lsns --json
+lsns --output=
+lsns --type=
+lsns -Jlnr
+lsns -o=
+lsns -p=
+lsns -t=
+lsns: program
+lsof -F=?
+lsof -a
+lsof -c=
+lsof -d=
+lsof -g=?
+lsof -i=?
+lsof -nPlRtbwhU
+lsof -p=
+lsof -s=?
+lsof -u=
+lsof: program
+lspci -d=
+lspci -s=
+lspci -vkntmqDxb
+lspci: program
+lsusb -d=
+lsusb -s=
+lsusb -vt
+lsusb: program
+lvchange: program
+lvcreate: program
+lvdisplay --all
+lvdisplay --maps
+lvdisplay --verbose
+lvdisplay -amvc
+lvdisplay: program
+lvextend: program
+lvm: program
+lvm: read lvs|vgs|pvs|lvdisplay|vgdisplay|pvdisplay|lvscan|vgscan|pvscan|fullreport *
+lvm: read version|help|config|dumpconfig|devtypes|formats|segtypes|systemid|tags
+lvreduce: program
+lvremove: program
+lvrename: program
+lvresize: program
+lvs --all
+lvs --noheadings
+lvs --options=
+lvs --segments
+lvs --separator=
+lvs --units=
+lvs -a
+lvs -o=
+lvs: program
+lvscan --all
+lvscan -a
+lvscan: program
+lz4 -cdtkv
+lz4: program
+machinectl --all
+machinectl --full
+machinectl --no-legend
+machinectl --no-pager
+machinectl -pal
+machinectl: program
+machinectl: read 
+machinectl: read list|list-images|status|show|show-image *
+mariadb: program
+mariadbadmin: program
+md5sum --binary
+md5sum --check
+md5sum --ignore-missing
+md5sum --quiet
+md5sum --status
+md5sum --strict
+md5sum --tag
+md5sum --text
+md5sum --warn
+md5sum --zero
+md5sum -bctwz
+md5sum: program
+mdadm --brief
+mdadm --detail
+mdadm --examine
+mdadm --scan
+mdadm --verbose
+mdadm -DEsbv
+mdadm: program
+microdnf --all
+microdnf --assumeno
+microdnf --available
+microdnf --cacheonly
+microdnf --extras
+microdnf --installed
+microdnf --list
+microdnf --obsoletes
+microdnf --provides
+microdnf --quiet
+microdnf --recent
+microdnf --requires
+microdnf --showduplicates
+microdnf --updates
+microdnf --upgrades
+microdnf --whatprovides=
+microdnf --whatrequires=
+microdnf -qCy
+microdnf -qvylC
+microdnf: program
+microdnf: read alias list
+microdnf: read check
+microdnf: read check-update
+microdnf: read deplist
+microdnf: read group info
+microdnf: read group list
+microdnf: read group summary
+microdnf: read help
+microdnf: read history info
+microdnf: read history list
+microdnf: read history summary
+microdnf: read history userinstalled
+microdnf: read info
+microdnf: read list
+microdnf: read module info
+microdnf: read module list
+microdnf: read module provides
+microdnf: read provides
+microdnf: read repo info
+microdnf: read repo list
+microdnf: read repoinfo
+microdnf: read repolist
+microdnf: read repoquery
+microdnf: read search
+microdnf: read updateinfo
+microdnf: read version
+microdnf: read whatprovides
+microk8s *
+microk8s: program
+mii-tool -v
+mii-tool: program
+mkdir: program
+mkfifo: program
+mknod: program
+mkswap: program
+mktemp: program
+modinfo --author
+modinfo --description
+modinfo --field=
+modinfo --filename
+modinfo --parameters
+modinfo -F=
+modinfo -ad0
+modinfo -l
+modinfo -n
+modinfo -p
+modinfo: program
+modprobe --dry-run
+modprobe --show-depends
+modprobe --showconfig
+modprobe --verbose
+modprobe -ncVv
+modprobe: program
+mokutil --list-delete
+mokutil --list-enrolled
+mokutil --list-new
+mokutil --sb-state
+mokutil --test-key
+mokutil: program
+mongodump: program
+mongorestore: program
+more #
+more -dflpcsu
+more -n=
+more: program
+mount --show-labels
+mount --types=
+mount -lhV
+mount -t=
+mount: program
+mtr --aslookup
+mtr --json
+mtr --no-dns
+mtr --report
+mtr --report-cycles=
+mtr --report-wide
+mtr --show-ips
+mtr --tcp
+mtr --udp
+mtr -46rwnbzeTu
+mtr -P=
+mtr -c=
+mtr -i=
+mtr -m=
+mtr -o=
+mtr -s=
+mtr: program
+mv: program
+mysql --batch
+mysql --binary-mode
+mysql --column-names
+mysql --comments
+mysql --compress
+mysql --connect-timeout=
+mysql --database=
+mysql --default-character-set=
+mysql --execute=
+mysql --force
+mysql --host=
+mysql --html
+mysql --i-am-a-dummy
+mysql --line-numbers
+mysql --max-allowed-packet=
+mysql --net-buffer-length=
+mysql --no-auto-rehash
+mysql --no-defaults
+mysql --password=?
+mysql --port=
+mysql --print-defaults
+mysql --protocol=
+mysql --raw
+mysql --safe-updates
+mysql --silent
+mysql --skip-column-names
+mysql --skip-comments
+mysql --skip-line-numbers
+mysql --socket=
+mysql --ssl-ca=
+mysql --ssl-cert=
+mysql --ssl-key=
+mysql --ssl-mode=
+mysql --table
+mysql --unbuffered
+mysql --user=
+mysql --verbose
+mysql --vertical
+mysql --xml
+mysql -ABCEGHLNQRUnqrstvVwX
+mysql -D=
+mysql -P=
+mysql -S=
+mysql -e=
+mysql -h=
+mysql -p=?
+mysql -u=
+mysql: program
+mysqladmin -P=
+mysqladmin -h=
+mysqladmin -p=?
+mysqladmin -u=
+mysqladmin: program
+mysqladmin: read status|extended-status|ping|version|variables|processlist|proc
+mysqldump --all-databases
+mysqldump --databases
+mysqldump --no-data
+mysqldump --single-transaction
+mysqldump --tables
+mysqldump -P=
+mysqldump -h=
+mysqldump -p=?
+mysqldump -u=
+mysqldump: program
+named-checkzone -c=
+named-checkzone -djqDv
+named-checkzone -t=
+named-checkzone -w=
+named-checkzone: program
+namei --long
+namei --modes
+namei --mountpoints
+namei --nosymlinks
+namei --owners
+namei --vertical
+namei -lmovnx
+namei: program
+nano: program
+nc -w=
+nc -zvnu46
+nc: program
+ncat -w=
+ncat -zvnu46
+ncat: program
+nerdctl --all
+nerdctl --ansi=
+nerdctl --compatibility
+nerdctl --context=
+nerdctl --debug
+nerdctl --details
+nerdctl --digests
+nerdctl --dry-run
+nerdctl --file=
+nerdctl --filter=
+nerdctl --follow
+nerdctl --format=
+nerdctl --hash=
+nerdctl --host=
+nerdctl --human
+nerdctl --images
+nerdctl --json
+nerdctl --last=
+nerdctl --latest
+nerdctl --limit=
+nerdctl --log-level=
+nerdctl --no-color
+nerdctl --no-interpolate
+nerdctl --no-log-prefix
+nerdctl --no-stream
+nerdctl --no-trunc
+nerdctl --profile=
+nerdctl --profiles
+nerdctl --progress=
+nerdctl --project-directory=
+nerdctl --project-name=
+nerdctl --quiet
+nerdctl --services
+nerdctl --since=
+nerdctl --size
+nerdctl --status=
+nerdctl --tail=
+nerdctl --timestamps
+nerdctl --tls
+nerdctl --tlsverify
+nerdctl --type=
+nerdctl --until=
+nerdctl --verbose
+nerdctl --volumes
+nerdctl -D
+nerdctl -H=
+nerdctl -aefHlqstv
+nerdctl -aefqt
+nerdctl -c=
+nerdctl -f=
+nerdctl -l=
+nerdctl -n=
+nerdctl -p=
+nerdctl: program
+nerdctl: read builder du
+nerdctl: read builder ls
+nerdctl: read buildx du
+nerdctl: read buildx imagetools inspect
+nerdctl: read buildx inspect
+nerdctl: read buildx ls
+nerdctl: read buildx version
+nerdctl: read compose config
+nerdctl: read compose convert
+nerdctl: read compose down
+nerdctl: read compose events
+nerdctl: read compose exec
+nerdctl: read compose images
+nerdctl: read compose logs
+nerdctl: read compose ls
+nerdctl: read compose port
+nerdctl: read compose ps
+nerdctl: read compose run
+nerdctl: read compose stats
+nerdctl: read compose top
+nerdctl: read compose version
+nerdctl: read config inspect
+nerdctl: read config ls
+nerdctl: read container diff
+nerdctl: read container exec
+nerdctl: read container inspect
+nerdctl: read container list
+nerdctl: read container logs
+nerdctl: read container ls
+nerdctl: read container port
+nerdctl: read container ps
+nerdctl: read container run
+nerdctl: read container stats
+nerdctl: read container top
+nerdctl: read container wait
+nerdctl: read context inspect
+nerdctl: read context ls
+nerdctl: read context show
+nerdctl: read diff
+nerdctl: read events
+nerdctl: read exec
+nerdctl: read history
+nerdctl: read image history
+nerdctl: read image inspect
+nerdctl: read image list
+nerdctl: read image ls
+nerdctl: read images
+nerdctl: read info
+nerdctl: read inspect
+nerdctl: read logs
+nerdctl: read manifest inspect
+nerdctl: read network inspect
+nerdctl: read network list
+nerdctl: read network ls
+nerdctl: read node inspect
+nerdctl: read node ls
+nerdctl: read node ps
+nerdctl: read plugin inspect
+nerdctl: read plugin ls
+nerdctl: read port
+nerdctl: read ps
+nerdctl: read run
+nerdctl: read scout compare
+nerdctl: read scout cves
+nerdctl: read scout quickview
+nerdctl: read scout recommendations
+nerdctl: read search
+nerdctl: read secret inspect
+nerdctl: read secret ls
+nerdctl: read service inspect
+nerdctl: read service logs
+nerdctl: read service ls
+nerdctl: read service ps
+nerdctl: read stack config
+nerdctl: read stack ls
+nerdctl: read stack ps
+nerdctl: read stack services
+nerdctl: read stats
+nerdctl: read swarm ca
+nerdctl: read system df
+nerdctl: read system events
+nerdctl: read system info
+nerdctl: read top
+nerdctl: read trust inspect
+nerdctl: read version
+nerdctl: read volume inspect
+nerdctl: read volume list
+nerdctl: read volume ls
+nerdctl: read wait
+netcat -w=
+netcat -zvnu46
+netcat: program
+netstat --all
+netstat --extend
+netstat --groups
+netstat --interfaces
+netstat --listening
+netstat --numeric
+netstat --program
+netstat --route
+netstat --statistics
+netstat --tcp
+netstat --udp
+netstat --wide
+netstat -l
+netstat -tulwxnpaeoircsgWv46
+netstat: program
+networkctl --all
+networkctl --full
+networkctl --lines=
+networkctl --no-legend
+networkctl --no-pager
+networkctl --stats
+networkctl -ans
+networkctl: program
+networkctl: read 
+networkctl: read list|status|lldp *
+newusers: program
+nfsstat --client
+nfsstat --mounts
+nfsstat --server
+nfsstat -scnr234mZ
+nfsstat: program
+nft --check
+nft --file=
+nft --handle
+nft --json
+nft --numeric
+nft --stateless
+nft -a
+nft -anNsjycv
+nft -f=
+nft: program
+nft: read 
+nft: read list|monitor|describe *
+nginx -tTvVq
+nginx: program
+nl --body-numbering=
+nl --number-format=
+nl --number-separator=
+nl --number-width=
+nl -b=
+nl -d=
+nl -f=
+nl -h=
+nl -i=
+nl -n=
+nl -p
+nl -s=
+nl -v=
+nl -w=
+nl: program
+nm --defined-only
+nm --demangle
+nm --dynamic
+nm --extern-only
+nm --undefined-only
+nm -aCDglnoprSsuA
+nm: program
+nmap: program
+nmcli --active
+nmcli --colors=
+nmcli --fields=
+nmcli --get-values=
+nmcli --mode=
+nmcli --pretty
+nmcli --terse
+nmcli -atpv
+nmcli -c=
+nmcli -f=
+nmcli -g=
+nmcli -m=
+nmcli: program
+nmcli: read 
+nmcli: read connection|con|c
+nmcli: read connection|con|c show *
+nmcli: read device|dev|d
+nmcli: read device|dev|d show *
+nmcli: read device|dev|d status
+nmcli: read device|dev|d wifi
+nmcli: read device|dev|d wifi list *
+nmcli: read general|g
+nmcli: read general|g status|permissions|logging|hostname
+nmcli: read monitor|m
+nmcli: read networking|n
+nmcli: read networking|n connectivity
+nmcli: read radio|r
+nmcli: read radio|r all|wifi|wwan
+nomad: program
+nomad: read alloc logs *
+nomad: read eval|deployment|namespace status|list *
+nomad: read job status|inspect|history *
+nomad: read node|alloc status *
+nomad: read operator raft list-peers
+nomad: read server members
+nomad: read status *
+nomad: read version
+npm --all
+npm --depth=
+npm --global
+npm --json
+npm --long
+npm --omit=
+npm --parseable
+npm --prefix=
+npm --production
+npm --silent
+npm -gla
+npm -gs
+npm: program
+npm: read audit
+npm: read bin
+npm: read c get
+npm: read c list
+npm: read c ls
+npm: read config get
+npm: read config list
+npm: read config ls
+npm: read explain
+npm: read fund
+npm: read get
+npm: read help
+npm: read info
+npm: read la
+npm: read list
+npm: read ll
+npm: read ls
+npm: read outdated
+npm: read ping
+npm: read prefix
+npm: read query
+npm: read root
+npm: read sbom
+npm: read search
+npm: read show
+npm: read v
+npm: read view
+npm: read whoami
+npm: read why
+nproc --all
+nproc --ignore=
+nproc: program
+nslookup ~-debug
+nslookup ~-type=a
+nslookup ~-type=aaaa
+nslookup ~-type=any
+nslookup ~-type=mx
+nslookup ~-type=ns
+nslookup ~-type=ptr
+nslookup ~-type=soa
+nslookup ~-type=txt
+nslookup: program
+ntpdate: program
+numfmt --delimiter=
+numfmt --field=
+numfmt --from=
+numfmt --grouping
+numfmt --header=?
+numfmt --invalid=
+numfmt --padding=
+numfmt --round=
+numfmt --suffix=
+numfmt --to=
+numfmt -d=
+numfmt: program
+nvim: program
+nvme --output-format=
+nvme -o=
+nvme: program
+nvme: read list|list-subsys|list-ns|id-ctrl|id-ns|smart-log|error-log|fw-log|get-feature|self-test-log|help *
+nvme: read version
+objdump --disassemble
+objdump --dynamic-syms
+objdump --file-headers
+objdump --private-headers
+objdump --section-headers
+objdump --syms
+objdump -adfhpstTxrRCjS
+objdump -j=
+objdump: program
+oc --all-containers
+oc --all-namespaces
+oc --api-group=
+oc --chunk-size=
+oc --client
+oc --container=
+oc --containers
+oc --context=
+oc --dry-run=?
+oc --field-selector=
+oc --filename=
+oc --follow
+oc --for=
+oc --ignore-not-found
+oc --label-columns=
+oc --minify
+oc --namespace=
+oc --namespaced=
+oc --no-headers
+oc --output=
+oc --prefix
+oc --previous
+oc --recursive
+oc --request-timeout=
+oc --revision=
+oc --selector=
+oc --short
+oc --show-events
+oc --show-labels
+oc --since-time=
+oc --since=
+oc --sort-by=
+oc --tail=
+oc --timeout=
+oc --timestamps
+oc --verbs=
+oc --watch
+oc -A
+oc -Afpw
+oc -L=
+oc -c=
+oc -l=
+oc -n=
+oc -o=
+oc: program
+oc: read api-resources
+oc: read api-versions
+oc: read auth can-i
+oc: read auth whoami
+oc: read cluster-info
+oc: read completion
+oc: read config current-context
+oc: read config get-clusters
+oc: read config get-contexts
+oc: read config get-users
+oc: read config view
+oc: read describe
+oc: read diff
+oc: read events
+oc: read exec
+oc: read explain
+oc: read get
+oc: read kustomize
+oc: read logs
+oc: read options
+oc: read plugin list
+oc: read rollout history
+oc: read rollout status
+oc: read top
+oc: read version
+oc: read wait
+oci: program
+od --address-radix=
+od --format=
+od --read-bytes=
+od --skip-bytes=
+od --width=?
+od -A=
+od -AbcdfiloxsvN
+od -N=
+od -j=
+od -t=
+od -w=?
+od: program
+op: program
+op: read ls|list|status|version|help|find|search|whoami
+openssl ~-CAfile
+openssl ~-CApath
+openssl ~-brief
+openssl ~-checkend
+openssl ~-connect
+openssl ~-dates
+openssl ~-enddate
+openssl ~-ext
+openssl ~-fingerprint
+openssl ~-in
+openssl ~-inform
+openssl ~-issuer
+openssl ~-noout
+openssl ~-serial
+openssl ~-servername
+openssl ~-sha256
+openssl ~-showcerts
+openssl ~-startdate
+openssl ~-subject
+openssl ~-text
+openssl ~-verify
+openssl: program
+openssl: read x509|req|s_client|verify|version|crl|ciphers|asn1parse|dgst|speed|rand|list|errstr|s_time|ocsp|sess_id|help|crl2pkcs7|pkcs7|storeutl|nseq|prime|info
+opkg: program
+opkg: read files ?
+opkg: read list|list-installed|list-upgradable|list-changed-conffiles|info|status|search|find|depends|whatdepends|whatprovides|compare-versions *
+opkg: read print-architecture
+pacman --files
+pacman --query
+pacman -QFSsilqkmenu
+pacman: program
+parted --list
+parted --machine
+parted --script
+parted -lsm
+parted: program
+pass: program
+pass: read ls|list|status|version|help|find|search|whoami
+passwd --all
+passwd --status
+passwd -Sa
+passwd: program
+paste --delimiters=
+paste --serial
+paste -d=
+paste -sz
+paste: program
+patch: program
+pct: program
+pct: read list
+pct: read status|config|pending|df|listsnapshot ?
+pg_ctl: program
+pg_ctlcluster: program
+pg_dump: program
+pg_dumpall: program
+pg_isready --dbname=
+pg_isready --host=
+pg_isready --port=
+pg_isready --username=
+pg_isready -U=
+pg_isready -d=
+pg_isready -h=
+pg_isready -p=
+pg_isready -q
+pg_isready -t=
+pg_isready: program
+pg_resetwal: program
+pg_restore: program
+pgrep --count
+pgrep --delimiter=
+pgrep --euid=
+pgrep --exact
+pgrep --full
+pgrep --list-full
+pgrep --list-name
+pgrep --newest
+pgrep --oldest
+pgrep --parent=
+pgrep --uid=
+pgrep -G=
+pgrep -P=
+pgrep -U=
+pgrep -aflnovwxci
+pgrep -d=
+pgrep -g=
+pgrep -r=
+pgrep -s=
+pgrep -t=
+pgrep -u=
+pgrep: program
+pidof -S=
+pidof -o=
+pidof -sxqw
+pidof: program
+pigz -cdtlkv
+pigz: program
+ping -I=
+ping -M=
+ping -Q=
+ping -W=
+ping -c=
+ping -i=
+ping -nqvaDOU46b
+ping -s=
+ping -t=
+ping -w=
+ping6 -I=
+ping6 -W=
+ping6 -c=
+ping6 -i=
+ping6 -nqvaDOUb
+ping6 -s=
+ping6 -t=
+ping6 -w=
+ping6: program
+ping: program
+pip --all
+pip --disable-pip-version-check
+pip --editable
+pip --files
+pip --format=
+pip --local
+pip --no-color
+pip --not-required
+pip --outdated
+pip --path=
+pip --quiet
+pip --uptodate
+pip --user
+pip --verbose
+pip -qv
+pip -vqlof
+pip3 --all
+pip3 --disable-pip-version-check
+pip3 --editable
+pip3 --files
+pip3 --format=
+pip3 --local
+pip3 --no-color
+pip3 --not-required
+pip3 --outdated
+pip3 --path=
+pip3 --quiet
+pip3 --uptodate
+pip3 --user
+pip3 --verbose
+pip3 -qv
+pip3 -vqlof
+pip3: program
+pip3: read cache dir
+pip3: read cache info
+pip3: read cache list
+pip3: read check
+pip3: read config debug
+pip3: read config get
+pip3: read config list
+pip3: read debug
+pip3: read freeze
+pip3: read hash
+pip3: read help
+pip3: read index versions
+pip3: read inspect
+pip3: read list
+pip3: read search
+pip3: read show
+pip: program
+pip: read cache dir
+pip: read cache info
+pip: read cache list
+pip: read check
+pip: read config debug
+pip: read config get
+pip: read config list
+pip: read debug
+pip: read freeze
+pip: read hash
+pip: read help
+pip: read index versions
+pip: read inspect
+pip: read list
+pip: read search
+pip: read show
+pipx: program
+pkexec --user=
+pkexec -u=
+pkill: program
+plocate --basename
+plocate --count
+plocate --existing
+plocate --ignore-case
+plocate --limit=
+plocate -d=
+plocate -ibce0w
+plocate -l=
+plocate: program
+podman --all
+podman --ansi=
+podman --compatibility
+podman --context=
+podman --debug
+podman --details
+podman --digests
+podman --dry-run
+podman --file=
+podman --filter=
+podman --follow
+podman --format=
+podman --hash=
+podman --host=
+podman --human
+podman --images
+podman --json
+podman --last=
+podman --latest
+podman --limit=
+podman --log-level=
+podman --no-color
+podman --no-interpolate
+podman --no-log-prefix
+podman --no-stream
+podman --no-trunc
+podman --profile=
+podman --profiles
+podman --progress=
+podman --project-directory=
+podman --project-name=
+podman --quiet
+podman --services
+podman --since=
+podman --size
+podman --status=
+podman --tail=
+podman --timestamps
+podman --tls
+podman --tlsverify
+podman --type=
+podman --until=
+podman --verbose
+podman --volumes
+podman -D
+podman -H=
+podman -aefHlqstv
+podman -aefqt
+podman -c=
+podman -f=
+podman -l=
+podman -n=
+podman -p=
+podman-compose --all
+podman-compose --ansi=
+podman-compose --compatibility
+podman-compose --dry-run
+podman-compose --file=
+podman-compose --filter=
+podman-compose --follow
+podman-compose --format=
+podman-compose --hash=
+podman-compose --images
+podman-compose --json
+podman-compose --no-color
+podman-compose --no-interpolate
+podman-compose --no-log-prefix
+podman-compose --no-stream
+podman-compose --no-trunc
+podman-compose --profile=
+podman-compose --profiles
+podman-compose --progress=
+podman-compose --project-directory=
+podman-compose --project-name=
+podman-compose --quiet
+podman-compose --services
+podman-compose --since=
+podman-compose --status=
+podman-compose --tail=
+podman-compose --timestamps
+podman-compose --until=
+podman-compose --volumes
+podman-compose -aefqt
+podman-compose -f=
+podman-compose -n=
+podman-compose -p=
+podman-compose: program
+podman-compose: read config
+podman-compose: read convert
+podman-compose: read down
+podman-compose: read events
+podman-compose: read exec
+podman-compose: read images
+podman-compose: read logs
+podman-compose: read ls
+podman-compose: read port
+podman-compose: read ps
+podman-compose: read run
+podman-compose: read stats
+podman-compose: read top
+podman-compose: read version
+podman: program
+podman: read builder du
+podman: read builder ls
+podman: read buildx du
+podman: read buildx imagetools inspect
+podman: read buildx inspect
+podman: read buildx ls
+podman: read buildx version
+podman: read compose config
+podman: read compose convert
+podman: read compose down
+podman: read compose events
+podman: read compose exec
+podman: read compose images
+podman: read compose logs
+podman: read compose ls
+podman: read compose port
+podman: read compose ps
+podman: read compose run
+podman: read compose stats
+podman: read compose top
+podman: read compose version
+podman: read config inspect
+podman: read config ls
+podman: read container diff
+podman: read container exec
+podman: read container inspect
+podman: read container list
+podman: read container logs
+podman: read container ls
+podman: read container port
+podman: read container ps
+podman: read container run
+podman: read container stats
+podman: read container top
+podman: read container wait
+podman: read context inspect
+podman: read context ls
+podman: read context show
+podman: read diff
+podman: read events
+podman: read exec
+podman: read history
+podman: read image history
+podman: read image inspect
+podman: read image list
+podman: read image ls
+podman: read images
+podman: read info
+podman: read inspect
+podman: read logs
+podman: read manifest inspect
+podman: read network inspect
+podman: read network list
+podman: read network ls
+podman: read node inspect
+podman: read node ls
+podman: read node ps
+podman: read plugin inspect
+podman: read plugin ls
+podman: read port
+podman: read ps
+podman: read run
+podman: read scout compare
+podman: read scout cves
+podman: read scout quickview
+podman: read scout recommendations
+podman: read search
+podman: read secret inspect
+podman: read secret ls
+podman: read service inspect
+podman: read service logs
+podman: read service ls
+podman: read service ps
+podman: read stack config
+podman: read stack ls
+podman: read stack ps
+podman: read stack services
+podman: read stats
+podman: read swarm ca
+podman: read system df
+podman: read system events
+podman: read system info
+podman: read top
+podman: read trust inspect
+podman: read version
+podman: read volume inspect
+podman: read volume list
+podman: read volume ls
+podman: read wait
+popd -n
+popd: program
+poweroff: program
+printenv --null
+printenv -0
+printenv: program
+printf: program
+ps #
+ps --cols=
+ps --deselect
+ps --forest
+ps --format=
+ps --headers
+ps --no-headers
+ps --no-heading
+ps --pid=
+ps --ppid=
+ps --sort=
+ps --user=
+ps --width=
+ps -AaCcdefFHjlLMmNVwy
+ps -C=
+ps -G=
+ps -O=
+ps -U=
+ps -g=
+ps -o=
+ps -p=
+ps -q=
+ps -s=
+ps -t=
+ps -u=
+ps: program
+psql --command=
+psql --csv
+psql --dbname=
+psql --echo-all
+psql --echo-errors
+psql --echo-hidden
+psql --echo-queries
+psql --expanded
+psql --field-separator-zero
+psql --field-separator=
+psql --host=
+psql --html
+psql --list
+psql --no-align
+psql --no-password
+psql --no-psqlrc
+psql --no-readline
+psql --password
+psql --port=
+psql --pset=
+psql --quiet
+psql --record-separator-zero
+psql --record-separator=
+psql --set=
+psql --single-line
+psql --single-step
+psql --single-transaction
+psql --table-attr=
+psql --tuples-only
+psql --username=
+psql --variable=
+psql -F=
+psql -P=
+psql -R=
+psql -T=
+psql -U=
+psql -abeElqsS1XAHtxz0wWV?
+psql -c=
+psql -d=
+psql -h=
+psql -p=
+psql -v=
+psql: program
+pstree -H=
+pstree -N=
+pstree -aAcghlnpsStTuUZ
+pstree: program
+pushd -n
+pushd: program
+pvcreate: program
+pvdisplay --all
+pvdisplay --maps
+pvdisplay --verbose
+pvdisplay -amsvc
+pvdisplay: program
+pvecm: program
+pvecm: read status|nodes
+pvesm --content=
+pvesm --storage=
+pvesm --vmid=
+pvesm: program
+pvesm: read list ?
+pvesm: read status
+pveversion --verbose
+pveversion -v
+pveversion: program
+pveversion: read 
+pvremove: program
+pvs --all
+pvs --noheadings
+pvs --options=
+pvs --separator=
+pvs --units=
+pvs -a
+pvs -o=
+pvs: program
+pvscan: program
+pwd -LP
+pwd: program
+pwdx: program
+qm --current
+qm --snapshot=
+qm --verbose
+qm: program
+qm: read list
+qm: read status|config|pending|listsnapshot ?
+read -d=
+read -n=
+read -p=
+read -rs
+read -t=
+read -u=
+read: program
+readelf --all
+readelf --dynamic
+readelf --file-header
+readelf --notes
+readelf --program-headers
+readelf --relocs
+readelf --section-headers
+readelf --syms
+readelf --version-info
+readelf --wide
+readelf -ahlSsndrVAuWe
+readelf: program
+readlink --canonicalize
+readlink --canonicalize-existing
+readlink --canonicalize-missing
+readlink --no-newline
+readlink --quiet
+readlink --silent
+readlink --verbose
+readlink --zero
+readlink -femnqsvz
+readlink: program
+realpath --canonicalize-existing
+realpath --canonicalize-missing
+realpath --logical
+realpath --no-symlinks
+realpath --physical
+realpath --quiet
+realpath --relative-base=
+realpath --relative-to=
+realpath --strip
+realpath --zero
+realpath -emLPqsz
+realpath: program
+reboot: program
+redis-cli --askpass
+redis-cli --bigkeys
+redis-cli --cacert=
+redis-cli --cert=
+redis-cli --count=
+redis-cli --csv
+redis-cli --hotkeys
+redis-cli --insecure
+redis-cli --intrinsic-latency=
+redis-cli --json
+redis-cli --key=
+redis-cli --latency
+redis-cli --latency-dist
+redis-cli --latency-history
+redis-cli --memkeys
+redis-cli --no-auth-warning
+redis-cli --no-raw
+redis-cli --pass=
+redis-cli --pattern=
+redis-cli --raw
+redis-cli --scan
+redis-cli --sni=
+redis-cli --stat
+redis-cli --tls
+redis-cli --user=
+redis-cli -2
+redis-cli -3
+redis-cli -a=
+redis-cli -c
+redis-cli -e
+redis-cli -h=
+redis-cli -i=
+redis-cli -n=
+redis-cli -p=
+redis-cli -r=
+redis-cli -s=
+redis-cli -u=
+redis-cli: program
+redis-cli: read ACL LOG
+redis-cli: read ACL WHOAMI|USERS|CAT
+redis-cli: read CLIENT LIST|INFO|GETNAME|ID *
+redis-cli: read CLUSTER INFO|NODES|SLOTS|SHARDS|MYID|COUNTKEYSINSLOT|KEYSLOT *
+redis-cli: read COMMAND
+redis-cli: read COMMAND COUNT|INFO|DOCS|LIST *
+redis-cli: read CONFIG GET ?
+redis-cli: read FUNCTION LIST *
+redis-cli: read GET|MGET|KEYS|SCAN|SSCAN|HSCAN|ZSCAN|INFO|TTL|PTTL|TYPE|EXISTS|STRLEN|HGET|HMGET|HGETALL|HKEYS|HVALS|HLEN|HEXISTS|LRANGE|LLEN|LINDEX|SMEMBERS|SCARD|SISMEMBER|ZRANGE|ZRANGEBYSCORE|ZREVRANGE|ZCARD|ZSCORE|ZCOUNT|ZRANK|PING|ECHO|DBSIZE|TIME|LASTSAVE|ROLE|XRANGE|XREVRANGE|XLEN|XPENDING|DUMP|RANDOMKEY|LOLWUT|GETRANGE|BITCOUNT|PFCOUNT|GEOPOS|GEODIST|SRANDMEMBER|MONITOR *
+redis-cli: read LATENCY HISTORY ?
+redis-cli: read LATENCY LATEST|DOCTOR
+redis-cli: read MEMORY USAGE|STATS|DOCTOR *
+redis-cli: read MODULE LIST
+redis-cli: read OBJECT ENCODING|FREQ|IDLETIME|REFCOUNT ?
+redis-cli: read PUBSUB CHANNELS|NUMSUB|NUMPAT|SHARDCHANNELS *
+redis-cli: read SCRIPT EXISTS *
+redis-cli: read SLOWLOG GET *
+redis-cli: read SLOWLOG LEN
+redis-cli: read XINFO STREAM|GROUPS|CONSUMERS *
+renice: program
+reset: program
+resize2fs: program
+resolvectl --class=
+resolvectl --interface=
+resolvectl --legend=
+resolvectl --no-pager
+resolvectl --protocol=
+resolvectl --type=
+resolvectl -46
+resolvectl -i=
+resolvectl: program
+resolvectl: read 
+resolvectl: read dns|domain|default-route|llmnr|mdns|dnssec|dnsovertls|nta
+resolvectl: read dns|domain|default-route|llmnr|mdns|dnssec|dnsovertls|nta ?
+resolvectl: read statistics|show-cache|show-server-state|monitor|log-level
+resolvectl: read status|query|service|openpgp|tlsa *
+return *
+return: program
+rev: program
+rg #
+rg --after-context=
+rg --before-context=
+rg --color=
+rg --context=
+rg --count
+rg --files
+rg --files-with-matches
+rg --fixed-strings
+rg --glob=
+rg --hidden
+rg --ignore-case
+rg --json
+rg --line-number
+rg --max-count=
+rg --max-depth=
+rg --no-filename
+rg --no-heading
+rg --no-ignore
+rg --no-line-number
+rg --smart-case
+rg --sort=
+rg --type-not=
+rg --type=
+rg --with-filename
+rg -A=
+rg -B=
+rg -C=
+rg -E=
+rg -M=
+rg -T=
+rg -abcFHIilLnNopqsSuUvVwxz.
+rg -d=
+rg -e=
+rg -f=
+rg -g=
+rg -j=
+rg -m=
+rg -r=
+rg -t=
+rg: program
+rm: program
+rmdir: program
+rmmod: program
+route -nevC46
+route: program
+rpcinfo -pms
+rpcinfo: program
+rpm --checksig
+rpm --qf=
+rpm --query
+rpm --queryformat=
+rpm --querytags
+rpm --showrc
+rpm --verify
+rpm -qaVilcdRf
+rpm: program
+rsync --archive
+rsync --delete
+rsync --delete-after
+rsync --delete-before
+rsync --delete-delay
+rsync --delete-during
+rsync --delete-excluded
+rsync --dry-run
+rsync --exclude=
+rsync --human-readable
+rsync --include=
+rsync --itemize-changes
+rsync --list-only
+rsync --remove-source-files
+rsync --stats
+rsync --verbose
+rsync -navzrhiq
+rsync: program
+run0 --user=
+run0 -u=
+s3cmd: program
+scp: program
+screen: program
+scw: program
+sdiff --suppress-common-lines
+sdiff --width=
+sdiff -sbBiWZlat
+sdiff -w=
+sdiff: program
+sed --in-place
+sed --null-data
+sed --quiet
+sed --regexp-extended
+sed --separate
+sed --unbuffered
+sed --zero-terminated
+sed -E
+sed -n
+sed -r
+sed -s
+sed -u
+sed -z
+sensors --fahrenheit
+sensors --no-adapter
+sensors -fuAj
+sensors: program
+seq #
+seq --equal-width
+seq --format=
+seq --separator=
+seq -f=
+seq -s=
+seq -w
+seq: program
+service --status-all
+service: program
+service: read ? status|configtest|check|show
+sestatus -vb
+sestatus: program
+set -eux
+set -o=
+set: program
+setenforce: program
+setfacl: program
+sfdisk: program
+sftp: program
+sgdisk: program
+sha1sum --binary
+sha1sum --check
+sha1sum --ignore-missing
+sha1sum --quiet
+sha1sum --status
+sha1sum --tag
+sha1sum --text
+sha1sum -bctwz
+sha1sum: program
+sha224sum --check
+sha224sum --quiet
+sha224sum --status
+sha224sum -bctwz
+sha224sum: program
+sha256sum --binary
+sha256sum --check
+sha256sum --ignore-missing
+sha256sum --quiet
+sha256sum --status
+sha256sum --strict
+sha256sum --tag
+sha256sum --text
+sha256sum --warn
+sha256sum --zero
+sha256sum -bctwz
+sha256sum: program
+sha384sum --check
+sha384sum --quiet
+sha384sum --status
+sha384sum -bctwz
+sha384sum: program
+sha512sum --binary
+sha512sum --check
+sha512sum --ignore-missing
+sha512sum --quiet
+sha512sum --status
+sha512sum --tag
+sha512sum --text
+sha512sum -bctwz
+sha512sum: program
+shift *
+shift: program
+shopt -pq
+shopt: program
+showmount --all
+showmount --directories
+showmount --exports
+showmount -ade
+showmount: program
+shred: program
+shutdown --show
+shutdown: program
+size --format=
+size --radix=
+size -ABGdoxt
+size: program
+slabtop --delay=
+slabtop --once
+slabtop --sort=
+slabtop -d=
+slabtop -o
+slabtop -s=
+slabtop: program
+sleep: program
+smartctl --all
+smartctl --attributes
+smartctl --capabilities
+smartctl --device=
+smartctl --health
+smartctl --info
+smartctl --json=?
+smartctl --log=
+smartctl --scan
+smartctl --xall
+smartctl -aiHAxc
+smartctl -d=
+smartctl -l=
+smartctl: program
+snap --abs-time
+snap --all
+snap --color=
+snap --unicode=
+snap --verbose
+snap -n=
+snap: program
+snap: read change
+snap: read changes
+snap: read connections
+snap: read find
+snap: read get
+snap: read info
+snap: read interfaces
+snap: read known
+snap: read list
+snap: read logs
+snap: read model
+snap: read saved
+snap: read search
+snap: read services
+snap: read version
+snap: read warnings
+snap: read whoami
+socat: program
+sort #
+sort --buffer-size=
+sort --check=?
+sort --dictionary-order
+sort --field-separator=
+sort --general-numeric-sort
+sort --human-numeric-sort
+sort --ignore-case
+sort --ignore-leading-blanks
+sort --key=
+sort --merge
+sort --month-sort
+sort --numeric-sort
+sort --parallel=
+sort --reverse
+sort --stable
+sort --unique
+sort --version-sort
+sort --zero-terminated
+sort -S=
+sort -T=
+sort -bdfghiMnRrsuVzcCm
+sort -k=
+sort -t=
+sort: program
+split: program
+sql: call ABS
+sql: call AGE
+sql: call ALL
+sql: call AND
+sql: call ANY
+sql: call ARRAY_AGG
+sql: call AS
+sql: call AVG
+sql: call BETWEEN
+sql: call BY
+sql: call CASE
+sql: call CAST
+sql: call CEIL
+sql: call CEILING
+sql: call CHAR_LENGTH
+sql: call COALESCE
+sql: call CONCAT
+sql: call CONCAT_WS
+sql: call CONNECTION_ID
+sql: call COUNT
+sql: call CURRENT_DATABASE
+sql: call CURRENT_SCHEMA
+sql: call CURRENT_USER
+sql: call DATABASE
+sql: call DATE
+sql: call DATEDIFF
+sql: call DATETIME
+sql: call DATE_FORMAT
+sql: call DATE_PART
+sql: call DATE_TRUNC
+sql: call DENSE_RANK
+sql: call DISTINCT
+sql: call ELSE
+sql: call EXCEPT
+sql: call EXISTS
+sql: call EXPLAIN
+sql: call EXTRACT
+sql: call FILTER
+sql: call FLOOR
+sql: call FOREIGN_KEY_LIST
+sql: call FORMAT
+sql: call FROM
+sql: call FROM_UNIXTIME
+sql: call GREATEST
+sql: call GROUP_CONCAT
+sql: call HAVING
+sql: call HEX
+sql: call IF
+sql: call IFNULL
+sql: call IIF
+sql: call IN
+sql: call INDEX_INFO
+sql: call INDEX_LIST
+sql: call INET_SERVER_ADDR
+sql: call INSTR
+sql: call INTERSECT
+sql: call IS
+sql: call JOIN
+sql: call JSON_BUILD_OBJECT
+sql: call JSON_EXTRACT
+sql: call JULIANDAY
+sql: call LAG
+sql: call LEAD
+sql: call LEAST
+sql: call LEFT
+sql: call LENGTH
+sql: call LIKE
+sql: call LIMIT
+sql: call LOWER
+sql: call LPAD
+sql: call LTRIM
+sql: call MAX
+sql: call MD5
+sql: call MIN
+sql: call MOD
+sql: call NOT
+sql: call NOW
+sql: call NULLIF
+sql: call ON
+sql: call OR
+sql: call OVER
+sql: call PG_DATABASE_SIZE
+sql: call PG_INDEXES_SIZE
+sql: call PG_IS_IN_RECOVERY
+sql: call PG_POSTMASTER_START_TIME
+sql: call PG_RELATION_SIZE
+sql: call PG_SIZE_PRETTY
+sql: call PG_TABLE_SIZE
+sql: call PG_TOTAL_RELATION_SIZE
+sql: call PRINTF
+sql: call RANK
+sql: call REPLACE
+sql: call RIGHT
+sql: call ROUND
+sql: call ROW_NUMBER
+sql: call RPAD
+sql: call RTRIM
+sql: call SCHEMA
+sql: call SELECT
+sql: call SPLIT_PART
+sql: call STRFTIME
+sql: call STRING_AGG
+sql: call SUBSTR
+sql: call SUBSTRING
+sql: call SUM
+sql: call TABLE_INFO
+sql: call TABLE_XINFO
+sql: call THEN
+sql: call TIME
+sql: call TOTAL
+sql: call TO_CHAR
+sql: call TO_TIMESTAMP
+sql: call TRIM
+sql: call TYPEOF
+sql: call UNION
+sql: call UNIX_TIMESTAMP
+sql: call UPPER
+sql: call USER
+sql: call USING
+sql: call VALUES
+sql: call VERSION
+sql: call WHEN
+sql: call WHERE
+sql: call WITH
+sqlite3 --ascii
+sqlite3 --bail
+sqlite3 --batch
+sqlite3 --box
+sqlite3 --cmd=
+sqlite3 --column
+sqlite3 --csv
+sqlite3 --echo
+sqlite3 --header
+sqlite3 --html
+sqlite3 --json
+sqlite3 --line
+sqlite3 --list
+sqlite3 --markdown
+sqlite3 --newline=
+sqlite3 --nofollow
+sqlite3 --noheader
+sqlite3 --nullvalue=
+sqlite3 --quote
+sqlite3 --readonly
+sqlite3 --safe
+sqlite3 --separator=
+sqlite3 --stats
+sqlite3 --table
+sqlite3 --tabs
+sqlite3: program
+srm: program
+ss --all
+ss --extended
+ss --family=
+ss --info
+ss --listening
+ss --memory
+ss --no-header
+ss --numeric
+ss --options
+ss --processes
+ss --summary
+ss --tcp
+ss --udp
+ss -f=
+ss -tulwxnpaloemisrhH46
+ss: program
+ssh -VG
+ssh-add: program
+ssh-copy-id: program
+ssh-keygen -E=
+ssh-keygen -f=
+ssh-keygen -lFBy
+ssh-keygen: program
+ssh-keyscan -46cDHv
+ssh-keyscan -T=
+ssh-keyscan -p=
+ssh-keyscan -t=
+ssh-keyscan: program
+ssh: program
+sshd -C=
+sshd -f=
+sshd -tTV
+sshd: program
+stat --dereference
+stat --file-system
+stat --format=
+stat --printf=
+stat --terse
+stat -Lft
+stat -c=
+stat: program
+strace --attach=
+strace --env=
+strace --follow-forks
+strace --output=
+strace --trace=
+strace -E=
+strace -I=
+strace -O=
+strace -P=
+strace -S=
+strace -X=
+strace -a=
+strace -b=
+strace -cCfFhikqrtTvVwxyz
+strace -e=
+strace -o=
+strace -p=
+strace -s=
+strace -u=
+strings #
+strings --all
+strings --bytes=
+strings --encoding=
+strings --print-file-name
+strings --radix=
+strings -adfw
+strings -e=
+strings -n=
+strings -t=
+strings: program
+stty --all
+stty -ag
+stty: program
+sum --sysv
+sum -rs
+sum: program
+swapoff: program
+swapon --bytes
+swapon --noheadings
+swapon --raw
+swapon --show=?
+swapon --summary
+swapon -s
+swapon: program
+sysctl --all
+sysctl --binary
+sysctl --ignore
+sysctl --names
+sysctl --pattern=
+sysctl --values
+sysctl -anNbeqr
+sysctl: program
+systemctl --after
+systemctl --all
+systemctl --before
+systemctl --dry-run
+systemctl --failed
+systemctl --full
+systemctl --lines=
+systemctl --no-legend
+systemctl --no-pager
+systemctl --output=
+systemctl --plain
+systemctl --property=
+systemctl --quiet
+systemctl --recursive
+systemctl --reverse
+systemctl --show-types
+systemctl --state=
+systemctl --system
+systemctl --type=
+systemctl --user
+systemctl --value
+systemctl -H=
+systemctl -M=
+systemctl -P=
+systemctl -aflqrv
+systemctl -n=
+systemctl -o=
+systemctl -p=
+systemctl -t=
+systemctl: program
+systemctl: read log-level|log-target|service-watchdogs
+systemctl: read status|show|is-active|is-enabled|is-failed|is-system-running|list-units|list-unit-files|list-sockets|list-timers|list-jobs|list-dependencies|list-machines|list-automounts|list-paths|cat|help|get-default *
+systemd-analyze --no-pager
+systemd-analyze --order
+systemd-analyze --require
+systemd-analyze --system
+systemd-analyze --user
+systemd-analyze: program
+systemd-analyze: read 
+systemd-analyze: read critical-chain|unit-files|calendar|timestamp|timespan|security|syscall-filter|filesystems|capability|exit-status|dot|verify *
+systemd-analyze: read time|blame|unit-paths
+systemd-cgls --all
+systemd-cgls --full
+systemd-cgls --no-pager
+systemd-cgls -l
+systemd-cgls -u=
+systemd-cgls: program
+systemd-cgtop --batch
+systemd-cgtop --delay=
+systemd-cgtop --iterations=
+systemd-cgtop --order=
+systemd-cgtop -bptcmi1
+systemd-cgtop -d=
+systemd-cgtop -n=
+systemd-cgtop: program
+systemd-delta --diff=?
+systemd-delta --no-pager
+systemd-delta --type=
+systemd-delta -t=
+systemd-delta: program
+systemd-detect-virt --chroot
+systemd-detect-virt --container
+systemd-detect-virt --list
+systemd-detect-virt --quiet
+systemd-detect-virt --vm
+systemd-detect-virt -cvqr
+systemd-detect-virt: program
+systemd-sysusers: program
+systemd-tmpfiles: program
+tac --before
+tac --regex
+tac --separator=
+tac -br
+tac -s=
+tac: program
+tail #
+tail --bytes=
+tail --follow=?
+tail --lines=
+tail --pid=
+tail --quiet
+tail --retry
+tail --silent
+tail --sleep-interval=
+tail --verbose
+tail -c=
+tail -fFqvz
+tail -n=
+tail -s=
+tail: program
+tailscale --active
+tailscale --json
+tailscale --peers=?
+tailscale --self=?
+tailscale: program
+tailscale: read status
+tar --bzip2
+tar --file=
+tar --gzip
+tar --list
+tar --verbose
+tar --xz
+tar --zstd
+tar -f=
+tar -tzjJv
+tar: program
+tc -sdjpr
+tc: program
+tc: read qdisc|class|filter|actions|chain
+tc: read qdisc|class|filter|actions|chain show|list|ls|lst *
+tcpdump --list-interfaces
+tcpdump -D
+tcpdump -c=
+tcpdump -i=
+tcpdump -j=
+tcpdump -nqvteXxASlKNp
+tcpdump -r=
+tcpdump -s=
+tcpdump: program
+tee --append
+tee --ignore-interrupts
+tee -ai
+tee: program
+telinit: program
+telnet: program
+terraform ~-check
+terraform ~-diff
+terraform ~-help
+terraform ~-input=false
+terraform ~-json
+terraform ~-no-color
+terraform ~-recursive
+terraform ~-refresh=false
+terraform ~-version
+terraform: program
+terraform: read providers
+terraform: read state list|show *
+terraform: read validate *
+terraform: read version
+terraform: read workspace list|show
+test *
+test: program
+time --append
+time --format=
+time --output=
+time --portability
+time --quiet
+time --verbose
+time -apvq
+time -f=
+time -o=
+timedatectl --all
+timedatectl --no-pager
+timedatectl --property=
+timedatectl --value
+timedatectl -pa
+timedatectl: program
+timedatectl: read 
+timedatectl: read status|show|list-timezones|timesync-status|show-timesync
+tmux: program
+tofu ~-check
+tofu ~-diff
+tofu ~-help
+tofu ~-json
+tofu ~-no-color
+tofu ~-version
+tofu: program
+top -U=
+top -bcHiS
+top -d=
+top -n=
+top -o=
+top -p=
+top -u=
+top -w=?
+top: program
+touch: program
+tput -T=
+tput: program
+tr --complement
+tr --delete
+tr --squeeze-repeats
+tr --truncate-set1
+tr -cCdst
+tr: program
+tracepath -46nb
+tracepath -l=
+tracepath -m=
+tracepath -p=
+tracepath: program
+traceroute -46IT
+traceroute -f=
+traceroute -i=
+traceroute -m=
+traceroute -n
+traceroute -p=
+traceroute -q=
+traceroute -s=
+traceroute -w=
+traceroute6 -IT
+traceroute6 -f=
+traceroute6 -m=
+traceroute6 -n
+traceroute6 -p=
+traceroute6 -q=
+traceroute6 -w=
+traceroute6: program
+traceroute: program
+tree --dirsfirst
+tree --du
+tree --filelimit=
+tree --gitignore
+tree --noreport
+tree --prune
+tree --si
+tree --timefmt=
+tree -I=
+tree -L=
+tree -P=
+tree -adfhifpsugDFqNQJCnrtUSx
+tree: program
+true *
+true: program
+truncate: program
+tty -s
+tty: program
+tune2fs -l
+tune2fs: program
+type -afptP
+type: program
+ubus -t=
+ubus -vS
+ubus: program
+ubus: read call dhcp ipv4leases|ipv6leases
+ubus: read call iwinfo info|assoclist|freqlist|countrylist|txpowerlist ?
+ubus: read call iwinfo info|devices|assoclist|freqlist|countrylist|txpowerlist
+ubus: read call network.device status
+ubus: read call network.device status ?
+ubus: read call network.interface|network.interface.* status|dump
+ubus: read call system board|info
+ubus: read list *
+uci -qXn
+uci: get channel
+uci: get country
+uci: get dest
+uci: get device
+uci: get disabled
+uci: get dns
+uci: get enabled
+uci: get encryption
+uci: get gateway
+uci: get hostname
+uci: get htmode
+uci: get hwmode
+uci: get ifname
+uci: get ignore
+uci: get interface
+uci: get ipaddr
+uci: get leasetime
+uci: get limit
+uci: get mode
+uci: get name
+uci: get netmask
+uci: get network
+uci: get ports
+uci: get proto
+uci: get src
+uci: get ssid
+uci: get start
+uci: get target
+uci: get timezone
+uci: get zonename
+uci: program
+uci: read show|changes dhcp|system|firewall|dropbear|fstab|uhttpd|luci|dhcp.*|system.*|firewall.*|dropbear.*|fstab.*|uhttpd.*|luci.*
+ufw --dry-run
+ufw: program
+ufw: read 
+ufw: read app info ?
+ufw: read app list
+ufw: read status|show *
+ufw: read version
+ulimit -SHacdefilmnpqrstuvx
+ulimit: program
+umask -pS
+umask: program
+umount: program
+unalias -a
+unalias: program
+uname --all
+uname --hardware-platform
+uname --kernel-name
+uname --kernel-release
+uname --kernel-version
+uname --machine
+uname --nodename
+uname --operating-system
+uname --processor
+uname -asnrvmpio
+uname: program
+unexpand --all
+unexpand --first-only
+unexpand --tabs=
+unexpand -a
+unexpand -t=
+unexpand: program
+uniq #
+uniq --check-chars=
+uniq --count
+uniq --ignore-case
+uniq --repeated
+uniq --skip-chars=
+uniq --skip-fields=
+uniq --unique
+uniq --zero-terminated
+uniq -cdDiuz
+uniq -f=
+uniq -s=
+uniq -w=
+uniq: program
+unlink: program
+unset -fv
+unset: program
+unxz -ctlkv
+unxz: program
+unzip -ltvZpzq
+unzip: program
+unzstd -ctlkv
+unzstd: program
+update-alternatives: program
+update-ca-certificates: program
+update-ca-trust: program
+update-grub: program
+update-initramfs: program
+updatedb: program
+uptime --pretty
+uptime --raw
+uptime --since
+uptime -psr
+uptime: program
+useradd: program
+userdel: program
+usermod: program
+users: program
+valkey-cli: program
+vault ~-detailed
+vault ~-format=json
+vault ~-format=yaml
+vault: program
+vault: read kv list *
+vault: read kv metadata get ?
+vault: read path-help ?
+vault: read policy read ?
+vault: read secrets|auth|audit|policy|plugin|namespace list *
+vault: read status|version
+vgchange: program
+vgcreate: program
+vgdisplay --all
+vgdisplay --short
+vgdisplay --verbose
+vgdisplay -asvc
+vgdisplay: program
+vgextend: program
+vgreduce: program
+vgremove: program
+vgs --all
+vgs --noheadings
+vgs --options=
+vgs --separator=
+vgs --units=
+vgs -a
+vgs -o=
+vgs: program
+vgscan: program
+vi: program
+vim: program
+virt-what: program
+visudo --check
+visudo --file=
+visudo --quiet
+visudo -cq
+visudo -f=
+visudo: program
+vmstat --active
+vmstat --disk
+vmstat --stats
+vmstat --timestamp
+vmstat --unit=
+vmstat --wide
+vmstat -S=
+vmstat -adsnwtDS
+vmstat -m
+vmstat -p=
+vmstat: program
+w -hsfoiupc
+w: program
+wait -fn
+wait: program
+wall: program
+wc --bytes
+wc --chars
+wc --lines
+wc --max-line-length
+wc --total=
+wc --words
+wc -clmwL
+wc: program
+wg: program
+wg: read 
+wg: read show
+wg: read show ?
+wg: read show ? public-key|listen-port|fwmark|peers|endpoints|allowed-ips|latest-handshakes|transfer|persistent-keepalive
+wget --body-data=
+wget --body-file=
+wget --header=
+wget --max-redirect=
+wget --method=
+wget --no-check-certificate
+wget --no-verbose
+wget --output-document=
+wget --post-data=
+wget --post-file=
+wget --quiet
+wget --server-response
+wget --spider
+wget --timeout=
+wget --tries=
+wget --user-agent=
+wget --verbose
+wget --wait=
+wget -46qSvc
+wget -O=
+wget -T=
+wget -U=
+wget -t=
+wget -w=
+wget: program
+whereis -bms
+whereis: program
+which -a
+which: program
+who --all
+who --boot
+who --count
+who --login
+who --runlevel
+who -abdHlmpqrstTu
+who: program
+whoami: program
+whois -H
+whois -h=
+whois -p=
+whois: program
+wipefs: program
+xfs_growfs: program
+xfs_info: program
+xfs_repair -nv
+xfs_repair: program
+xmllint --dtdvalid=
+xmllint --format
+xmllint --html
+xmllint --noblanks
+xmllint --noout
+xmllint --recover
+xmllint --relaxng=
+xmllint --schema=
+xmllint --valid
+xmllint --version
+xmllint --xpath=
+xmllint: program
+xz --decompress
+xz --list
+xz --stdout
+xz --test
+xz -cdtlkv
+xz: program
+xzcat -fq
+xzcat: program
+yes: program
+yum --all
+yum --assumeno
+yum --available
+yum --cacheonly
+yum --extras
+yum --installed
+yum --list
+yum --obsoletes
+yum --provides
+yum --quiet
+yum --recent
+yum --requires
+yum --showduplicates
+yum --updates
+yum --upgrades
+yum --whatprovides=
+yum --whatrequires=
+yum -qCy
+yum -qvylC
+yum: program
+yum: read alias list
+yum: read check
+yum: read check-update
+yum: read deplist
+yum: read group info
+yum: read group list
+yum: read group summary
+yum: read help
+yum: read history info
+yum: read history list
+yum: read history summary
+yum: read history userinstalled
+yum: read info
+yum: read list
+yum: read module info
+yum: read module list
+yum: read module provides
+yum: read provides
+yum: read repo info
+yum: read repo list
+yum: read repoinfo
+yum: read repolist
+yum: read repoquery
+yum: read search
+yum: read updateinfo
+yum: read version
+yum: read whatprovides
+zcat -fq
+zcat: program
+zdump -c=
+zdump -vVi
+zdump: program
+zfs -Hprv
+zfs -o=
+zfs -s=
+zfs -t=
+zfs: program
+zfs: read 
+zfs: read list|get|holds|userspace|groupspace|projectspace|diff|help *
+zfs: read version
+zgrep #
+zgrep -A=
+zgrep -B=
+zgrep -C=
+zgrep -EFiwxvclLnHhoqs
+zgrep -e=
+zgrep -f=
+zgrep -m=
+zgrep: program
+zip: program
+zless: program
+zmore: program
+zpool -Hpvx
+zpool -o=
+zpool: program
+zpool: read 
+zpool: read import
+zpool: read list|status|get|iostat|history|events|help *
+zpool: read version
+zstd --decompress
+zstd --list
+zstd --stdout
+zstd --test
+zstd -cdtlkv
+zstd: program
+zstdcat -fq
+zstdcat: program
+zypper --details
+zypper --dry-run
+zypper --installed-only
+zypper --no-refresh
+zypper --non-interactive
+zypper --type=
+zypper --uninstalled-only
+zypper --xmlout
+zypper -isux
+zypper -nq
+zypper -t=
+zypper: program
+zypper: read if
+zypper: read info
+zypper: read list-updates
+zypper: read ll
+zypper: read locks
+zypper: read lp
+zypper: read lr
+zypper: read lu
+zypper: read pa
+zypper: read packages
+zypper: read patch-check
+zypper: read patches
+zypper: read patterns
+zypper: read pchk
+zypper: read pd
+zypper: read products
+zypper: read pt
+zypper: read repos
+zypper: read se
+zypper: read search
+zypper: read what-provides
+zypper: read wp

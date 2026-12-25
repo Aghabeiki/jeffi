@@ -43,7 +43,7 @@ describe("the daily limit field", () => {
 });
 
 const chatModels: ChatModels = {
-	default: { provider: "a", modelId: "big", name: "Big", ready: true },
+	default: { provider: "a", modelId: "big", name: "Big", ready: true, image: true },
 	catalog: [
 		{ provider: "a", providerLabel: "A", id: "big", name: "Big", contextWindow: 1, reasoning: true, thinkingLevels: ["low", "high"] },
 		{ provider: "a", providerLabel: "A", id: "small", name: "Small", contextWindow: 1, reasoning: false, thinkingLevels: [] },

@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import react from "@vitejs/plugin-react";
+import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
 // Slow MockServer simulations; `unit` is the exact complement so no test file is orphaned.
@@ -11,11 +13,20 @@ const INTEGRATION_TESTS = [
 	"src/components/settings/prompt.test.ts",
 ];
 
+/** The web app's files are served to browsers, so the licenses of what is in them are too (Settings links to it). */
+const notices = (): Plugin => ({
+	name: "jeffi-third-party-notices",
+	apply: "build",
+	generateBundle() {
+		this.emitFile({ type: "asset", fileName: "third-party-notices.txt", source: readFileSync(new URL("../../THIRD_PARTY_NOTICES.md", import.meta.url), "utf8") });
+	},
+});
+
 const agent = process.env.AGENT_URL ?? "http://127.0.0.1:7420"; // the server's default port
 
 export default defineConfig({
 	base: "./",
-	plugins: [react()],
+	plugins: [react(), notices()],
 	server: {
 		host: true,
 		proxy: {

@@ -49,6 +49,7 @@ import { ConversationHub } from "./hub.ts";
 import { watchApplets } from "../applets/api.ts";
 import { AppletHaRoutes } from "../applets/ha-http.ts";
 import { createHttpHandler } from "./http.ts";
+import { AttachmentStaging } from "./attachments.ts";
 import type { Actor } from "../auth/store.ts";
 import { cookieIdentity, ingressIdentity } from "./upgrade-identity.ts";
 import { json } from "./static.ts";
@@ -63,7 +64,7 @@ import { DataExport } from "../store/data-export.ts";
 import { DataImport } from "../store/data-import.ts";
 import { restartServer } from "./data-import-file.ts";
 
-export const VERSION = "1.0.0";
+export const VERSION = "1.1.0";
 const MAX_FRAME_BYTES = 1024 * 1024;
 /** Quiet time after the last terminal session ends before the packages are reloaded. */
 const TERMINAL_REFRESH_DEBOUNCE_MS = 500;
@@ -118,6 +119,7 @@ export class ApiServer {
 	readonly #unsubscribe: (() => void)[] = [];
 	readonly #startedAt = Date.now();
 	readonly #homes = new Map<number, Promise<string>>();
+	readonly #attachments = new AttachmentStaging();
 	#terminalRefresh: ReturnType<typeof setTimeout> | undefined;
 	#modelReady = false;
 	readonly #heartbeat: ReturnType<typeof setInterval>;
@@ -149,6 +151,8 @@ export class ApiServer {
 		this.#unsubscribe.push(() => appletsHa.close());
 		const handle = createHttpHandler({
 			runtime: this.#runtime,
+			attachments: this.#attachments,
+			mayOpen: (actor, id) => this.#mayOpen(actor, id),
 			appletsHa,
 			notify: this.#notify,
 			auth: this.#auth,
@@ -507,6 +511,7 @@ export class ApiServer {
 					this.#modelReady = (await this.#runtime.modelReady()).ready;
 				},
 				actor: () => this.#actorFor(client),
+				attachments: this.#attachments,
 				approvalActor: () => this.#approvalActor(client),
 				ensureModelReady: (conversation) => this.#ensureModelReady(client, conversation.id as number),
 				conversation: (id) => this.#conversation(client, id),

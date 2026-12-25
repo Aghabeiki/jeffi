@@ -23,6 +23,7 @@ import { arr, bool, num, obj, opt, str } from "@earendil-works/pi-schema";
 import { createTwoFilesPatch } from "diff";
 import { vaultCredential } from "../config/index.ts";
 import type { HostManager, Identity } from "../hosts/manager.ts";
+import { BASIC_SHELL_NOTE, PlainShellEnv } from "../hosts/plain-shell.ts";
 import { CALL_MEMO } from "../approvals/call-context.ts";
 
 /** Default bash timeout, so a forgotten `tail -f` cannot hold a call forever. */
@@ -115,7 +116,8 @@ export function createHostTools(hosts: HostManager): ToolRegistration[] {
 		replay: "unsafe",
 		async execute(args, api, context) {
 			const { host, credential: _credential, ...rest } = args;
-			const { result } = await onHost(hosts, bashBase, host, { ...rest, timeout: rest.timeout ?? DEFAULT_BASH_TIMEOUT_S }, api, context);
+			const { result, env } = await onHost(hosts, bashBase, host, { ...rest, timeout: rest.timeout ?? DEFAULT_BASH_TIMEOUT_S }, api, context);
+			if (env instanceof PlainShellEnv) api.diagnostic({ severity: "info", code: "basic_shell", message: BASIC_SHELL_NOTE });
 			const exitCode = (result as ToolExecutionResult).structuredOutput as { exitCode?: number } | undefined;
 			return withHostDetails(result, host, typeof exitCode?.exitCode === "number" ? { exitCode: exitCode.exitCode } : {});
 		},

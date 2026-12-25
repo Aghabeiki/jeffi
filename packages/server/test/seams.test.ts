@@ -8,6 +8,7 @@ import { join } from "node:path";
 import type { ApprovalRequest, Item, ServerFrame, VaultStatus, RoleFields } from "@jeffi/shared/protocol";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { type FauxResponseFactory, fauxProvider } from "@earendil-works/pi-ai/providers/faux";
+import { getCurrentSystemPrompt } from "@earendil-works/pi-ai/utils/transcript";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { AgentDoc, type ConversationId } from "@earendil-works/pi-durable";
 import { afterEach, describe, expect, it } from "vitest";
@@ -263,6 +264,7 @@ const TOOL_CLASSES: Record<string, { class: string; args?: Record<string, unknow
 	memory_save: { class: "read" },
 	memory_forget: { class: "read" },
 	episode_recall: { class: "read" },
+	show: { class: "read" },
 	skill_read: { class: "read" },
 	incident_record: { class: "read" },
 	applet_draft: { class: "read" },
@@ -353,14 +355,8 @@ async function systemOf(b: Booted, id: string): Promise<string> {
 	const view = await (await b.app.runtime.conversation(id))!.watch(BACKGROUND_CONTEXT);
 	const entries = view.value.entries.filter((e) => e.kind === "pi.system");
 	await view.stop();
-	const texts: string[] = [];
-	const walk = (v: unknown): void => {
-		if (typeof v === "string") texts.push(v);
-		else if (Array.isArray(v)) v.forEach(walk);
-		else if (v !== null && typeof v === "object") Object.values(v).forEach(walk);
-	};
-	for (const e of entries) walk((e as { model?: unknown }).model ?? e);
-	return texts.filter((t) => t.includes("<")).join("\n");
+	// The prompt only: the same messages also carry the tools' declarations.
+	return getCurrentSystemPrompt(entries.flatMap((e) => e.model ?? []));
 }
 
 describe("system prompt", () => {

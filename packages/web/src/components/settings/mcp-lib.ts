@@ -54,6 +54,8 @@ export interface EditorState {
 	oauthClearSecret: boolean;
 	oauthScope: string;
 	oauthMetadataUrl: string;
+	/** A saved server's address, command and arguments as the form first showed them: a field left so is not sent. */
+	shown?: { url: string; command: string; args: string };
 }
 
 /** Tool trust choices, in the order shown (Settings → MCP servers: the editor and each owner-added server's row). */
@@ -88,6 +90,7 @@ export function draftFromView(server: McpServerView): EditorState {
 		url: server.url ?? "",
 		command: server.command ?? "",
 		args: (server.args ?? []).join(" "),
+		shown: { url: server.url ?? "", command: server.command ?? "", args: (server.args ?? []).join(" ") },
 		auth: server.auth === "oauth" ? "oauth" : headers.length === 0 ? "none" : onlyAuthorization ? "bearer" : "custom",
 		token: "",
 		headers,
@@ -169,14 +172,18 @@ export function oauthDraft(state: EditorState, saved: boolean): McpOAuthConfigDr
 export function editorToDraft(state: EditorState, previousName?: string): McpServerDraft {
 	const name = state.name.trim();
 	const fromSource = state.transport === "stdio" && state.program === "source";
+	// An untouched field is left out, which keeps what is stored: the view hides what is secret in it.
+	const url = state.url === state.shown?.url ? {} : { url: state.url.trim() };
+	const command = state.command === state.shown?.command ? {} : { command: state.command.trim() };
+	const args = state.args === state.shown?.args ? {} : { args: state.args.split(/\s+/).filter(Boolean) };
 	return {
 		name,
 		transport: state.transport,
 		...(state.transport === "http"
-			? { url: state.url.trim(), headers: headersForAuth(state), auth: wireAuth(state.auth), ...(state.auth === "oauth" ? { oauth: oauthDraft(state, previousName !== undefined) } : {}) }
+			? { ...url, headers: headersForAuth(state), auth: wireAuth(state.auth), ...(state.auth === "oauth" ? { oauth: oauthDraft(state, previousName !== undefined) } : {}) }
 			: fromSource
 				? { source: sourceSpec(state), ...(state.bin.trim() !== "" ? { command: state.bin.trim() } : {}), env: pairsToRecord(state.env) }
-				: { command: state.command.trim(), args: state.args.split(/\s+/).filter(Boolean), env: pairsToRecord(state.env) }),
+				: { ...command, ...args, env: pairsToRecord(state.env) }),
 		enabled: state.enabled,
 		trust: state.trust,
 		...(previousName !== undefined ? { previousName } : {}),

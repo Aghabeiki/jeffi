@@ -83,7 +83,7 @@ export function ApprovalBatchPrompt({ approvals, active }: { approvals: readonly
 		() =>
 			send(async () => {
 				if (!trustable) return undefined;
-				const saved = await ctl.mcpSetTrust(trustable, "readonly-hints");
+				const saved = await ctl.mcpSetTrust(trustable.name, "readonly-hints");
 				return saved.ok ? answer("allow_conversation") : saved;
 			}),
 		[send, ctl, trustable, answer],

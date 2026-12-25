@@ -56,7 +56,7 @@ describe("Rewind on a message", () => {
 });
 
 describe("Controller.conversationCopy", () => {
-	const answering = (answer: { ok: true; data: { conversationId: string; text?: string } } | { ok: false; error: string }) => {
+	const answering = (answer: { ok: true; data: { conversationId: string; text?: string; attachments?: object[] } } | { ok: false; error: string }) => {
 		const ctl = new Controller({ createSocket: () => { throw new Error("no socket in this test"); } });
 		ctl.store.dispatch({ type: "select", conversationId: "7" });
 		vi.spyOn(ctl.client, "subscribe").mockImplementation(() => undefined);
@@ -78,6 +78,14 @@ describe("Controller.conversationCopy", () => {
 		expect(request).toHaveBeenCalledWith({ type: "conversation_rewind", conversationId: "7", entryId: "40" }, 60_000);
 		expect(ctl.state.currentId).toBe("9");
 		expect(ctl.state.applets.prefill).toEqual({ conversationId: "9", text: "turn off the kitchen" });
+	});
+
+	it("rewinds a message with files: they wait with its text, a picture previewed from where it was sent", async () => {
+		const picture = { id: "u1", kind: "image", name: "p.png", size: 1 };
+		const notes = { id: "u2", kind: "text", name: "n.txt", size: 1 };
+		const { ctl } = answering({ ok: true, data: { conversationId: "9", text: "look", attachments: [picture, notes] } });
+		await ctl.conversationCopy("7", "40");
+		expect(ctl.state.applets.prefill?.attachments).toEqual([{ ...picture, preview: "/api/attachments/7/40/0" }, notes]);
 	});
 
 	it("stays where it is when the server refuses", async () => {

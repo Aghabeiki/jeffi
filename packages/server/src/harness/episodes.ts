@@ -10,6 +10,7 @@ import { EPISODE_CATEGORIES } from "@jeffi/shared/protocol";
 import type { Message, Models } from "@earendil-works/pi-ai";
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/chord/context";
 import { type Conversation, type ConversationId, type Cursor, type EntryId, type EntryRecord, type Harness, InboxDoc, LiveDoc, type ModelRef, ResetEntry } from "@earendil-works/pi-durable";
+import { attachmentsOf, fileAt, typedContent } from "../api/attachments.ts";
 import { textOf } from "../api/mapping.ts";
 import { capUtf8Bytes } from "../memory/memory-fields.ts";
 import type { EpisodeRecallHooks } from "../memory/tools.ts";
@@ -62,21 +63,26 @@ export interface EpisodeServiceOptions {
 
 type Held = { tail: number; at: number; failed?: boolean; curation?: Curation };
 const refuse = (reason: string): FoldAckData => ({ folded: false, reason });
-const oneLine = (text: string, max: number) => text.replace(/\s+/g, " ").trim().slice(0, max);
+const oneLine = (text: string, max: number) => text.replace(/[\s\u0085]+/g, " ").trim().slice(0, max);
 const stripEpisodesTag = (text: string) => text.replace(/<\/?episodes\b[^>]*>/gi, "");
 const day = (at: number) => new Date(at).toISOString().slice(0, 10);
 const isUser = (entry: EntryRecord) => entry.model?.[0]?.role === "user";
 const isAnswer = (entry: EntryRecord) =>
 	entry.model?.[0]?.role === "assistant" && !["aborted", "error"].includes((entry.model[0] as { stopReason?: string }).stopReason ?? "");
 
-/** `[User]`, `[Assistant]` and compact `[Tool <name>]` lines, masked and redacted BEFORE any per-line or total truncation. */
+/** `[User]`, `[Assistant]`, and compact `[File <name>]` and `[Tool <name>]` lines, masked and redacted BEFORE any per-line or total truncation. */
 function formatEntries(entries: readonly EntryRecord[], redact: (text: string) => string, max: number): string {
 	const lines: string[] = [];
 	for (const entry of entries) {
 		const message = entry.model?.[0] as Message | undefined;
 		if (message?.role === "user") {
 			const label = entry.kind === "pi.compaction" ? "Summary" : entry.kind === ResetEntry.kind ? "Handoff" : "User";
-			lines.push(`[${label}] ${redact(textOf(message.content))}`);
+			lines.push(`[${label}] ${redact(textOf(typedContent(message.content, entry.data)))}`);
+			// A file is cut to one line, as tool output is: it can neither pose as a line of the chat nor crowd it out.
+			for (const [i, file] of attachmentsOf(entry.data).entries()) {
+				const body = file.kind === "image" ? "[image]" : oneLine(redact(fileAt(message.content, entry.data, i)?.bytes.toString() ?? ""), 300);
+				lines.push(`[File ${file.name}] ${body}`);
+			}
 		} else if (message?.role === "assistant") {
 			const text = redact(textOf(message.content.filter((b) => b.type === "text")));
 			if (text.trim() !== "") lines.push(`[Assistant] ${text}`);

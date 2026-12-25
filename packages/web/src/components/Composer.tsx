@@ -2,10 +2,12 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { useAppState, useController } from "../hooks.ts";
 import { nextPrefill, type Prefilled } from "./applets/applets-lib.ts";
 import { keyConsumed } from "../lib/focus.ts";
-import { composerSendable, foldToast, isKnownSlash, parseSlash, slashCommandsFor, slashMatches } from "../lib/slash.ts";
+import { composerSendable, foldToast, isCommand, isKnownSlash, parseSlash, slashCommandsFor, slashMatches } from "../lib/slash.ts";
 import { useAuth } from "../state/auth.ts";
 import { isCurrentPrimary, runAccess } from "../state/store.ts";
-import { ModelGone } from "./ChatModel.tsx";
+import { AttachButton, AttachChips, useFileDrop } from "./attachments/AttachControls.tsx";
+import { holdsSend, pastedFiles, useAttachments } from "./attachments/useAttachments.ts";
+import { ModelGone, useChatSeesPictures } from "./ChatModel.tsx";
 import { ComposerHints } from "./ComposerHints.tsx";
 import { ComposerQueue } from "./ComposerQueue.tsx";
 import { ComposerVisibility } from "./ComposerVisibility.tsx";
@@ -47,14 +49,25 @@ export function Composer({ actions, inputRef }: { actions: ComposerActions; inpu
 	const [popupSel, setPopupSel] = useState(0);
 	const [popupDismissed, setPopupDismissed] = useState(false);
 	const { history, remember } = useComposerHistory(auth.user?.userId);
-	const prefill = useAppState((s) => (s.applets.prefill?.conversationId === s.currentId ? s.applets.prefill?.text : undefined));
+	const prefill = useAppState((s) => (s.applets.prefill?.conversationId === s.currentId ? s.applets.prefill : undefined));
+	const currentId = useAppState((s) => s.currentId);
+	const toast = actions.toast;
+	const { chips, add, restore, remove, sent } = useAttachments(currentId, toast);
+	const sees = useChatSeesPictures();
+	// Pictures already in the chat that the model picked now cannot see: it is told they were left out, and so is the person.
+	const unseen = useAppState((s) => !sees && (s.conv?.items.some((i) => i.type === "user" && i.attachments?.some((a) => a.kind === "image")) ?? false));
 	const prefilled = useRef<Prefilled | undefined>(undefined);
 	const listId = useId();
 	const busy = status === "running" || status === "waiting_approval";
 	const { stop: mayStop, steer: maySteer } = runAccess(runOwner, auth.role);
 	// Someone else's turn is running in this shared chat: the server refuses a message into it, so none is offered.
 	const locked = busy && !maySteer;
-	const sendable = composerSendable(text, locked, commands);
+	const covered = useAppState((s) => s.applets.page !== undefined);
+	const dropping = useFileDrop(add, hasConv && !locked, covered);
+	const ready = chips.flatMap((c) => c.uploaded ?? []);
+	const held = holdsSend(chips, sees);
+	// A command takes no files with it, so they do not hold it back.
+	const sendable = isCommand(text, commands) || (!held && (composerSendable(text, locked, commands) || (ready.length > 0 && !locked)));
 
 	const matches = popupDismissed ? [] : slashMatches(text, commands);
 	const popupOpen = matches.length > 0;
@@ -68,8 +81,9 @@ export function Composer({ actions, inputRef }: { actions: ComposerActions; inpu
 	// A second one replaces the first if that was left as it was.
 	useEffect(() => {
 		if (prefill === undefined) return;
-		prefilled.current = nextPrefill(text, prefilled.current, prefill);
+		prefilled.current = nextPrefill(text, prefilled.current, prefill.text);
 		setText(prefilled.current.text);
+		if (prefill.attachments) restore(prefill.conversationId, prefill.attachments);
 		ctl.applets.prefillTaken();
 		requestAnimationFrame(() => inputRef.current?.focus());
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -139,7 +153,7 @@ export function Composer({ actions, inputRef }: { actions: ComposerActions; inpu
 
 	const send = useCallback(() => {
 		const t = text.trim();
-		if (!t || !hasConv) return;
+		if ((!t && ready.length === 0) || !hasConv) return;
 		const slash = parseSlash(t);
 		if (slash && isKnownSlash(slash.name, commands)) {
 			remember(t);
@@ -151,16 +165,18 @@ export function Composer({ actions, inputRef }: { actions: ComposerActions; inpu
 			actions.toast(`Unknown command /${slash.name} — type / to see commands`, "error");
 			return;
 		}
+		if (held) return;
 		if (locked) {
 			actions.toast("Someone else's turn is running in this chat. You can write once it finishes.");
 			return;
 		}
-		remember(t);
+		if (t) remember(t);
 		sentAt.current = Date.now();
-		ctl.submit(t, busy && steer ? "steer" : "follow_up");
+		ctl.submit(t, busy && steer ? "steer" : "follow_up", ready);
+		sent();
 		setText("");
 		setPopupDismissed(false);
-	}, [text, hasConv, remember, runSlash, actions, ctl, busy, steer, commands, locked]);
+	}, [text, hasConv, remember, runSlash, actions, ctl, busy, steer, commands, locked, ready, held, sent]);
 
 	const complete = (index: number, execute: boolean) => {
 		const c = matches[index];
@@ -267,7 +283,21 @@ export function Composer({ actions, inputRef }: { actions: ComposerActions; inpu
 			{popupOpen && <SlashPopup id={listId} matches={matches} selected={popupSel} onPick={(i) => complete(i, true)} onHover={setPopupSel} />}
 			<ComposerVisibility toast={actions.toast} />
 			<ModelGone />
-			<div data-tour="composer" className={`composer ${busy ? "composer-busy" : ""} ${!connected ? "composer-offline" : ""}`}>
+			{unseen && (
+				<div className="model-gone" role="status">
+					This model cannot see pictures. The ones earlier in this chat are left out.
+				</div>
+			)}
+			<AttachChips
+				chips={chips}
+				blind={!sees}
+				onRemove={(key) => {
+					remove(key);
+					// The button just went: focus returns to the input. On a touch screen that would raise the keyboard.
+					if (!coarse) inputRef.current?.focus();
+				}}
+			/>
+			<div data-tour="composer" className={`composer ${busy ? "composer-busy" : ""} ${!connected ? "composer-offline" : ""} ${dropping ? "composer-drop" : ""}`}>
 				<span className="caret composer-caret" aria-hidden="true">
 					&gt;
 				</span>
@@ -291,7 +321,14 @@ export function Composer({ actions, inputRef }: { actions: ComposerActions; inpu
 						else if (/^\/[\w-]*$/.test(e.target.value)) setPopupDismissed(false);
 					}}
 					onKeyDown={onKeyDown}
+					onPaste={(e) => {
+						const files = pastedFiles(e.clipboardData);
+						if (files.length === 0 || locked) return;
+						e.preventDefault();
+						add(files);
+					}}
 				/>
+				<AttachButton onFiles={add} disabled={!hasConv || locked} />
 				{/* While busy, Stop and Send are two keyed buttons in fixed slots (Send rightmost, never unmounted), so a
 				    double-tap on Send can never land on Stop; preventDefault on mousedown keeps the textarea (and the phone
 				    keyboard) focused. */}

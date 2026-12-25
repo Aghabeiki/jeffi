@@ -1,0 +1,210 @@
+/* The icon of the open chat (LiveMark.tsx). Only transform and opacity move; a part may reach outside the box, which never changes. */
+.live-mark {
+	position: relative;
+	display: block;
+	flex: none;
+	width: 28px;
+	height: 28px;
+	margin-block: -2px;
+	pointer-events: none;
+}
+
+.live-mark svg,
+.lm-body {
+	position: absolute;
+	inset: 0;
+	display: block;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+}
+
+.lm-teal,
+.lm-dot,
+.lm-puff {
+	fill: var(--mark-shell);
+}
+
+.lm-ink {
+	fill: var(--mark-ink);
+}
+
+.lm-line {
+	fill: none;
+	stroke: var(--mark-ink);
+	stroke-width: 6.5;
+	stroke-linecap: round;
+}
+
+.lm-window {
+	fill: var(--mark-window);
+}
+
+.lm-fire {
+	fill: var(--mark-fire);
+}
+
+[data-mood="long"] .lm-window,
+[data-mood="long"] .lm-puff {
+	fill: var(--mark-hot);
+}
+
+[data-mood="long"] .lm-fire {
+	fill: var(--mark-hot-fire);
+}
+
+[data-mood="failed"] .lm-window {
+	fill: var(--mark-cold);
+}
+
+/* The signs: a disc with a mark on it. */
+.lm-call {
+	fill: var(--mark-call);
+}
+
+.lm-tick {
+	fill: var(--mark-done);
+}
+
+.lm-call path,
+.lm-tick path {
+	fill: none;
+	stroke: var(--mark-on);
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.lm-call circle:last-child {
+	fill: var(--mark-on);
+}
+
+/* The origins are the drawing's own points on its 128 grid. */
+.lm-eyes {
+	transform-origin: 49.22% 56.25%;
+}
+
+.lm-fire {
+	transform-origin: 49.22% 75.78%;
+}
+
+.lm-puff {
+	transform-origin: 78.91% 10.94%;
+}
+
+.lm-call {
+	transform-origin: 80.47% 15.63%;
+}
+
+.lm-body {
+	transform-origin: 49.22% 96.88%;
+}
+
+[data-mood="idle"] .lm-eyes {
+	animation: lm-blink 6s linear infinite;
+}
+
+[data-mood="working"] .lm-eyes,
+[data-mood="long"] .lm-eyes {
+	animation: lm-look 2.8s ease-in-out infinite;
+}
+
+[data-mood="working"] .lm-fire {
+	animation: lm-fire 1.3s ease-in-out infinite;
+}
+
+[data-mood="long"] .lm-fire {
+	animation: lm-fire 0.7s ease-in-out infinite;
+}
+
+[data-mood="working"] .lm-puff {
+	animation: lm-puff 2.4s linear infinite;
+}
+
+[data-mood="long"] .lm-puff {
+	animation: lm-puff 1.2s linear infinite;
+}
+
+[data-mood="working"] .lm-second {
+	animation-delay: -1.2s;
+}
+
+[data-mood="long"] .lm-second {
+	animation-delay: -0.6s;
+}
+
+[data-mood="waiting"] .lm-body {
+	animation: lm-hop 1.5s ease-in-out infinite;
+}
+
+[data-mood="waiting"] .lm-call {
+	animation: lm-call 1.5s ease-in-out infinite;
+}
+
+@keyframes lm-blink {
+	0%,
+	95%,
+	100% {
+		transform: none;
+	}
+	97.5% {
+		transform: scaleY(0.1);
+	}
+}
+
+@keyframes lm-look {
+	0%,
+	100% {
+		transform: translateX(-5.47%);
+	}
+	50% {
+		transform: translateX(5.47%);
+	}
+}
+
+@keyframes lm-fire {
+	50% {
+		transform: scaleY(1.35);
+	}
+}
+
+@keyframes lm-puff {
+	0% {
+		opacity: 0;
+		transform: translate(-4.69%, 9.38%) scale(0.4);
+	}
+	35% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+		transform: translate(9.38%, -9.38%) scale(1.5);
+	}
+}
+
+@keyframes lm-hop {
+	0%,
+	60%,
+	100% {
+		transform: none;
+	}
+	30% {
+		transform: translateY(-4.69%);
+	}
+}
+
+@keyframes lm-call {
+	0%,
+	60%,
+	100% {
+		transform: none;
+	}
+	30% {
+		transform: scale(1.18);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.live-mark * {
+		animation: none !important;
+	}
+}

@@ -6,6 +6,7 @@ import { defineConfig } from "vitest/config";
 export const UNIT_TESTS = [
 	"test/guard/**/*.test.ts",
 	"test/applets-api-unit.test.ts",
+	"test/attachments-unit.test.ts",
 	"test/applets-calls-unit.test.ts",
 	"test/applets-ha-unit.test.ts",
 	"test/applets-personal-unit.test.ts",
@@ -32,6 +33,9 @@ export const UNIT_TESTS = [
 	"test/approvals-live.test.ts",
 	"test/git-fetch-unit.test.ts",
 	"test/hosts-pool-unit.test.ts",
+	"test/hosts-plain-shell-unit.test.ts",
+	"test/approvals-refusal-unit.test.ts",
+	"test/third-party-notices-unit.test.ts",
 	"test/hosts-key-trust-unit.test.ts",
 	"test/browser-auto-backend-unit.test.ts",
 	"test/vault-runtime-root-unit.test.ts",
@@ -79,6 +83,7 @@ export const UNIT_TESTS = [
 	"test/diagnostics-unit.test.ts",
 	"test/data-export-unit.test.ts",
 	"test/data-import-unit.test.ts",
+	"test/drawing-unit.test.ts",
 ];
 
 export default defineConfig({

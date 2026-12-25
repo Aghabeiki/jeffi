@@ -52,6 +52,8 @@ Jeffi restarts, and everyone signs in again.
 - **Six native Home Assistant tools:** `ha_entities`, `ha_history`, `ha_trace`, `ha_control`, `ha_camera_snapshot`
   and `ha_config`. Every `ha_config` change records the state before it, shows a diff, and offers a one-tap
   **Undo** in the chat card.
+- **Photos, files and drawings.** Attach photos and text files to a message. Jeffi can draw charts and tables in the
+  chat.
 - **Assist voice.** The custom integration in `deploy/ha-custom-component/custom_components/jeffi` makes
   Jeffi a conversation agent for Assist. Voice satellites run scoped to their own room, and a request that needs
   approval is handed to your phone as an actionable `notify.mobile_app_*` notification (Voice → Phone).
@@ -60,6 +62,10 @@ Jeffi restarts, and everyone signs in again.
   reading via the built-in `pi-web-access` MCP server, the Bitwarden vault, observability sources, and a remote browser
   behind the gatekeeper (see below). Every admin and household member can connect their own OAuth accounts under
   **Settings → Account → Connected services**.
+- **Servers, plainly.** Only simple, known commands run without asking; others ask or are refused. A Linux machine whose
+  processor has no helper takes commands over plain SSH.
+- **Sharing and deleting.** An admin can open an MCP server to household chats; members then use its stored login.
+  Deleting a chat removes its text from the database file, and Jeffi pauses shortly while it does.
 
 ## Applets
 

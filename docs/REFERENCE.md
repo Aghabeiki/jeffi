@@ -175,7 +175,7 @@ Deploy is the image plus the data volume (plus the gatekeeper): no config volume
 Swarm secret; the compose file sets nothing but the volumes and the port. Updating is pulling the new image: the settings database migrates itself.
 The image runs `node packages/server/src/main.ts` as the non-root `node` user, listens on 7420 inside the
 container (published on `127.0.0.1:7420` by the compose file), and has a `HEALTHCHECK` on `/api/health`. It
-contains the OpenSSH client tools, a pinned Bitwarden CLI (`bw`, `BW_CLI_VERSION` build arg) for the vault (with
+contains the OpenSSH client tools, a pinned Bitwarden CLI (`bw`, the open-source build, `BW_CLI_VERSION` build arg) for the vault (with
 its app data on `/data/bw` so a login survives restarts), `uv` for Python MCP packages (`UV_PYTHON_INSTALL_DIR=/data/mcp/python`),
 and the pinned `pi-web-access` MCP server under `/opt/pi-web-access` so web tools start offline without downloading from npm at boot:
 
@@ -299,6 +299,15 @@ else gets a markdown answer. Without the env flag the scripted model does not ex
   notes) or remove it (that forgets its host key). The agent has no tool to add, edit or remove hosts, and unattended
   runs never make a first contact. A host whose system or CPU the server's remote tools cannot run on is reported as
   `unsupported platform: <uname -a>`.
+
+  One exception: a **Linux machine on another processor** (for example a MIPS access point) whose login works is
+  connected over plain SSH, and takes **commands only**. `bash` runs each command through the machine's own `/bin/sh`
+  (busybox `ash` on OpenWrt); it needs `setsid`, `head`, `cat` and `read -t` there (`dash` has none, so such a machine
+  stays unsupported). `read`, `write`, `edit` and `ls`, `vault_sudo` and MCP servers do not work on it. Commands that
+  `sh` would read differently from bash (`[[ ]]`, `(( ))`, `$'…'`, `&>`, `{a,b}`, arrays, `pushd` and the like) are
+  refused, on a machine already contacted even before the approval card. At most four logins to it are under way at
+  once. A command that times out or is stopped is killed there with its children; one that moved itself into a session
+  of its own is not.
 - **Settings → Account** (sidebar): your username, change password, sign out other sessions, sign out,
   **Connected services** (per-person OAuth sign-in / sign-out for remote OAuth MCP servers; visible to admins and
   household members, never to `restricted` accounts), **Settings only** and **All your data** (below).
@@ -321,6 +330,13 @@ else gets a markdown answer. Without the env flag the scripted model does not ex
   Settings → Policy → Tools (suggested from read-only/destructive hints; destructive hints are a hard floor). A connected
   server's instructions go into the system prompt as labelled, redacted guidance (in member chats, only OAuth servers are
   included). The agent has no tool to add MCP servers.
+
+  **Available in household chats** is a switch per server, off by default, that only an admin can change. With it on,
+  everyone who can open household chats can use that server there, with its stored credentials, and approves the calls
+  they ask for themselves; tool classes, approvals and the policy are the same as everywhere. It covers typed messages in
+  household chats only: not private chats of members, restricted accounts or voice. A change applies from the next
+  message, existing chats included, and travels with the settings export (a file without it means off). Servers where
+  each person signs in do not have it.
 - **Settings → System prompt** (sidebar). Shows the exact system prompt the server sends right now, rendered from the
   same sections as the model request (inventory, notes index, runbooks, MCP guidance, vault rules, …), split into
   collapsible sections with a copy button, for the main agent, unattended runs and each sub-agent role (your own
@@ -340,6 +356,15 @@ else gets a markdown answer. Without the env flag the scripted model does not ex
   into the new chat's input, not sent; the original stays as it is. Neither undoes what the agent already did. A copy
   keeps the chat's own model, but not its standing approvals. A chat that is running, compacting, waiting for an approval
   or has queued messages has to finish first; voice and sub-agent chats can't be copied.
+- **Attachments.** The paperclip, paste, or a drop on a desktop adds up to 5 files to a message: photos and screenshots
+  (PNG, JPEG, WebP, a GIF's first frame) and text files (up to 256 KB each, 512 KB together). PDF, office files and
+  archives are refused. A sent picture opens as large as the window allows, with Save and Close. The browser shrinks a photo to 1568 pixels on its longest side, which leaves its EXIF data
+  (location included) behind; the server removes such data again and judges every file by its bytes. A sent file is part
+  of its message in `agent.sqlite`, so deleting the chat, forks, rewinds and the data export treat it like the text. It
+  is sent to the model provider you chose with the rest of the conversation; a text file is marked as data, not
+  instructions. A model that cannot see pictures refuses a new one, and is only told that earlier ones were left out.
+  Compaction summarizes text only, so afterwards the model no longer knows of a picture in the summarized part; you
+  still see it. Files not sent yet are kept in memory for at most an hour, ten per person: the oldest makes room.
 - **Idle compaction.** A chat other than Main and Home whose context is at least 40% full is compacted once its last run
   ended 65 minutes ago. Settings → General changes both numbers or turns it off. Only chats used since the last start
   count, and each gets one attempt per use.
@@ -352,11 +377,13 @@ else gets a markdown answer. Without the env flag the scripted model does not ex
   among it the calls the guard judged (commands and arguments, redacted). Refused with "Stop the run first" while it
   or a sub-agent runs, waits for an approval or has a live browser, and for Main; a bulk delete skips and names such
   chats. `agent.sqlite` runs with `secure_delete` all the time, so the deleted rows are overwritten, and so is what
-  earlier updates of them had freed; the WAL is then checkpointed and truncated. Nothing of the chat's messages, tool
-  calls or output is left in `agent.sqlite`, `-wal` or `-shm`. If another process is reading the database at that
-  moment the WAL cannot be emptied: the chat is still deleted, the audit log and the server log say so, and the WAL is
-  emptied at the next delete, stop or start that finds no reader. `VACUUM` is not run: the file does not shrink on its
-  own. Kept on purpose: incidents and notes (they may quote the chat), and in the audit log the title and the calls
+  earlier updates of them had freed. SQLite can still keep old copies in pages that are in use, so after a delete (once
+  for *Delete all archived chats*) the file is rewritten with `VACUUM` and the WAL is checkpointed and truncated.
+  Nothing of the chat's messages, tool calls or output is left in `agent.sqlite`, `-wal` or `-shm`. While `VACUUM`
+  runs, Jeffi does nothing else: a running chat waits. This took about 0.2 s for a 30 MB file and 1.3 s for 300 MB on a
+  desktop SSD, and takes longer on slower disks. It needs free disk space of about twice the file. If it fails, or
+  another process is reading the database so the WAL cannot be emptied, the chat is still deleted, the audit log and the
+  server log say so, and it is tried again at the next delete (the WAL also at the next stop or start). Kept on purpose: incidents and notes (they may quote the chat), and in the audit log the title and the calls
   the guard judged (commands and arguments, redacted). Not reached: forks and copies of the chat (they are chats of
   their own), backups and exports made before, and what the disk itself still holds of overwritten blocks. Saved MCP
   results are not tied to a chat otherwise and are pruned by age.
@@ -378,7 +405,9 @@ else gets a markdown answer. Without the env flag the scripted model does not ex
 ### Safety model in one paragraph
 
 Every tool call goes through the guard. Chat conversations are *interactive*: reads run, writes ask on
-prod/staging, destructive/dynamic/unknown ask (so do secret reads and the calls that disable the audit trail). Unattended runs (runs nobody watches) get
+prod/staging, destructive/dynamic/unknown ask (so do secret reads and the calls that disable the audit trail). A command
+counts as a read only when its shell form, its program and its options are all known; anything else asks or is refused,
+and the reason says what is unusual. Unattended runs (runs nobody watches) get
 nothing but reads, and an `ask` becomes `deny` with a hint to propose the fix instead. A sub-agent inherits its
 parent's origin, and read-only roles always run as unattended. Tool results, web pages, search and MCP results
 reach the model as untrusted data. Secrets the daemon knows (model keys, vault values) are masked in
@@ -759,12 +788,23 @@ approve it is the protection.
   start deferred behind `tool_search` alongside specialized built-in tools (`vault_*`, `skill_read`,
   `incident_record`, `memory_forget`, `metrics_*`/`logs_query`/`monitor_status`, `mcp_output_read`), while core tools
   (`bash`, `read`, `write`, `edit`, `ls`, `hosts`, `mcp__web_access__fetch_content`, `memory_search`, `memory_save`,
-  `subagent`, plus `mcp__web_access__web_search` and `browser` when enabled) stay directly visible; once `tool_search`
+  `subagent`, `show`, plus `mcp__web_access__web_search` and `browser` when enabled) stay directly visible; once `tool_search`
   loads a tool, it
   stays directly visible in that conversation. In member-sandboxed chats, `tool_search` can only see and load the
-  person's own OAuth MCP tools and `mcp_output_read` (never admin tools, stdio
-  MCP servers or shared-credential HTTP MCP servers). Unlabelled MCP tools ask (and are refused unattended); label safe ones in Settings → Policy → Tools.
+  person's own OAuth MCP tools and `mcp_output_read` (never admin tools; stdio
+  MCP servers and shared-credential HTTP MCP servers only in a household chat, while **Available in household chats** is on). Unlabelled MCP tools ask (and are refused unattended); label safe ones in Settings → Policy → Tools.
   `host:` (start a stdio server on a managed host) is experimental and untested against a real host.
+- **Drawings.** `show` puts an SVG or HTML+CSS drawing (at most 40 KB, no scripts) into the chat. An SVG's box follows
+  its `viewBox`; an HTML drawing may ask for a `height` (80 to 600 px, default 280). Maximise opens the full view, with
+  Save (an `.html` file, behind the same policy) and, on a phone held upright, Rotate. Animation is CSS only; with reduced
+  motion it shows how it ends, and a loop rests where it starts. A drawing that would be slow to draw is refused: more
+  than 5,000 elements once every reference is expanded, costly filters, very large blurs and shadows, CSS columns (every
+  `column-*` property but `column-gap` and `column-rule`) and position fallbacks, and in HTML any element that draws
+  another again (`use`, `mask`, `pattern`, `marker`, `filter`, `clipPath`). An SVG holds no HTML: `<foreignObject>` and
+  XHTML elements are refused (use `<text>` with `<tspan>` lines, or send the drawing as `html`). `data:` URLs are for
+  raster images and fonts only. It needs no approval and works for every account, but not by voice, unattended or in
+  read-only sub-agents. SVG is shown as an image and HTML in a frame with an empty `sandbox` that may load only inline style and `data:` images;
+  the app page's `frame-src 'none'` stops a link in it from going anywhere.
 - **Memory.** One unified store in `<data>/jeffi.sqlite` holding all six memory kinds:
   *owner* (who you are and what you prefer), *feedback* (how you want the agent to work), *fact* (durable facts about
   your environment the inventory does not hold) and *reference* (where to look) — each a title, a markdown body up to

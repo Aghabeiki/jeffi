@@ -24,8 +24,8 @@ function rig(present: boolean) {
 	let clock = 0;
 	const backend = new AutoBackend({
 		socket,
-		direct: () => ({ kind: "direct" }) as unknown as DirectBackend,
-		gatekeeper: () => ({ kind: "gatekeeper" }) as unknown as GatekeeperBackend,
+		direct: () => ({ kind: "direct", unavailable: async () => "no docker" }) as unknown as DirectBackend,
+		gatekeeper: () => ({ kind: "gatekeeper", unavailable: async () => undefined }) as unknown as GatekeeperBackend,
 		now: () => clock,
 	});
 	return { backend, socket, advance: (ms: number) => (clock += ms) };
@@ -45,6 +45,13 @@ describe("AutoBackend", () => {
 		advance(2_000);
 		expect(backend.kind).toBe("direct"); // this call starts the probe and still answers from the cache
 		await vi.waitFor(() => expect(backend.kind).toBe("gatekeeper"));
+	});
+
+	it("looks again before a start, so the first request after the gatekeeper came up works", async () => {
+		const { backend, socket } = rig(false);
+		expect(await backend.unavailable()).toBe("no docker");
+		writeFileSync(socket, "");
+		expect(await backend.unavailable()).toBeUndefined();
 	});
 
 	it("notices a gatekeeper that goes away", async () => {

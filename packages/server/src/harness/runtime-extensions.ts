@@ -27,6 +27,7 @@ import { observabilityConfigFrom } from "../observability/settings.ts";
 import { createObservabilityExtension } from "../observability/tools.ts";
 import { PackageManager } from "../packages/manager.ts";
 import type { SettingsStore } from "../store/settings.ts";
+import { createShowExtension } from "../tools/show.ts";
 import type { VaultRuntime } from "../vault/index.ts";
 import { InstructionsStore } from "./instructions.ts";
 import { IdleCompaction } from "./idle-compaction.ts";
@@ -63,6 +64,7 @@ export async function installExtensions(deps: ExtensionWiring) {
 	options.guard.setActorPolicy?.((id) => auth.actorById(id));
 	options.guard.setHaEntityLookup?.((entityId) => ha.entityGuardInfo(entityId));
 	options.guard.setOAuthMcpTool?.((name) => brain.mcp.isOAuthTool(name));
+	options.guard.setHouseholdMcpTool?.((name) => brain.mcp.isHouseholdTool(name));
 	registry.install(
 		createPromptExtension({
 			hosts: () => hosts.configs(),
@@ -95,6 +97,7 @@ export async function installExtensions(deps: ExtensionWiring) {
 	// The Home Assistant tools read the live bridge, undo log and accounts through `live`, set once the runtime exists.
 	registry.install(createHaExtension({ ha: () => ha, undo: () => live.runtime?.haUndo, actor: (userId) => auth.actor(userId), redact: (text) => guard.redact(text) }));
 	registry.install(createAppletExtension({ applets, ha }));
+	registry.install(createShowExtension());
 	// Installed Pi packages (src/packages): skills join the runbooks, providers Settings → Models, tools this registry
 	// slot (deferred). Loaded at boot; install/update/remove and a Settings → Packages save reload them live.
 	const packages = new PackageManager({

@@ -14,7 +14,7 @@
       "cannot_connect": "Could not reach Jeffi at that address.",
       "invalid_auth": "The integration token was refused.",
       "ha_disabled": "Home Assistant is turned off in Jeffi under Settings → Home Assistant, or no integration token is set there.",
-      "version_mismatch": "This Jeffi add-on is too old for this integration: it needs version 1.0.0 or newer. Update the add-on, then try again.",
+      "version_mismatch": "This Jeffi add-on is too old for this integration: it needs version 1.1.0 or newer. Update the add-on, then try again.",
       "invalid_url": "The URL must start with http:// or https://."
     },
     "abort": {

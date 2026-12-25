@@ -120,13 +120,16 @@ async function refreshExtensions({ models, extensionProviders }: ViewInput): Pro
 	await running;
 }
 
+/** Whether this model takes pictures; a model nobody knows is not said to be blind. */
+export const canSee = (models: ViewInput["models"], provider: string, modelId: string): boolean => models.getModel(provider, modelId)?.input.includes("image") ?? true;
+
 /** What anyone may see: each field is named, so keys, addresses and prices never travel. */
 export async function buildChatModels(input: ViewInput): Promise<ChatModels> {
 	await refreshExtensions(input);
 	const { effective, ready } = await defaultModelInfo(input);
 	const { provider, modelId } = effective;
 	return {
-		default: { provider, modelId, name: input.models.getModel(provider, modelId)?.name || modelId, ready },
+		default: { provider, modelId, name: input.models.getModel(provider, modelId)?.name || modelId, ready, image: canSee(input.models, provider, modelId) },
 		catalog: (await buildCatalog(input)).map((m) => ({
 			provider: m.provider,
 			providerLabel: m.providerLabel,
@@ -135,6 +138,7 @@ export async function buildChatModels(input: ViewInput): Promise<ChatModels> {
 			contextWindow: m.contextWindow,
 			reasoning: m.reasoning,
 			thinkingLevels: m.thinkingLevels,
+			image: m.image,
 		})),
 	};
 }

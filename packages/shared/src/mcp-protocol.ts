@@ -101,6 +101,8 @@ export interface McpServerView {
 	headers: McpSecretField[];
 	env: McpSecretField[];
 	enabled: boolean;
+	/** "Available in household chats": everyone there may use it with its stored credentials. Never for `oauth`. */
+	household?: boolean;
 	trust?: McpTrustMode;
 	status: McpServerStatus;
 	lastError?: string;
@@ -134,6 +136,7 @@ export interface McpView {
 export interface McpServerDraft {
 	name: string;
 	transport: "http" | "stdio";
+	/** `url`, `command`, `args`: an omitted one keeps what is stored (the view hides secrets in them, so never send one back). */
 	url?: string;
 	command?: string;
 	args?: string[];
@@ -195,7 +198,10 @@ export type McpClientFrame =
 	| { type: "mcp_get"; reqId?: string }
 	| { type: "mcp_save"; reqId?: string; draft: McpServerDraft }
 	| { type: "mcp_remove"; reqId?: string; name: string }
-	| { type: "mcp_enable"; reqId?: string; name: string; enabled: boolean }
+	/** Turn a saved server on or off; with `for: "household"`, its "Available in household chats" switch instead. */
+	| { type: "mcp_enable"; reqId?: string; name: string; enabled: boolean; for?: "household" }
+	/** Change only a saved server's tool trust. */
+	| { type: "mcp_trust"; reqId?: string; name: string; trust: McpTrustMode }
 	/** Connect once (not installed) and report instructions and tools: a saved server by `name`, or an unsaved `draft`. */
 	| { type: "mcp_test"; reqId?: string; name?: string; draft?: McpServerDraft }
 	/** Any signed-in admin or member: without `redirectUrl`, ack `McpSignInResult.startPath` (`paste: true` forces the loopback paste flow); with it (the pasted address the provider returned to), complete the sign-in. */
@@ -208,4 +214,4 @@ export type McpServerFrame =
 	/** To one person (never broadcast): their own connected services, after `hello` and whenever one changes. */
 	| { type: "mcp_oauth"; services: McpConnectedService[] };
 
-export const MCP_FRAME_TYPES: ReadonlySet<string> = new Set(["mcp_get", "mcp_save", "mcp_remove", "mcp_enable", "mcp_test", "mcp_signin", "mcp_signout"]);
+export const MCP_FRAME_TYPES: ReadonlySet<string> = new Set(["mcp_get", "mcp_save", "mcp_remove", "mcp_enable", "mcp_trust", "mcp_test", "mcp_signin", "mcp_signout"]);

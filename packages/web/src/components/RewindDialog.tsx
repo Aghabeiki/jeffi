@@ -2,6 +2,7 @@ import type { UserItem } from "@jeffi/shared/protocol";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useAppState, useController } from "../hooks.ts";
+import { fileNames } from "./attachments/files.ts";
 import { Dialog } from "./Overlays.tsx";
 import { copyBlocked, rewindFailed } from "./settings/prompt-lib.ts";
 
@@ -25,7 +26,7 @@ export function RewindDialog({ item, conversationId, onClose }: { item: UserItem
 	return createPortal(
 		<Dialog title="Rewind" onClose={busy ? () => undefined : onClose}>
 			<div className="delete-dialog" data-testid="rewind-dialog">
-				<p className="delete-title rewind-quote">{item.text}</p>
+				<p className="delete-title rewind-quote">{item.text || fileNames(item.attachments)}</p>
 				<p>A new chat is made from everything before this message. This chat stays as it is.</p>
 				<p>Actions already done (lights, files, commands) are not undone.</p>
 				<p className="dim small">Your message waits in the new chat's input. It is not sent.</p>

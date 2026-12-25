@@ -190,3 +190,132 @@ export function syntheticWord(value: string, origin?: Word, unresolved = false):
     get parts() { return origin && !isLiteral(origin) ? origin.parts : undefined; },
   };
 }
+
+/**
+ * The plain forms of the shell that may run without asking. Anything else is refused or asked, whatever it holds.
+ * `[[ ]]`, `<(…)`, `<<<` and the like are left out: each has a plain spelling, and /bin/sh reads them differently.
+ */
+export const READ_FORM: ReadonlySet<SyntaxNode["type"]> = new Set<SyntaxNode["type"]>([
+  "Script", "Statement", "Command", "Word", "Literal", "SingleQuoted", "DoubleQuoted", "Pipeline", "AndOr", "Redirect",
+  "Redirected", "FileDescriptor", "CommandExpansion", "SimpleExpansion", "ParameterExpansion", "ArithmeticExpansion",
+  "Assignment", "For", "If", "While", "CompoundList", "Subshell", "BraceGroup", "Negation", "Time", "HereDoc",
+  "HereDocBody", "HereDocDelimiter", "Case", "CaseItem",
+]);
+
+export interface OutsideForm {
+  /** What is unusual, in words for the person. */
+  what: string;
+  /** The plain spelling, for the agent. */
+  hint: string;
+}
+
+const outside = (what: string, hint: string): OutsideForm => ({ what, hint });
+const ARRAYS = outside("an array or `+=`", "Use plain `name=value` words.");
+const ARITHMETIC = outside("arithmetic on something that is not a plain number", "Write the number out, or use `$((…))` only on numbers the command sets itself.");
+const SPELLINGS: Partial<Record<SyntaxNode["type"], OutsideForm>> = {
+  TestCommand: outside("`[[ ]]`", "Use `[ ]`."),
+  ArithmeticCommand: outside("`(( ))`", "Use `[ ]` and `$((…))`."),
+  ArithmeticFor: outside("`for ((…))`", "Write the values out: `for i in 1 2 3`."),
+  Function: outside("a function definition", "Write the commands out where they are needed."),
+  ProcessSubstitution: outside("process substitution `<(…)`", "Use a pipe, or run the commands one by one."),
+  HereString: outside("`<<<`", "Use `echo … | command`."),
+  BraceExpansion: outside("brace expansion `{…}`", "Write the words out, or quote them."),
+  ExtendedGlob: outside("an extended glob", "Write the names out."),
+  AnsiCQuoted: outside("`$'…'` quoting", "Use plain quotes."),
+  LocaleString: outside("`$\"…\"` quoting", "Use plain quotes."),
+  Select: outside("`select`", "Write the commands out."),
+  Coproc: outside("`coproc`", "Use a plain pipe."),
+  ArrayValue: ARRAYS,
+};
+
+/**
+ * Names in `$((…))`. Bash evaluates the text of such a variable as arithmetic, and a subscript in it runs, so each must
+ * be a name this command sets to numbers and to nothing else, in any of its sources.
+ */
+export class Numbers {
+  private readonly used = new Set<string>();
+  private readonly set = new Set<string>();
+  private readonly spoiled = new Set<string>(["_"]);
+
+  assign(name: string, value: Word | undefined) {
+    this.set.add(name);
+    const parts = value?.parts;
+    const number = /^\d+$/.test(literalValue(value) ?? "") || (parts?.length === 1 && parts[0]!.type === "ArithmeticExpansion");
+    if (!number) this.spoiled.add(name);
+  }
+
+  /** A `for` name or an argument word: a command may give such a name any text (`read n`, `export n`). */
+  spoil(word: string) {
+    this.spoiled.add(word.replace(/[=[][\s\S]*$/, ""));
+  }
+
+  use(name: string) {
+    this.used.add(name);
+  }
+
+  unproven(): OutsideForm | undefined {
+    return [...this.used].some((name) => !this.set.has(name) || this.spoiled.has(name)) ? ARITHMETIC : undefined;
+  }
+}
+
+/** `~` and `~/…` are the home folder; `~name`, `~+` and `~-` are other folders. */
+const OTHER_TILDE = /(?:^|[=:])~(?![/:]|$)/;
+
+function arithmeticOutside(text: string, numbers: Numbers): OutsideForm | undefined {
+  if (!text.startsWith("$((")) return outside("`$[…]`", "Use `$((…))`.");
+  // `$i` and `i` are the same number here, once `i` is proven to be one.
+  const rest = text.slice(3, -2).replace(/\$(?=[A-Za-z_])/g, "").replace(/\b(?:\d+#\w+|0[xX][0-9a-fA-F]+|\d+)\b/g, " ").replace(/[=!<>]=/g, " ");
+  // What is left may hold names and operators; `=`, `++` and `--` would set a variable.
+  if (!/^[\w\s+\-*/%()<>!&|^~?:]*$/.test(rest) || /\+\+|--/.test(rest)) return ARITHMETIC;
+  for (const name of rest.match(/[A-Za-z_]\w*/g) ?? []) numbers.use(name);
+  return undefined;
+}
+
+/** What the form list says about one node, apart from its children. */
+function ownOutside(node: SyntaxNode, numbers: Numbers): OutsideForm | undefined {
+  if (!READ_FORM.has(node.type)) return SPELLINGS[node.type] ?? outside(`\`${node.type}\``, "Use plain commands.");
+  switch (node.type) {
+    case "Pipeline":
+      return node.operators.includes("|&") ? outside("`|&`", "Write `2>&1 |`.") : undefined;
+    case "Redirect":
+      if (node.operator === "&>" || node.operator === "&>>") return outside("`&>`", "Write `>file 2>&1`.");
+      return node.descriptor?.type === "FileDescriptorVariable" ? outside("a `{name}>` redirect", "Use a plain redirect.") : undefined;
+    case "CaseItem":
+      return node.terminator && node.terminator !== ";;" ? outside("`;&` or `;;&`", "End each case with `;;`.") : undefined;
+    case "Assignment":
+      if (node.name !== undefined) numbers.assign(node.name, node.value.type === "Word" ? node.value : undefined);
+      if (node.index !== undefined || node.append) return ARRAYS;
+      return node.value.type === "Word" && OTHER_TILDE.test(node.value.text) ? outside("`~name`", "Write the full path.") : undefined;
+    case "ParameterExpansion":
+      return node.index !== undefined || node.operation || node.prefix ? outside("`${…}` with an operator", "Use `$name`, or write the value out.") : undefined;
+    case "ArithmeticExpansion":
+      return "text" in node ? arithmeticOutside(node.text, numbers) : ARITHMETIC;
+    case "For":
+      numbers.spoil(literalValue(node.name) ?? "");
+      return undefined;
+    case "Command":
+      for (const arg of node.suffix) {
+        if (arg.type === "Word") numbers.spoil(arg.value);
+        else if (arg.type === "Assignment" && arg.name !== undefined) numbers.spoil(arg.name);
+      }
+      return undefined;
+    case "Word":
+      return OTHER_TILDE.test(node.parts === undefined ? node.text : node.parts.map((part) => (part.type === "Literal" ? part.text : "_")).join("")) ? outside("`~name`", "Write the full path.") : undefined;
+    default:
+      return undefined;
+  }
+}
+
+/** The first node of `tree` outside READ_FORM. The whole tree is read, so `numbers` sees every assignment. */
+export function firstOutsideForm(tree: SyntaxNode, numbers: Numbers): OutsideForm | undefined {
+  let first: OutsideForm | undefined;
+  const visit = (node: SyntaxNode | undefined) => {
+    if (!node) return;
+    const own = ownOutside(node, numbers);
+    first ??= own;
+    // What is inside arithmetic was read above, as text.
+    if (node.type !== "ArithmeticExpansion") for (const child of astChildren(node)) visit(child);
+  };
+  visit(tree);
+  return first;
+}

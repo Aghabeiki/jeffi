@@ -303,8 +303,6 @@ describe("Saving a saved server again", () => {
 			name: "weather",
 			previousName: "weather",
 			transport: "stdio",
-			command: "/data/mcp/installed/weather/bin/weather-mcp",
-			args: [],
 			enabled: true,
 			trust: "readonly-hints",
 			source: sourceServer.source,
@@ -312,19 +310,31 @@ describe("Saving a saved server again", () => {
 		expect(savedServerDraft(sourceServer)).not.toHaveProperty("reinstall");
 		expect(savedServerDraft(sourceServer, { reinstall: true })).toMatchObject({ reinstall: true, source: sourceServer.source });
 		const o = savedServerDraft(oauthServer, { trust: "ask" });
-		expect(o).toMatchObject({ auth: "oauth", url: "https://mcp.linear.example/mcp", trust: "ask" });
+		expect(o).toMatchObject({ auth: "oauth", trust: "ask" });
+		expect(o).not.toHaveProperty("url");
 		expect(o).not.toHaveProperty("headers");
 		expect(o).not.toHaveProperty("oauth");
 		expect(o).not.toHaveProperty("source");
 	});
 
-	it("the controller's trust change and Update use it, and a source save waits for the install", async () => {
+	it("an edit sends the address, command and arguments only when they were changed", () => {
+		const web = draftFromView({ ...oauthServer, url: "https://x.example/mcp?api_key=[REDACTED]" });
+		expect(editorToDraft(web, "linear")).not.toHaveProperty("url");
+		expect(editorToDraft({ ...web, url: "https://x.example/other" }, "linear").url).toBe("https://x.example/other");
+		const local = draftFromView({ ...sourceServer, source: undefined, command: "node", args: ["a b", "--token=[REDACTED]"] });
+		expect(editorToDraft(local, "weather")).not.toHaveProperty("command");
+		expect(editorToDraft(local, "weather")).not.toHaveProperty("args");
+		expect(editorToDraft({ ...local, args: "x  y" }, "weather").args).toEqual(["x", "y"]);
+		expect(editorToDraft({ ...local, args: "" }, "weather").args).toEqual([]);
+	});
+
+	it("the controller sends only the trust for a trust change, and a source save waits for the install", async () => {
 		const ctl = new Controller({ createSocket: () => new MockServer({}).connect() });
 		const request = vi.spyOn(ctl.client, "request").mockResolvedValue({ ok: true });
-		await ctl.mcpSetTrust(sourceServer, "readonly-hints");
-		expect(request).toHaveBeenLastCalledWith({ type: "mcp_save", draft: expect.objectContaining({ source: sourceServer.source, trust: "readonly-hints" }) }, 600_000);
-		await ctl.mcpSetTrust(oauthServer, "ask");
-		expect(request).toHaveBeenLastCalledWith({ type: "mcp_save", draft: expect.objectContaining({ auth: "oauth" }) }, 30_000);
+		await ctl.mcpSetTrust("weather", "readonly-hints");
+		expect(request).toHaveBeenLastCalledWith({ type: "mcp_trust", name: "weather", trust: "readonly-hints" }, 30_000);
+		await ctl.mcpSave(savedServerDraft(sourceServer, { reinstall: true }));
+		expect(request).toHaveBeenLastCalledWith({ type: "mcp_save", draft: expect.objectContaining({ source: sourceServer.source }) }, 600_000);
 		await ctl.mcpSignIn("linear");
 		expect(request).toHaveBeenLastCalledWith({ type: "mcp_signin", server: "linear" }, 30_000);
 		await ctl.mcpSignIn("linear", undefined, { paste: true });

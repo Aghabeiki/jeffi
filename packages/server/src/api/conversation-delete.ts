@@ -18,9 +18,11 @@
  * among it the calls the guard judged (commands and arguments, redacted).
  *
  * The connection runs with `secure_delete` all its life (harness/runtime.ts), so what earlier updates freed is already
- * overwritten, not only the rows removed here; the WAL, which still holds older page images, is then emptied. If
- * another process is reading the database that fails: it is reported (audit log, server log) and happens again at the
- * next delete, stop or start. VACUUM is not run: the file does not shrink by itself.
+ * overwritten, not only the rows removed here. SQLite can still keep old copies of rows in the unused part of pages that
+ * are in use, so once per request VACUUM rewrites the file, and then the WAL, which holds older page images, is emptied.
+ * VACUUM is synchronous: every other request and write waits for it, longer the larger the file. If it fails (a full
+ * disk), or another process is reading the database so the WAL cannot be emptied, the chats stay deleted: it is reported
+ * (audit log, server log) and happens again at the next delete (the WAL also at the next stop or start).
  */
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -97,13 +99,18 @@ export async function deleteConversations(
 	const result: DeleteChatsAck = { deleted: [], skipped: [] };
 	if (frame.allArchived === true) {
 		const targets = list.filter((c) => c.archived === true && c.kind !== "subagent" && c.id !== rootId && c.isPrimary !== true && (hooks.allow?.(c) ?? true));
-		for (const c of targets) {
-			try {
-				result.deleted.push(...(await deleteOne(runtime, list, c, hooks)));
-			} catch (error) {
-				if (!(error instanceof ConversationDeleteError)) throw error;
-				result.skipped.push({ id: c.id, title: c.title, reason: error.message });
+		try {
+			for (const c of targets) {
+				try {
+					result.deleted.push(...(await deleteOne(runtime, list, c, hooks)));
+				} catch (error) {
+					if (!(error instanceof ConversationDeleteError)) throw error;
+					result.skipped.push({ id: c.id, title: c.title, reason: error.message });
+				}
 			}
+		} finally {
+			// Also when a later chat fails: the earlier ones are gone.
+			if (result.deleted.length > 0) await dropDeletedText(runtime);
 		}
 		return result;
 	}
@@ -116,7 +123,34 @@ export async function deleteConversations(
 	if (summary.isPrimary === true) throw new ConversationDeleteError("This is a primary chat (a member's Home, with its episodes): it can't be deleted");
 	if (summary.kind === "subagent") throw new ConversationDeleteError("A sub-agent chat is deleted together with the chat that started it");
 	result.deleted.push(...(await deleteOne(runtime, list, summary, hooks)));
+	await dropDeletedText(runtime);
 	return result;
+}
+
+/** Steps after rows are already gone: a failure is noted for the report and never undoes the delete. */
+function bestEffort(problems: string[]) {
+	return async (what: string, fn: () => void | Promise<void>) => {
+		try {
+			await fn();
+		} catch (error) {
+			problems.push(`${what}: ${(error as Error).message}`);
+		}
+	};
+}
+
+function auditDelete(runtime: AgentRuntime, conversationId: string, note: string): void {
+	runtime.guard.audit({ kind: "approval", at: Date.now(), callId: "", conversationId, decision: "allow_once", note });
+}
+
+/** VACUUM, then the WAL: see the head of this file. */
+async function dropDeletedText(runtime: AgentRuntime): Promise<void> {
+	const problems: string[] = [];
+	const attempt = bestEffort(problems);
+	await attempt("database compaction", () => runtime.durableDb.exec("VACUUM"));
+	await attempt("database log", () => emptyLog(runtime.durableDb));
+	if (problems.length === 0) return;
+	auditDelete(runtime, "", `deleted chats may have left text behind; cleanup problems: ${problems.join("; ")}`);
+	console.warn(`[jeffi] after deleting chats, cleanup problems: ${problems.join("; ")}`);
 }
 
 async function deleteOne(runtime: AgentRuntime, list: readonly ConversationSummary[], summary: ConversationSummary, hooks: DeleteHooks): Promise<string[]> {
@@ -148,15 +182,8 @@ async function deleteOne(runtime: AgentRuntime, list: readonly ConversationSumma
 
 	// The rest is bookkeeping around rows that are already gone; a failure here must not undo the delete.
 	const problems: string[] = [];
-	const attempt = async (what: string, fn: () => void | Promise<void>) => {
-		try {
-			await fn();
-		} catch (error) {
-			problems.push(`${what}: ${(error as Error).message}`);
-		}
-	};
+	const attempt = bestEffort(problems);
 	await attempt("approvals", () => forgetGrants(runtime, ids));
-	await attempt("database log", () => emptyLog(db));
 	for (const id of strings) runtime.conversationPrefs.remove(id);
 	for (const id of strings) await attempt("browser files", () => rm(join(runtime.config.dataDir, "browser", id), { recursive: true, force: true }));
 	await attempt("saved output", async () => {
@@ -170,14 +197,7 @@ async function deleteOne(runtime: AgentRuntime, list: readonly ConversationSumma
 	});
 	const subs = ids.length - 1;
 	const title = runtime.guard.redact(titles.get(summary.id) ?? summary.title);
-	runtime.guard.audit({
-		kind: "approval",
-		at: Date.now(),
-		callId: "",
-		conversationId: summary.id,
-		decision: "allow_once",
-		note: `owner deleted chat ${summary.id} “${title}”${subs > 0 ? ` with ${subs} sub-agent chat${subs === 1 ? "" : "s"}` : ""}${problems.length > 0 ? `; cleanup problems: ${problems.join("; ")}` : ""}`,
-	});
+	auditDelete(runtime, summary.id, `owner deleted chat ${summary.id} “${title}”${subs > 0 ? ` with ${subs} sub-agent chat${subs === 1 ? "" : "s"}` : ""}${problems.length > 0 ? `; cleanup problems: ${problems.join("; ")}` : ""}`);
 	if (problems.length > 0) console.warn(`[jeffi] deleted chat ${summary.id}, with cleanup problems: ${problems.join("; ")}`);
 	return strings;
 }

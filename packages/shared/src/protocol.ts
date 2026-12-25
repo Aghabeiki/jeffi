@@ -38,6 +38,8 @@ export * from "./browser-protocol.ts";
 export * from "./ha-protocol.ts";
 export * from "./approvals-protocol.ts";
 export * from "./address-checks.ts";
+export * from "./attachments-protocol.ts";
+import type { Attachment } from "./attachments-protocol.ts";
 export * from "./fork-protocol.ts";
 import type { ForkAckDataByFrame, ForkClientFrame } from "./fork-protocol.ts";
 import type { ApprovalDecision, ApprovalRequest, GrantInfo, ReviewItem } from "./approvals-protocol.ts";
@@ -200,6 +202,8 @@ export interface UserItem extends ItemBase {
 	source: string;
 	/** The `submit.requestId` this message came from, so a client can retire its optimistic copy. */
 	requestId?: string;
+	/** Files sent with it (`attachmentPath` reads one by its position). */
+	attachments?: Attachment[];
 	/** Who sent it, in a household chat only (every message there carries it): the account's display name, "former member" once deleted. */
 	author?: { userId: number; name: string };
 }
@@ -325,6 +329,7 @@ export interface QueuedInput {
 	mode: "follow_up" | "steer";
 	/** The `submit.requestId` it came from. */
 	requestId?: string;
+	attachments?: Attachment[];
 }
 
 export interface Live {
@@ -572,7 +577,7 @@ export type ClientFrame =
 	 * `requestId` makes the submit idempotent across reconnects: the client
 	 * generates it once per message and re-sends the same frame until acked.
 	 */
-	| { type: "submit"; reqId?: string; conversationId: string; text: string; requestId: string; mode?: "follow_up" | "steer" }
+	| { type: "submit"; reqId?: string; conversationId: string; text: string; requestId: string; mode?: "follow_up" | "steer"; attachments?: string[] }
 	| { type: "abort"; reqId?: string; conversationId: string }
 	| { type: "continue"; reqId?: string; conversationId: string }
 	| { type: "new_conversation"; reqId?: string; title?: string; visibility?: ConversationVisibility }

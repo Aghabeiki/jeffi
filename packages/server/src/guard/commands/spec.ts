@@ -1,5 +1,6 @@
 import type { CommandClass } from "@jeffi/shared/protocol";
 import type { Word } from "../vendor/unbash/types.js";
+import { literalArg, optionTable, parseOptions } from "../parse/argv.ts";
 import { type Finding, type PathRules } from "../paths.ts";
 
 export type Stdin =
@@ -18,11 +19,13 @@ export interface CmdCtx {
 	lits: readonly (string | null)[];
 	stdin: Stdin;
 	rules: PathRules;
-	/** Classify nested shell source (bash -c, ssh remote command, ...). */
-	nested(source: string, what: string): void;
+	/** Classify nested shell source (bash -c, ssh remote command, ...). `sameShell`: it runs in this shell (`eval`, `trap`). */
+	nested(source: string, what: string, sameShell?: boolean): void;
 	/** Classify a wrapped argv as its own part (container exec, sudo, xargs, find -exec). */
 	inner(words: readonly Word[], opts?: { extra?: Finding[]; inputArgs?: boolean; stdin?: Stdin }): void;
 	markRemoteCode(): void;
+	/** `name` must turn out to be a number this command sets itself, as in `$((…))`. */
+	numeric(name: string): void;
 }
 
 export type Result = Finding | Finding[] | "delegated";
@@ -68,11 +71,102 @@ export function optValue(lits: readonly (string | null)[], ...names: string[]): 
 	}
 	return undefined;
 }
+/** Input that is not the terminal and not `/dev/null`: a program that sends its input on sends this. */
+export const fed = (stdin: Stdin) => stdin.kind !== "tty" && !(stdin.kind === "file" && stdin.path === "/dev/null");
+
+/**
+ * Whether `ps` words ask for process environments: the BSD option `e` (`ps auxe`, `ps eww 1`). A cluster with `x` and a
+ * dash is read the BSD way too (`ps -auxe`). The word after a BSD `o`, `O`, `U` or `k` is its value.
+ */
+export function psShowsEnv(words: readonly Word[]): boolean {
+	const found = operandsOf(words, "-AaCcdefFHjlLMmNVwy -o= -O= -p= -u= -U= -g= -G= -t= -s= -C= -q= --sort= --pid= --ppid= --user= --format= --cols= --width=");
+	return words.some((w) => /^-(?=[A-Za-z]*x)[A-Za-z]*e/.test(literalArg(w) ?? "")) || found.some((v, i) => !!v?.includes("e") && !/^[A-Za-z]*[oOUk]$/.test(found[i - 1] ?? ""));
+}
+
 export const operands = (lits: readonly (string | null)[]) => lits.filter((v) => v === null || !v.startsWith("-"));
+
+type ReadOptions = { options: ReturnType<typeof optionTable>; words: ReadonlySet<string> };
+const readOptions = new Map<string, ReadOptions>();
+
+/** A table of commands/tables.ts in the shape parseOptions takes. */
+function parseTable(table: string): ReadOptions {
+	const known = readOptions.get(table);
+	if (known) return known;
+	let short = "";
+	const long = ["help", "version"];
+	const valued: string[] = [];
+	const attached: string[] = [];
+	const words = new Set<string>();
+	for (const token of table.split(/\s+/).filter(Boolean)) {
+		const takes = token.endsWith("=?") ? attached : token.endsWith("=") ? valued : undefined;
+		const name = token.replace(/=\??$/, "");
+		if (name === "#") short += "0123456789";
+		else if (name.startsWith("~")) words.add(token.slice(1));
+		else if (name.startsWith("--")) (takes ?? long).push(name.slice(2));
+		else if (takes) takes.push(name.slice(1));
+		else short += name.slice(1);
+	}
+	const parsed = { options: optionTable({ short, long: long.join(" "), valued, attached }), words };
+	readOptions.set(table, parsed);
+	return parsed;
+}
+
+/** The first word that looks like an option and is not in the table. Long names are exact: an abbreviation is unusual. */
+function unlisted(words: readonly Word[], table: string): Word | undefined {
+	if (table === "*") return undefined;
+	const { options, words: exact } = parseTable(table);
+	const rest = words.filter((w) => !exact.has(literalArg(w) ?? ""));
+	const parsed = parseOptions(rest, options, { dynamicOperands: true, dynamicAttached: true });
+	if (parsed.kind === "uncertain") return parsed.word;
+	// A value that looks like an option may be one: whether an option takes a value differs between programs.
+	return parsed.options.find(({ value }) => value && rest.includes(value) && /^-(?!\d+$)./.test(literalArg(value) ?? ""))?.value;
+}
+
+/**
+ * The operands, as the program's table reads its options: a value is not one, a bare `-` is. With an option the table
+ * does not have, it is every word without a dash, so that no verb is lost (such a call is not a `read` anyway).
+ */
+export function operandsOf(words: readonly Word[], table: string): Array<string | null> {
+	const { options, words: exact } = parseTable(table);
+	const parsed = parseOptions(words.filter((w) => !exact.has(literalArg(w) ?? "")), options, { dynamicOperands: true, dynamicAttached: true });
+	const found = parsed.kind === "parsed" ? parsed.operands : words.filter((w) => !literalArg(w)?.startsWith("-"));
+	return found.map((w) => literalArg(w));
+}
+
+/**
+ * Whether the words are one of the listed commands, word for word. In a path `a|b` is either word, `list-*` any word
+ * with that start (`dhcp.*`), `?` one word of any kind, and a last `*` lets any words follow.
+ */
+export function isListed(paths: readonly string[] | undefined, words: ReadonlyArray<string | null>): boolean {
+	return !!paths?.some((path) => {
+		const parts = path.split(" ").filter(Boolean);
+		const open = parts.at(-1) === "*";
+		if (open) parts.pop();
+		if (open ? words.length < parts.length : words.length !== parts.length) return false;
+		return parts.every((part, i) => {
+			const word = words[i];
+			return part === "?" || (typeof word === "string" && part.split("|").some((one) => (one.length > 1 && one.endsWith("*") ? word.startsWith(one.slice(0, -1)) : word === one)));
+		});
+	});
+}
+
+/**
+ * The only way to `read`: a program that only reads, run with options from its table. Anything else it was classified as
+ * stands; a `read` with an unlisted option is `unknown`.
+ */
+export function readWith(words: readonly Word[], table: string | undefined, label: string, result: Result): Result {
+	if (result === "delegated" || [result].flat().some((f) => f.class !== "read")) return result;
+	const word = unlisted(words, table ?? "");
+	return word ? F("unknown", "bash.unknown-option", `\`${label}\` is run with \`${word.text}\`, which is not an option the guard knows as harmless.`, "Drop the option, or write it in its plain, full spelling.") : result;
+}
 
 export interface Globals {
 	valued?: string;
 	flags?: string;
+	/** Table of the global options a `read` may use (commands/tables.ts format). */
+	read?: string;
+	/** What the global options themselves do, whatever the subcommand. */
+	judge?: (words: ReadonlyArray<string | null>) => Finding | undefined;
 	/** Unknown options before the subcommand make the command unknown. Default true. */
 	strict?: boolean;
 }
@@ -107,6 +201,8 @@ export function findSub(lits: readonly (string | null)[], start: number, g: Glob
 
 export interface Spec {
 	globals?: Globals;
+	/** Table of the options the read subcommands may use. */
+	options?: string;
 	read?: string;
 	write?: string;
 	destructive?: string;
@@ -117,8 +213,8 @@ export interface Spec {
 	bare?: CommandClass;
 	/** Class for unlisted subcommands (default unknown). */
 	fallback?: CommandClass;
-	/** Flags that turn any subcommand into a dry run (read). */
-	dryRun?: string;
+	/** The exact words that make one of these subcommands a dry run (read). */
+	dryRun?: { words: string; of: string };
 	/** Escalate after the base class is known. */
 	escalate?: (c: CmdCtx, sub: string, rest: number, cls: CommandClass) => Finding | null;
 }
@@ -126,9 +222,26 @@ export interface Spec {
 export const has = (list: string | undefined, sub: string) => !!list && list.split(/\s+/).includes(sub);
 export const HELP = /^(?:-h|--help|-V|--version|-v|version|help|--usage)$/;
 
+/** Handlers that check their own options, so the registry does not check them again; with what a spec lets be a read. */
+export const OWN_OPTIONS = new WeakMap<Handler, { tables: readonly string[]; reads: readonly string[] }>();
+
+const tablesOf = (s: Spec): string[] => [s.globals?.read, s.options, ...Object.values(s.subs ?? {}).flatMap(tablesOf)].filter((table) => table !== undefined);
+
+/** Every subcommand of a spec that can be a read, as the path the person types. */
+const readsOf = (s: Spec, path = ""): string[] => [
+	...[...(s.read?.split(/\s+/) ?? []), ...Object.keys(s.custom ?? {})].filter(Boolean).map((sub) => `${path}${sub}`),
+	...Object.entries(s.subs ?? {}).flatMap(([name, inner]) => readsOf(inner, `${path}${name} `)),
+];
+
 export function runSpec(c: CmdCtx, spec: Spec, start: number, label: string): Result {
 	const found = findSub(c.lits, start, spec.globals);
 	if (found.problem) return found.problem;
+	const result = runSub(c, spec, start, label, found);
+	const global = spec.globals?.judge?.(c.lits.slice(start, found.i));
+	return readWith(c.words.slice(start, found.i), spec.globals?.read, label, global && result !== "delegated" ? [result, global].flat() : result);
+}
+
+function runSub(c: CmdCtx, spec: Spec, start: number, label: string, found: { i: number; sub: string | null }): Result {
 	const sub = found.sub;
 	const rest = found.i + 1;
 	if (sub === null) {
@@ -148,13 +261,24 @@ export function runSpec(c: CmdCtx, spec: Spec, start: number, label: string): Re
 	else if (has(spec.unknown, sub)) cls = "unknown";
 	else if (HELP.test(sub)) cls = "read";
 	else cls = spec.fallback ?? "unknown";
-	if (cls !== "read" && spec.dryRun && spec.dryRun.split(/\s+/).some((f) => hasExact(c.lits.slice(start), f))) {
-		return F("read", `${rule}.dry-run`, `\`${full}\` runs as a dry run and changes nothing.`);
+	if (cls !== "read" && has(spec.dryRun?.of, sub) && isDryRun(c.lits.slice(start), spec.dryRun!.words)) {
+		return readWith(c.words.slice(rest), spec.options, full, F("read", `${rule}.dry-run`, `\`${full}\` runs as a dry run and changes nothing.`));
 	}
 	const base = said(full, cls, rule);
 	const extra = spec.escalate?.(c, sub, rest, cls);
-	return extra ? [base, extra] : base;
+	return readWith(c.words.slice(rest), spec.options, full, extra ? [base, extra] : base);
 }
-export const spec = (s: Spec, label?: string): Handler => (c) => runSpec(c, s, 0, label ?? c.name);
+/** Every dry-run word before `--` is one of the listed ones: the last one wins, and `--dry-run=none` is a real run. */
+function isDryRun(lits: readonly (string | null)[], words: string): boolean {
+	const end = lits.indexOf("--");
+	const asked = lits.slice(0, end < 0 ? lits.length : end).filter((v): v is string => v !== null && (v.startsWith("--dry-run") || has(words, v)));
+	return asked.length > 0 && asked.every((v) => has(words, v));
+}
+
+export const spec = (s: Spec, label?: string): Handler => {
+	const handler: Handler = (c) => runSpec(c, s, 0, label ?? c.name);
+	OWN_OPTIONS.set(handler, { tables: tablesOf(s), reads: readsOf(s) });
+	return handler;
+};
 
 export const DEFAULT_DYN = "Make every target exact: write literal paths, unit and container names instead of variables, globs, $(...) or piped input.";

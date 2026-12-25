@@ -65,7 +65,7 @@ export const OPERATING_RULES = `- Name the host on every action. Every host tool
 - Never run interactive or never-ending commands (editors, pagers, "tail -f", "top"); use bounded forms ("journalctl -n 200 --no-pager", "tail -n 100").`;
 
 /** Which tools are directly in the tool list and which start deferred behind tool_search (the main agent's list). */
-export const TOOL_DISCOVERY_RULES = `- Tools: core tools (ha_entities, ha_control, ha_history, ha_trace, ha_camera_snapshot, ha_config, bash, read, write, edit, ls, hosts, mcp__web_access__fetch_content, memory_search, memory_save, subagent, plus mcp__web_access__web_search and browser when enabled) are always in your tool list. Specialized tools (vault_*, skill_read, incident_record, memory_forget, applet_*, metrics_*, logs_query, monitor_status, mcp__*) start deferred: call tool_search to load what you need.`;
+export const TOOL_DISCOVERY_RULES = `- Tools: core tools (ha_entities, ha_control, ha_history, ha_trace, ha_camera_snapshot, ha_config, show, bash, read, write, edit, ls, hosts, mcp__web_access__fetch_content, memory_search, memory_save, subagent, plus mcp__web_access__web_search and browser when enabled) are always in your tool list. Specialized tools (vault_*, skill_read, incident_record, memory_forget, applet_*, metrics_*, logs_query, monitor_status, mcp__*) start deferred: call tool_search to load what you need.`;
 
 /** Settings → Browser is on: the browser tool is directly in the tool list. */
 export const BROWSER_ON_RULES = `- Browser: the \`browser\` tool is enabled and directly available in your tool list (Chromium container with a live VNC screen for the owner; prefer \`snapshot\` over \`screenshot\` for reading pages; page interactions ask the owner once per site).`;
@@ -107,6 +107,11 @@ export const MEMBER_RULES = `Operating rules:
 /** Member-mode hint when enabled per-person OAuth MCP servers exist (sorted for session byte-stability). */
 export function memberOAuthRule(servers: readonly string[]): string {
 	return `- Connected services (${servers.join(", ")}): personal tools start deferred; call tool_search to load this person's tools.`;
+}
+
+/** Member-mode hint in a household chat for the MCP servers an admin opened to it. */
+export function householdServerRule(servers: readonly string[]): string {
+	return `- Household services (${servers.join(", ")}): their tools start deferred; call tool_search to load them.`;
 }
 
 export function renderInventory(hosts: readonly HostConfig[]): string {
@@ -167,10 +172,12 @@ export interface PromptOptions {
 	rolesIndex?: () => string | undefined;
 	/** Whether the subagent tool exists (adds the delegation rule). */
 	subagents?: boolean;
-	/** Instructions of the connected MCP servers (src/mcp/manager.ts; `oauth` marks per-person OAuth servers), and the redaction to apply to them. */
-	mcpInstructions?: () => readonly { server: string; text: string; oauth?: boolean }[];
+	/** Instructions of the connected MCP servers (src/mcp/manager.ts; `oauth` marks per-person OAuth servers, `household` shared ones), and the redaction to apply to them. */
+	mcpInstructions?: () => readonly { server: string; text: string; oauth?: boolean; household?: boolean }[];
 	/** Names of enabled per-person OAuth MCP servers, for member-mode tool_search discovery. */
 	oauthServerNames?: () => readonly string[];
+	/** Servers an admin opened to household chats. */
+	householdServerNames?: () => readonly string[];
 	redact?: (text: string) => string;
 	/** The vault is on (adds the vault_sudo / owner-only secrets rule; off: the "not set up" rule). Read at each request. */
 	vault?: boolean | (() => boolean);
@@ -216,10 +223,10 @@ export function createPromptExtension(options: PromptOptions): Extension {
 			const meta = await input.read.snapshot(ConversationMetaDoc, input.conversationId, context);
 			const primary = isPrimaryConversation(meta);
 			if (memberMode(meta, options)) {
-				const oauth = mayUseOAuthInConversation(meta, options.ownerOf)
-					? [...new Set(options.oauthServerNames?.() ?? [])].sort((a, b) => a.localeCompare(b))
-					: [];
-				return join(MEMBER_RULES, primary && EPISODE_RULE, oauth.length > 0 && memberOAuthRule(oauth));
+				const sorted = (names: readonly string[] = []) => [...new Set(names)].sort((a, b) => a.localeCompare(b));
+				const oauth = mayUseOAuthInConversation(meta, options.ownerOf) ? sorted(options.oauthServerNames?.()) : [];
+				const household = meta?.visibility === "household" ? sorted(options.householdServerNames?.()) : [];
+				return join(MEMBER_RULES, primary && EPISODE_RULE, oauth.length > 0 && memberOAuthRule(oauth), household.length > 0 && householdServerRule(household));
 			}
 			// The live switches, read at every request.
 			const vaultOn = typeof options.vault === "function" ? options.vault : () => options.vault === true;
@@ -277,8 +284,8 @@ export function createPromptExtension(options: PromptOptions): Extension {
 				const meta = await input.read.snapshot(ConversationMetaDoc, input.conversationId, context);
 				let list = mcpInstructions();
 				if (memberMode(meta, options)) {
-					if (!mayUseOAuthInConversation(meta, options.ownerOf)) return undefined;
-					list = list.filter((entry) => entry.oauth === true);
+					const oauth = mayUseOAuthInConversation(meta, options.ownerOf);
+					list = list.filter((entry) => (entry.oauth === true && oauth) || (entry.household === true && meta?.visibility === "household"));
 				}
 				return renderMcpGuidance(list, redact, meta?.origin === "interactive" ? "interactive" : "unattended");
 			}),

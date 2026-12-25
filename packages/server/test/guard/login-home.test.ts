@@ -21,11 +21,13 @@ describe("shell paths from the login's home", () => {
 		["tar cz ../etc/ssh", "path.secret-dir"],
 		["cd /etc/sudoers.d && echo x > ./~local", "path.critical-write"],
 		["cd /etc && cat '~/../shadow'", "path.secret-read"],
+		// The home holds `.ssh`, so reading all of it reads the keys.
+		["grep -r foo .", "path.secret-dir"],
 	])("%s asks (%s)", (command, rule) => {
 		expect(verdict(command)).toMatchObject({ action: "ask", rule });
 	});
 
-	it.each(["cd /etc/netplan && cp 01-net.yaml ~/01-net.yaml.bak", "grep -r foo .", "cat ../notes", "cat ../bob/notes", "ls ..", "cd ~/app && git pull", "cat notes.txt", "tar czf b.tgz app"])("%s stays allowed", (command) => {
+	it.each(["cd /etc/netplan && cp 01-net.yaml ~/01-net.yaml.bak", "cat ../notes", "cat ../bob/notes", "ls ..", "cd ~/app && git pull", "cat notes.txt", "tar czf b.tgz app"])("%s stays allowed", (command) => {
 		expect(verdict(command).action).toBe("allow");
 	});
 });

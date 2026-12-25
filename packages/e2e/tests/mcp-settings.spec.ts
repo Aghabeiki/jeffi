@@ -5,6 +5,7 @@
  */
 import { CMDB_INSTRUCTIONS, cmdbTools, type FakeMcpHttp, startFakeMcpHttp } from "../../server/test/fixtures/fake-mcp-http.ts";
 import { join } from "node:path";
+import { McpUiStore } from "../../server/src/mcp/ui-store.ts";
 import type { Page } from "@playwright/test";
 import { REPO } from "../lib/daemon.ts";
 import { allFilesText } from "../lib/files.ts";
@@ -95,6 +96,41 @@ test("add, test, label, disable and remove an MCP server", async ({ app, daemon 
 	expect(daemon.log).not.toContain(TOKEN);
 	expect(daemon.auditText()).not.toContain(TOKEN);
 	expect(allFilesText(daemon.dataDir)).not.toContain(TOKEN);
+});
+
+test("a hidden value in the address survives a trust change and an edit", async ({ app, daemon }) => {
+	const url = `${mcp.url}?api_key=abc123`;
+	const stored = () => {
+		const store = new McpUiStore(daemon.dataDir);
+		try {
+			return store.get("cmdb")?.url;
+		} finally {
+			store.close();
+		}
+	};
+	const screen = await openSettings(app, "mcp");
+	await screen.getByTestId("mcp-add").click();
+	const editor = screen.getByTestId("mcp-editor");
+	await editor.getByTestId("mcp-url").fill(url);
+	await editor.getByTestId("mcp-name").fill("cmdb");
+	await editor.getByTestId("mcp-token").fill(TOKEN);
+	await editor.getByTestId("mcp-save").click();
+	const row = screen.getByTestId("mcp-server-cmdb");
+	await expect(row).toContainText("api_key=[REDACTED]", { timeout: 20_000 });
+
+	await row.getByTestId("mcp-trust-cmdb").selectOption("ask");
+	await expect(row.getByTestId("mcp-trust-cmdb")).toHaveValue("ask");
+	expect(stored()).toBe(url);
+
+	await row.getByTestId("mcp-edit-cmdb").click();
+	await editor.getByTestId("mcp-url").fill(`${mcp.url}?api_key=[REDACTED]&v=2`);
+	await editor.getByTestId("mcp-save").click();
+	await expect(editor.getByTestId("mcp-editor-error")).toHaveText("cmdb: replace [REDACTED] with the real value, or leave the field as it was");
+	expect(stored()).toBe(url);
+	await editor.getByTestId("mcp-url").fill(`${mcp.url}?api_key=[REDACTED]`); // as shown: untouched
+	await editor.getByTestId("mcp-save").click();
+	await expect(editor).toHaveCount(0);
+	expect(stored()).toBe(url);
 });
 
 /** No horizontal overflow: neither the page, nor the settings sheet, nor any field past the viewport's right edge. */

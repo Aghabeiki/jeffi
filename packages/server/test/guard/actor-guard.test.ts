@@ -430,3 +430,30 @@ describe("household conversations and grants", () => {
 		expect(grantDeadline(grant, { "5:2": 5_000 }, 1_000)).toBe(6_000);
 	});
 });
+
+describe("an MCP server opened to household chats", () => {
+	const shared = createGuard({ auditDir: join(mkdtempSync(join(tmpdir(), "actor-shared-")), "audit") });
+	shared.setActorPolicy?.((id) => actors.get(id));
+	shared.setHouseholdMcpTool?.((tool) => tool === "mcp__open__find");
+	const rule = (userId: number, tool: string, over: Partial<GuardInput> = {}) =>
+		shared.evaluate({ tool, arguments: {}, origin: "interactive", conversationId: "c", callId: "k", userId, household: true, ...over }).rule;
+
+	it("is callable there by everyone who can open such a chat, and reaches nothing else", () => {
+		for (const id of [1, 8, 13]) {
+			expect(rule(id, "mcp__open__find")).not.toMatch(/^actor\./);
+			expect(rule(id, "tool_search")).not.toMatch(/^actor\./);
+		}
+		for (const tool of ["mcp__other__find", "skill_read", "vault_list", "bash", "memory_search"]) expect([tool, rule(13, tool)]).toEqual([tool, "actor.tool"]);
+	});
+
+	it("is not callable by voice, in a private chat, or by restricted and room-limited accounts", () => {
+		expect(rule(13, "mcp__open__find", { voice: true })).toBe("actor.tool");
+		expect(rule(1, "mcp__open__find", { voice: true })).toBe("actor.tool");
+		expect(rule(13, "mcp__open__find", { household: false })).toBe("actor.tool");
+		for (const id of [2, 3, 4]) expect(rule(id, "mcp__open__find")).toBe("actor.tool");
+	});
+
+	it("keeps the policy's class and approval: an unlabelled tool still asks", () => {
+		expect(shared.evaluate({ tool: "mcp__open__find", arguments: {}, origin: "interactive", conversationId: "c", callId: "k", userId: 13, household: true }).action).toBe("ask");
+	});
+});

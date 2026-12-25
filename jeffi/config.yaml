@@ -3,7 +3,7 @@
 name: Jeffi
 slug: jeffi
 description: "Home-first AI agent for Home Assistant & Homelab with multi-user household roles, undoable automations, Assist voice bridge, and optional remote browser"
-version: "1.0.0"
+version: "1.1.0"
 url: "https://github.com/Aghabeiki/jeffi"
 arch:
   - aarch64

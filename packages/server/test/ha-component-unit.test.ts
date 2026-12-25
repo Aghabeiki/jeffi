@@ -43,17 +43,19 @@ describe("the server version the component insists on", () => {
 		const minimum = /MIN_SERVER_VERSION = \((\d+), (\d+), (\d+)\)/.exec(read("const.py"))!.slice(1).map(Number) as [number, number, number];
 		const served = VERSION.split(".").map(Number) as [number, number, number];
 		expect(served[0] * 1e6 + served[1] * 1e3 + served[2]).toBeGreaterThanOrEqual(minimum[0] * 1e6 + minimum[1] * 1e3 + minimum[2]);
-		expect(JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version).toBe(VERSION);
+		for (const file of ["package.json", "package-lock.json"]) expect(JSON.parse(readFileSync(join(ROOT, file), "utf8")).version).toBe(VERSION);
+		expect(/^## (\S+)$/m.exec(readFileSync(join(ROOT, "CHANGELOG.md"), "utf8"))?.[1]).toBe(VERSION);
 		expect(readFileSync(join(ROOT, "jeffi", "config.yaml"), "utf8")).toContain(`version: "${VERSION}"`);
 		expect(readFileSync(join(ROOT, "docs", "DEVELOPING.md"), "utf8")).toContain(`jeffi:${VERSION} --push`);
 	});
 
-	it("is this release: a new daemon minor raises the minimum, the manifest and the two texts that name it", () => {
+	it("is this release: a new daemon minor raises the minimum, the manifest, the two texts that name it and the setup guide", () => {
 		const minimum = /MIN_SERVER_VERSION = \((\d+), (\d+), (\d+)\)/.exec(read("const.py"))!.slice(1);
 		const release = VERSION.split(".").slice(0, 2);
 		expect(minimum.slice(0, 2)).toEqual(release);
 		expect((JSON.parse(read("manifest.json")) as { version: string }).version.split(".").slice(0, 2)).toEqual(release);
 		for (const file of ["strings.json", "translations/en.json"]) expect(read(file)).toContain(`version ${minimum.join(".")} or newer`);
+		expect(readFileSync(join(SHIPPED, "..", "..", "SKILL.md"), "utf8")).toContain(`older than ${minimum.join(".")}`);
 	});
 });
 
@@ -79,8 +81,8 @@ describe("what Home Assistant needs from it", () => {
 		expect(read("applets.py")).toContain('EVENT_FINISHED = "jeffi_applet_finished"');
 	});
 
-	it("is version 1.0.0, one entry, and describes every error and service in both string files", () => {
-		expect(JSON.parse(read("manifest.json"))).toMatchObject({ version: "1.0.0", single_config_entry: true });
+	it("is one entry, and describes every error and service in both string files", () => {
+		expect(JSON.parse(read("manifest.json"))).toMatchObject({ single_config_entry: true });
 		const strings = JSON.parse(read("strings.json")) as { config: { error: Record<string, string> }; services: Record<string, { fields: object }> };
 		const translated = JSON.parse(read("translations/en.json")) as typeof strings;
 		expect(translated).toEqual(strings);

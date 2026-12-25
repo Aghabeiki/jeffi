@@ -1,7 +1,7 @@
 {
   "name": "jeffi",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "license": "Apache-2.0",
   "type": "module",
   "workspaces": [
@@ -23,6 +23,7 @@
     "e2e": "npm run e2e -w @jeffi/e2e",
     "test:ha-component": "scripts/test-ha-component.sh",
     "gate": "node scripts/quality-gate.ts",
+    "notices": "node scripts/third-party-notices.ts",
     "gate:tighten": "node scripts/quality-gate.ts --tighten",
     "knip": "knip --no-progress",
     "lint": "eslint packages/shared/src packages/server/src packages/web/src architecture scripts",
