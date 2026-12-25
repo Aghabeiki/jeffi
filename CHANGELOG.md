@@ -2,6 +2,15 @@
 
 Versions are `major.minor.patch`: a patch fixes, a minor adds, a major needs you to do something.
 
+## 2.1.0
+
+- A tool's output now takes at most a few rows in the chat, also when it is one very long line. Click to see all of it;
+  **collapse** stays in reach while you read, and brings you back to the call.
+- On a phone, a long command above its output is cut to three rows. Tap it to see all of it.
+- Tables in an answer have a **Copy** button. They paste as a real table into a document or spreadsheet, and as Markdown
+  elsewhere.
+- Opening an output while the answer is still being written no longer makes the chat jump to the end.
+
 ## 2.0.0
 
 ### If you use the Jeffi integration

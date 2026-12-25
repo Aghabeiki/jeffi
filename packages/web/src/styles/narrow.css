@@ -174,8 +174,11 @@
 		margin-left: 2ch !important;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
-		overflow: visible;
 		text-overflow: clip;
+		/* The start tells which call it is; a tap on it shows the rest. */
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 3;
 	}
 	.diff-line {
 		min-width: 0;

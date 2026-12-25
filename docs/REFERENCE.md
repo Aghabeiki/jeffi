@@ -353,6 +353,9 @@ else gets a markdown answer. Without the env flag the scripted model does not ex
   conversations (with their sub-agents) move to the *Archived* section; archiving deletes nothing. Archiving is refused while the conversation (or a sub-agent under it) runs, waits for an approval or has
   a live browser, and for Main. The state lives in `<data>/jeffi.sqlite`,
   survives restarts and reaches every open client.
+- **Long outputs and copying.** A tool's output shows its first few rows (a running one its last), counted as they wrap on
+  your screen; a click opens all of it. Code and tables in an answer have a *Copy* button. A table is copied as a real
+  table and as Markdown, and the program you paste into picks.
 - **Fork and rewind.** *Fork* in the same menu makes a full, independent copy of a chat: changing or deleting either one
   never touches the other. *Rewind* on one of your own messages makes a copy up to just before it and puts that message
   into the new chat's input, not sent; the original stays as it is. Neither undoes what the agent already did. A copy

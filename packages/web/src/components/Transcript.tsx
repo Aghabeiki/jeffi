@@ -196,10 +196,11 @@ export function Transcript() {
 		const el = scrollerEl.current;
 		return !!el && el.scrollHeight > el.clientHeight + 1;
 	};
+	/** Follow the live end. A window around an older episode has none, though its list may start out short enough to sit "at the bottom". */
 	const pin = useCallback(() => {
 		const el = scrollerEl.current;
-		if (el && stick.get()) el.scrollTop = el.scrollHeight;
-	}, [stick]);
+		if (el && stick.get() && !detached) el.scrollTop = el.scrollHeight;
+	}, [stick, detached]);
 
 	const touchY = useRef(0);
 	const trackTouch = useCallback(
@@ -218,6 +219,17 @@ export function Transcript() {
 		},
 		[gesture, setStick],
 	);
+
+	/** Whoever opens something reads it there: a growing answer must not pull it away. Still at the bottom after it: nothing changed. */
+	const releaseOnOpen = (e: React.MouseEvent) => {
+		if (!stick.get() || !(e.target as Element).closest('[aria-expanded="false"]')) return;
+		gesture();
+		setStick(false);
+		requestAnimationFrame(() => {
+			const el = scrollerEl.current;
+			if (el && el.scrollHeight - el.clientHeight - el.scrollTop <= BOTTOM_THRESHOLD_PX) setStick(true);
+		});
+	};
 
 	// Keep pinned while the last row grows (streaming text, live output).
 	useEffect(() => {
@@ -428,6 +440,7 @@ export function Transcript() {
 					if (e.deltaY < 0 && canScroll()) setStick(false);
 				}}
 				onMouseDown={gesture}
+				onClickCapture={releaseOnOpen}
 				onTouchMove={releaseOnTouch}
 				onTouchStart={trackTouch}
 				onScrollCapture={onScroll}
@@ -445,8 +458,8 @@ export function Transcript() {
 					firstItemIndex={firstItemIndex}
 					initialTopMostItemIndex={jumpTo?.mount && jumpRow >= 0 ? { index: jumpRow, align: "start" } : INITIAL_BOTTOM}
 					computeItemKey={rowKey}
-					// Literally false whenever detached, unpinned, or mounting on an episode target so Virtuoso never auto-scrolls to bottom.
-					followOutput={detached || !atBottom || Boolean(jumpTo?.mount) ? false : "auto"}
+					// Not `followOutput`: it scrolls up to 100 ms after the reader let go of the bottom, and so takes it back.
+					totalListHeightChanged={pin}
 					atBottomStateChange={onBottom}
 					atBottomThreshold={BOTTOM_THRESHOLD_PX}
 					startReached={onStartReached}

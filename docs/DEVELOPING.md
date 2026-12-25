@@ -12,7 +12,7 @@ architecture. To publish your own build, from a checkout of this repository:
 ```sh
 docker login ghcr.io
 docker buildx build --platform linux/amd64,linux/arm64 \
-  -t ghcr.io/aghabeiki/jeffi:2.0.0 --push .
+  -t ghcr.io/aghabeiki/jeffi:2.1.0 --push .
 ```
 
 Use your own registry path here and in `image:` of `jeffi/config.yaml`.

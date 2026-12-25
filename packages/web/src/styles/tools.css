@@ -184,6 +184,22 @@
 	min-height: 1.5em;
 }
 
+/* `--rows` rows, however the lines wrap; the tail keeps its end. */
+.out-clip {
+	max-height: calc(var(--rows) * 1.5em);
+	overflow: hidden;
+}
+
+.out-clip-tail {
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+}
+
+.out-clip-tail > .out-line {
+	flex: none;
+}
+
 .out-error .out-pre {
 	color: color-mix(in srgb, var(--red) 60%, var(--text));
 }
@@ -202,6 +218,17 @@
 
 button.out-more:hover {
 	color: var(--text-dim);
+}
+
+/* In reach while a long output is open, without scrolling to its end. */
+.out-less {
+	display: block;
+	position: sticky;
+	bottom: 0;
+	width: 100%;
+	padding: 4px 0;
+	text-align: left;
+	background: var(--bg);
 }
 
 .out-more-hint {

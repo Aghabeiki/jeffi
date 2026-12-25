@@ -1,5 +1,6 @@
-import { memo, useMemo, useState } from "react";
-import { type AnsiLine, parseAnsi } from "../lib/ansi.ts";
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { type AnsiLine, clipLines, parseAnsi } from "../lib/ansi.ts";
 import { type DiffFile, diffStats, parseUnifiedDiff } from "../lib/diff.ts";
 
 function Line({ line }: { line: AnsiLine }) {
@@ -40,7 +41,7 @@ function trimEnd(lines: AnsiLine[]): AnsiLine[] {
 
 export interface OutputBlockProps {
 	text: string;
-	/** Lines shown before "… +N lines". */
+	/** Rows on the screen shown before "… +N lines": a long line that wraps counts as many. */
 	preview?: number;
 	/** Show the tail instead of the head (live output). */
 	tail?: boolean;
@@ -48,25 +49,63 @@ export interface OutputBlockProps {
 	empty?: string;
 }
 
-/** Tool output: ANSI-aware, collapsed to a few lines, expandable. */
+/** How many of the lines in `pre` show whole in `rows` rows; undefined when all of them take at most `fits`. */
+function wholeLines(pre: HTMLElement, rows: number, fits: number, tail: boolean): number | undefined {
+	const row = Number.parseFloat(getComputedStyle(pre).lineHeight);
+	const heights = [...pre.children].map((line) => Math.round(line.getBoundingClientRect().height / row));
+	if (heights.reduce((sum, h) => sum + h, 0) <= fits) return undefined;
+	let whole = 0;
+	let used = 0;
+	for (const h of tail ? heights.toReversed() : heights) {
+		used += h;
+		if (used > rows) break;
+		whole++;
+	}
+	return whole;
+}
+
+/** Tool output: ANSI-aware, collapsed to a few rows whatever the width, expandable. */
 export const OutputBlock = memo(function OutputBlock({ text, preview = 4, tail = false, error = false, empty = "(no output)" }: OutputBlockProps) {
 	const lines = useMemo(() => trimEnd(parseAnsi(text)), [text]);
+	const clip = useMemo(() => clipLines(lines, preview, tail), [lines, preview, tail]);
 	const [open, setOpen] = useState(false);
+	// Before it is measured, only what the text itself says: more lines than fit.
+	const [whole, setWhole] = useState<number | undefined>(clip === lines ? undefined : clip.length);
+	const pre = useRef<HTMLPreElement>(null);
+
+	// Measured before it is painted, and again when the width changes.
+	useLayoutEffect(() => {
+		const el = pre.current;
+		if (!el || open) return;
+		// One row over is shown, unless there is a button already.
+		const measure = () => setWhole(clip === lines ? wholeLines(el, preview, preview + 1, tail) : (wholeLines(el, preview, preview, tail) ?? clip.length));
+		measure();
+		const ro = new ResizeObserver(measure);
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, [clip, lines, open, preview, tail]);
+
 	if (lines.length === 0) return <div className="out out-empty">{empty}</div>;
-	const hidden = lines.length - preview;
-	const collapsible = hidden > 1; // never hide a single line behind a button
-	const shown = !collapsible || open ? lines : tail ? lines.slice(-preview) : lines.slice(0, preview);
+	const collapsible = whole !== undefined;
+	const hidden = lines.length - (whole ?? lines.length);
+	const toggle = () => {
+		flushSync(() => setOpen(!open));
+		// Collapsed from far down: back to the call, not to wherever the chat now happens to be.
+		if (open) pre.current?.closest(".tool")?.scrollIntoView({ block: "nearest" });
+	};
+	// One long line has no number of lines to tell.
+	const count = whole === 0 || hidden < 2 ? `${lines.reduce((n, l) => n + l.reduce((m, s) => m + s.text.length, 0), 0).toLocaleString("en-US")} characters` : `+${hidden} lines`;
 	return (
 		<div className={`out ${error ? "out-error" : ""}`}>
-			{collapsible && tail && !open && <div className="out-more out-more-top">… {hidden} earlier lines</div>}
-			<pre className="out-pre">
-				{shown.map((l, i) => (
+			{collapsible && tail && !open && <div className="out-more out-more-top">… {whole === 0 || hidden < 2 ? count : `${hidden} earlier lines`}</div>}
+			<pre ref={pre} className={`out-pre${collapsible && !open ? ` out-clip${tail ? " out-clip-tail" : ""}` : ""}`} style={{ "--rows": preview } as React.CSSProperties}>
+				{(open ? lines : clip).map((l, i) => (
 					<Line key={i} line={l} />
 				))}
 			</pre>
 			{collapsible && (
-				<button type="button" className="out-more" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-					{open ? "collapse" : tail ? "show all" : `… +${hidden} lines`}
+				<button type="button" className={`out-more${open ? " out-less" : ""}`} onClick={toggle} aria-expanded={open}>
+					{open ? "collapse" : tail ? "show all" : `… ${count}`}
 					<span className="out-more-hint">{open ? "" : " (click to expand)"}</span>
 				</button>
 			)}

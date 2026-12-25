@@ -22,6 +22,43 @@ export interface AnsiSpan {
 
 export type AnsiLine = AnsiSpan[];
 
+/** More characters than one row of the chat ever holds. */
+const ROW_CHARS = 400;
+
+function cutLine(line: AnsiLine, chars: number, tail: boolean): AnsiLine {
+	const out: AnsiLine = [];
+	for (const span of tail ? line.toReversed() : line) {
+		if (chars <= 0) break;
+		out.push({ ...span, text: tail ? span.text.slice(-chars) : span.text.slice(0, chars) });
+		chars -= span.text.length;
+	}
+	return tail ? out.reverse() : out;
+}
+
+/**
+ * The start (or with `tail` the end) of an output: always enough to fill `rows` rows on the screen, never much more, so a
+ * line of a megabyte costs nothing while it is collapsed. The very same array when nothing had to go.
+ */
+export function clipLines(lines: AnsiLine[], rows: number, tail: boolean): AnsiLine[] {
+	// One line over is shown: a button in its place would save nothing.
+	const kept = lines.length <= rows + 1 ? lines : tail ? lines.slice(-rows) : lines.slice(0, rows);
+	const out: AnsiLine[] = [];
+	let chars = rows * ROW_CHARS;
+	let cut = kept !== lines;
+	for (const line of tail ? kept.toReversed() : kept) {
+		const length = line.reduce((n, s) => n + s.text.length, 0);
+		if (chars <= 0) {
+			cut = true;
+			break;
+		}
+		out.push(length > chars ? cutLine(line, chars, tail) : line);
+		cut ||= length > chars;
+		chars -= length;
+	}
+	if (!cut) return lines;
+	return tail ? out.reverse() : out;
+}
+
 const BASIC = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"] as const;
 
 /** Named colours become CSS variables (themeable); 256/truecolour become rgb(). */

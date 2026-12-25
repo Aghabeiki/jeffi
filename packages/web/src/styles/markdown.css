@@ -62,7 +62,7 @@
 	-webkit-box-decoration-break: clone;
 }
 
-.md-codeblock {
+.md-frame {
 	background: var(--bg-sunken);
 	border: 1px solid var(--border);
 	border-radius: var(--radius);
@@ -70,7 +70,7 @@
 	overflow: hidden;
 }
 
-.md-codebar {
+.md-bar {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -81,7 +81,7 @@
 	user-select: none;
 }
 
-.md-codelang {
+.md-label {
 	font-size: 0.72rem;
 	color: var(--text-faint);
 	text-transform: lowercase;
@@ -171,22 +171,39 @@
 	margin: 1em 0;
 }
 
+/* As wide as its table, not stretched across the chat. */
+.md-frame-table {
+	width: fit-content;
+	max-width: 100%;
+	background: none;
+}
+
 .md-table-wrap {
 	overflow-x: auto;
-	margin: 0.3em 0 0.9em;
 }
 
 .md table {
+	min-width: 100%;
 	border-collapse: collapse;
 	font-size: 0.85rem;
 }
 
 .md th,
 .md td {
-	border: 1px solid var(--border);
+	border: 0 solid var(--border);
+	border-width: 1px 0 0 1px;
 	padding: 4px 12px;
 	text-align: left;
 	vertical-align: top;
+}
+
+/* The frame is the outer line. */
+.md tr > :first-child {
+	border-left-width: 0;
+}
+
+.md th {
+	border-top-width: 0;
 }
 
 .md td {
