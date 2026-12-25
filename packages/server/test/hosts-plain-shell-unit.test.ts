@@ -29,6 +29,16 @@ async function run(shell: PlainShellEnv, command: string, options: { env?: Recor
 	return { result, ...out };
 }
 
+/** Whether a process still runs. A killed one stays listed as a zombie where nothing collects it, as in a container whose first process is no init. */
+async function runs(pid: number): Promise<boolean> {
+	try {
+		process.kill(pid, 0);
+	} catch {
+		return false;
+	}
+	return !/^State:\s+Z/m.test(await readFile(`/proc/${pid}/status`, "utf8").catch(() => ""));
+}
+
 let ssh: string;
 beforeAll(async () => {
 	dir = await tempDir("jeffi-plain-");
@@ -63,7 +73,7 @@ describe("PlainShellEnv", () => {
 			const { result } = await running;
 			expect(result.ok ? "ok" : result.error.code).toBe(how);
 			const pid = Number(await readFile(pidFile, "utf8"));
-			expect(() => process.kill(pid, 0)).toThrow();
+			expect(await runs(pid)).toBe(false);
 		}
 	});
 
