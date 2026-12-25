@@ -38,6 +38,8 @@ export const DEFAULT_TOOL_LABELS: Readonly<Record<string, CommandClass>> = {
 	// Reads the calling primary chat's own episodes (scoped to the conversation and its owner by the tool itself; the
 	// actor sandbox allows it only in a person's private chat: guard/actor.ts).
 	episode_recall: "read",
+	// Shows a drawing in the chat (src/tools/show.ts): nothing runs, nothing is sent.
+	show: "read",
 	// Vault (src/vault): names and field names only.
 	vault_list: "read",
 	// Store a secret: write with no host ⇒ the strictest tier ⇒ asks. The gate also forces a per-use approval.

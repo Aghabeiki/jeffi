@@ -58,6 +58,18 @@
 	--safe-bottom: env(safe-area-inset-bottom, 0px);
 	--safe-left: env(safe-area-inset-left, 0px);
 
+	/* Jeffi's drawing (components/live-mark.css): its own colours, the same in every theme. */
+	--mark-shell: #2f807c;
+	--mark-ink: #0d2226;
+	--mark-window: #ffb84f;
+	--mark-fire: #ffe3a0;
+	--mark-hot: #ff8a3d;
+	--mark-hot-fire: #ffd08a;
+	--mark-cold: #5d6f6d;
+	--mark-call: #ff5d4d;
+	--mark-done: #3fae5c;
+	--mark-on: #fff;
+
 	--col: 880px;
 	--radius: 6px;
 	--side-w: 292px;

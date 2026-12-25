@@ -862,6 +862,17 @@
 	font-size: 0.72rem;
 }
 
+.settings-menu-foot {
+	margin: 18px 0 0;
+	padding: 0 10px;
+	font-size: 0.72rem;
+	color: var(--text-faint);
+}
+
+.settings-menu-foot a {
+	color: var(--text-dim);
+}
+
 .settings-content {
 	min-width: 0;
 	min-height: 0;
@@ -962,6 +973,12 @@
 
 @media (max-width: 759px), (pointer: coarse) {
 	.picker-option {
+		min-height: 44px;
+		align-items: center;
+	}
+
+	.settings-menu-foot a {
+		display: inline-flex;
 		min-height: 44px;
 		align-items: center;
 	}

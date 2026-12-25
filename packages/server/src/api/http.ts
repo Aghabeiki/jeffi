@@ -9,7 +9,7 @@
  * identity the Supervisor vouched for.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { PROTOCOL_VERSION, type ServerFrame } from "@jeffi/shared/protocol";
+import { ATTACHMENTS_PATH, PROTOCOL_VERSION, type ServerFrame } from "@jeffi/shared/protocol";
 import type { AppletHaRoutes } from "../applets/ha-http.ts";
 import type { Actor } from "../auth/store.ts";
 import type { HaOAuthHandler } from "../auth/ha-oauth.ts";
@@ -26,6 +26,8 @@ import type { AgentRuntime } from "../harness/runtime.ts";
 import type { NotifyService } from "../notify/index.ts";
 import type { DataExport } from "../store/data-export.ts";
 import type { DataImport } from "../store/data-import.ts";
+import type { AttachmentStaging } from "./attachments.ts";
+import { handleAttachments } from "./attachments-http.ts";
 import { handleDataExportFile } from "./data-export-file.ts";
 import { handleDataImportFile } from "./data-import-file.ts";
 import { handleSettingsFile, mainPostOrigin } from "./settings-file.ts";
@@ -49,6 +51,10 @@ export interface HttpDeps {
 	/** "Import your data" (src/store/data-import.ts), and the restart that puts an import in place. */
 	dataImport: DataImport;
 	restart: () => void;
+	/** Uploaded files waiting to be sent. */
+	attachments: AttachmentStaging;
+	/** May this person open this chat? */
+	mayOpen(actor: Actor, conversationId: number): Promise<boolean>;
 	/** To every admin socket. */
 	broadcast(frame: ServerFrame): void;
 	/** Whether the model is usable now (also remembered by the server for its own frames). */
@@ -127,6 +133,9 @@ async function handleApi(deps: HttpDeps, req: IncomingMessage, res: ServerRespon
 	const { runtime, notify, origins } = deps;
 	const postOriginAllowed = (r: IncomingMessage) => (ingress === undefined ? mainPostOrigin(origins)(r) : ingress.originAllowed(r, true));
 	const audit = (note: string) => runtime.guard.audit({ kind: "approval", at: Date.now(), callId: "", conversationId: "", decision: "allow_once", note });
+	if (url.pathname === ATTACHMENTS_PATH || url.pathname.startsWith(`${ATTACHMENTS_PATH}/`)) {
+		return handleAttachments({ runtime, staging: deps.attachments, mayOpen: deps.mayOpen, originAllowed: postOriginAllowed }, req, res, url, actor);
+	}
 	if (url.pathname === "/api/data-export/file") {
 		if (actor.role !== "admin") return json(res, 403, { error: "only an admin can export all data" });
 		return handleDataExportFile({ data: deps.dataExport, audit, postOriginAllowed }, req, res);

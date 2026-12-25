@@ -262,4 +262,66 @@ describe("Settings → MCP servers", () => {
 			expect(shell, file).toMatchObject({ action: "deny" });
 		}
 	});
+
+	it("tests a new draft with its own values only, never those stored for a server of the same name", async () => {
+		const dir = await tempDir("jeffi-mcpui-");
+		dirs.push(dir);
+		mcp = await startFakeMcpHttp({ name: "git", tools: cmdbTools({}) });
+		const client = await start(dir);
+		await view(client, (s) => s.length === 0);
+		const stored = { name: "git", transport: "http" as const, url: "https://git.invalid/mcp", headers: { Authorization: `Bearer ${TOKEN_VALUE}` }, enabled: false };
+		expect(await client.request({ type: "mcp_save", draft: stored })).toMatchObject({ ok: true });
+
+		const refused = { ok: false, error: 'a server named "git" already exists' };
+		expect(await client.request({ type: "mcp_test", draft: { name: "git", transport: "http", url: mcp.url } })).toMatchObject(refused);
+		expect(mcp.auth).toEqual([]);
+		// An edit says which server it edits, and keeps that server's values.
+		expect(await client.request({ type: "mcp_test", draft: { name: "git", previousName: "git", transport: "http", url: mcp.url } })).toMatchObject({ ok: true, data: { ok: true } });
+		expect(new Set(mcp.auth)).toEqual(new Set([`Bearer ${TOKEN_VALUE}`]));
+	});
+
+	it("never saves a hidden value: a trust change sends only the trust, an omitted address or arguments keep what is stored", async () => {
+		const dir = await tempDir("jeffi-mcpui-");
+		dirs.push(dir);
+		const client = await start(dir);
+		await view(client, (s) => s.length === 0);
+		const url = "https://x.invalid/mcp?api_key=abc";
+		const args = ["server.js", "--password=abc123def456"];
+		const save = (draft: Record<string, unknown>) => client.request({ type: "mcp_save", draft } as never);
+		expect(await save({ name: "web", transport: "http", url, enabled: false })).toMatchObject({ ok: true });
+		expect(await save({ name: "run", transport: "stdio", command: "node", args, enabled: false })).toMatchObject({ ok: true });
+		const shown = await view(client, (s) => s.length === 2);
+		const web = shown.find((s) => s.name === "web")!;
+		expect(web.url).toContain("[REDACTED]");
+		expect(shown.find((s) => s.name === "run")!.args!.join(" ")).toContain("[REDACTED]");
+		const stored = (name: string) => app!.runtime.brain.mcpUi.get(name)!;
+
+		const before = structuredClone(stored("web"));
+		expect(await client.request({ type: "mcp_trust", name: "web", trust: "readonly-all" })).toMatchObject({ ok: true });
+		expect(stored("web")).toEqual({ ...before, trust: "readonly-all" });
+		expect(await client.request({ type: "mcp_trust", name: "web", trust: "all" as never })).toMatchObject({ ok: false });
+		expect(await client.request({ type: "mcp_trust", name: "nope", trust: "ask" })).toMatchObject({ ok: false });
+
+		expect(await save({ name: "web2", previousName: "web", transport: "http", enabled: false })).toMatchObject({ ok: true });
+		expect(stored("web2").url).toBe(url);
+		expect(await save({ name: "run", previousName: "run", transport: "stdio", enabled: false })).toMatchObject({ ok: true });
+		expect(stored("run")).toMatchObject({ command: "node", args });
+
+		const refused = { ok: false, error: "web2: replace [REDACTED] with the real value, or leave the field as it was" };
+		const edited = { name: "web2", previousName: "web2", transport: "http" as const, url: `${web.url}&v=2`, enabled: false };
+		expect(await save(edited)).toMatchObject(refused);
+		expect(await client.request({ type: "mcp_test", draft: edited })).toMatchObject(refused);
+		expect(await save({ name: "run", previousName: "run", transport: "stdio", args: ["--token=[REDACTED]"], enabled: false })).toMatchObject({ ok: false });
+		// The view masks a value Jeffi already holds; that mask is no value either.
+		const masked = { ok: false, error: "web2: replace *** with the real value, or leave the field as it was" };
+		expect(await save({ ...edited, url: "https://x.invalid/k/***/mcp" })).toMatchObject(masked);
+		expect(await save({ name: "run", previousName: "run", transport: "stdio", args: ["--token", "***"], enabled: false })).toMatchObject({ ok: false });
+		expect(stored("web2").url).toBe(url);
+		expect(stored("run").args).toEqual(args);
+
+		expect(await save({ ...edited, url: "https://x.invalid/mcp?api_key=new" })).toMatchObject({ ok: true });
+		expect(stored("web2").url).toBe("https://x.invalid/mcp?api_key=new");
+		expect(await save({ name: "run", previousName: "run", transport: "stdio", args: [], enabled: false })).toMatchObject({ ok: true });
+		expect(stored("run").args).toEqual([]);
+	});
 });

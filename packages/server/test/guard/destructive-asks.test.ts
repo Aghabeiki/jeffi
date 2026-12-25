@@ -44,7 +44,7 @@ const ROWS: Row[] = [
 	bash("cmd.pass.secret-read", "pass show db", "unknown"),
 	bash("cmd.gpg.secret", "gpg --export-secret-keys", "unknown"),
 	bash("cmd.kubectl.secret-values", "kubectl get secret db-creds -o yaml", "unknown"),
-	bash("cmd.aws.secret-read", "aws secretsmanager get-secret-value --secret-id x", "unknown"),
+	bash("cmd.aws", "aws secretsmanager get-secret-value --secret-id x", "unknown"),
 ];
 
 const RULES = { agentPaths: [{ path: AUDIT, label: "the agent's audit log" }, { path: join(DATA, "ssh"), readForbidden: true, label: "the agent's SSH identities" }, { path: DATA, label: "the agent's data" }] };

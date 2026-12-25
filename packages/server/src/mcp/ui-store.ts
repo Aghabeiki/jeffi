@@ -14,6 +14,8 @@
 import type { CommandClass, McpHttpAuthMode, McpInstalledInfo, McpServerDraft, McpSourceSpec, McpTrustMode } from "@jeffi/shared/protocol";
 import { mcpNamespace, type Tool as McpTool, validateMcpServerConfig } from "@earendil-works/pi-mcp";
 import { POLICY_SECTION } from "../config/policy.ts";
+import { REDACTED } from "../guard/redact.ts";
+import { MASK } from "../vault/mask.ts";
 import { defineSection, SettingsError, SettingsStore } from "../store/settings.ts";
 import type { McpServerSpec } from "./config.ts";
 import type { McpInstallOutcome } from "./installer.ts";
@@ -44,6 +46,8 @@ export interface StoredMcpServer {
 	headerNames: string[];
 	envNames: string[];
 	enabled: boolean;
+	/** "Available in household chats"; absent: off. Never set on an `oauth` server, where each person signs in. */
+	household?: boolean;
 	trust?: McpTrustMode;
 	/** http: how it authenticates (absent: `headers` when headers are stored, else `none`). */
 	auth?: McpHttpAuthMode;
@@ -186,6 +190,7 @@ export function validateStoredServer(raw: unknown, reserved: readonly string[]):
 	const server: StoredMcpServer = { name, transport: s.transport, headerNames, envNames, enabled: s.enabled !== false };
 	const trust = trustOf(s.trust, name);
 	if (trust !== undefined) server.trust = trust;
+	if (s.household === true && auth !== "oauth") server.household = true;
 	const placeholders = (fields: string[]) => Object.fromEntries(fields.map((f) => [f, "x"]));
 	if (s.transport === "http") {
 		server.url = checkUrl(name, String(s.url ?? "").trim());
@@ -255,7 +260,7 @@ export class McpUiStore {
 	withSource(draft: McpServerDraft): McpServerDraft {
 		const stored = this.get(draft.previousName ?? String(draft.name ?? "").trim());
 		if (draft.source !== undefined || draft.transport !== "stdio" || stored?.source === undefined) return draft;
-		const same = String(draft.command ?? "").trim() === stored.command && JSON.stringify((draft.args ?? []).map(String)) === JSON.stringify(stored.args ?? []);
+		const same = String(draft.command ?? stored.command).trim() === stored.command && JSON.stringify((draft.args ?? stored.args ?? []).map(String)) === JSON.stringify(stored.args ?? []);
 		return same ? { ...draft, source: stored.source } : draft;
 	}
 
@@ -303,6 +308,10 @@ export class McpUiStore {
 			return out;
 		};
 		const transport = draft.transport === "stdio" ? "stdio" : "http";
+		// What the view hid must not come back as the value: the redactor's mark, or the mask of a value Jeffi already holds.
+		const written = [draft.url, draft.command, ...(draft.args ?? [])].map((v) => String(v ?? ""));
+		const hidden = [REDACTED, MASK].find((mark) => written.some((v) => v.includes(mark)));
+		if (hidden !== undefined) throw new McpUiError(`${name}: replace ${hidden} with the real value, or leave the field as it was`);
 		const env = transport === "stdio" ? merge(old.env, draft.env, "env") : {};
 		const merged = transport === "http" ? merge(old.headers, draft.headers, "header") : {};
 		if (draft.auth !== undefined && !AUTH_MODES.includes(draft.auth)) throw new McpUiError("auth must be none, headers or oauth");
@@ -316,9 +325,10 @@ export class McpUiStore {
 			enabled: draft.enabled !== false,
 			trust: trustOf(draft.trust, name) ?? stored?.trust ?? "ask",
 		};
+		if (stored?.household === true && auth !== "oauth") server.household = true;
 		let oauthSecret: string | undefined;
 		if (transport === "http") {
-			const url = checkUrl(name, String(draft.url ?? "").trim());
+			const url = checkUrl(name, String(draft.url ?? stored?.url ?? "").trim());
 			server.url = url;
 			server.auth = auth!;
 			if (auth === "oauth") {
@@ -350,10 +360,10 @@ export class McpUiStore {
 				server.suggestedEnv = install.suggestedEnv;
 			}
 		} else {
-			const command = String(draft.command ?? "").trim();
+			const command = String(draft.command ?? stored?.command ?? "").trim();
 			if (command === "") throw new McpUiError("command is required for a stdio server");
 			server.command = command;
-			server.args = (draft.args ?? []).map(String).slice(0, 100);
+			server.args = (draft.args ?? stored?.args ?? []).map(String).slice(0, 100);
 		}
 		checkConfig(name, this.#raw(server, headers, env));
 		return { server, headers, env, ...(oauthSecret === undefined ? {} : { oauthSecret }) };
@@ -393,6 +403,30 @@ export class McpUiStore {
 		this.#store.update(MCP_SECTION, (s) => {
 			const server = s.servers.find((x) => x.name === name);
 			if (server) server.enabled = enabled;
+		});
+		return this.get(name)!;
+	}
+
+	setTrust(name: string, trust: unknown): StoredMcpServer {
+		if (this.get(name) === undefined) throw new McpUiError(`no server "${name}" added in the UI`);
+		const next = trustOf(trust, name);
+		if (next === undefined) throw new McpUiError(`${name}: trust is missing`);
+		this.#store.update(MCP_SECTION, (s) => {
+			const server = s.servers.find((x) => x.name === name);
+			if (server) server.trust = next;
+		});
+		return this.get(name)!;
+	}
+
+	setHousehold(name: string, household: boolean): StoredMcpServer {
+		const current = this.get(name);
+		if (current === undefined) throw new McpUiError(`no server "${name}" added in the UI`);
+		if (current.auth === "oauth") throw new McpUiError(`${name}: each person signs in to this server, so it has no household switch`);
+		this.#store.update(MCP_SECTION, (s) => {
+			const server = s.servers.find((x) => x.name === name);
+			if (server === undefined) return;
+			if (household) server.household = true;
+			else delete server.household;
 		});
 		return this.get(name)!;
 	}
@@ -440,6 +474,7 @@ export class McpUiStore {
 /** Build a manager spec (also for testing an unsaved draft). */
 export function specFrom(server: StoredMcpServer, headers: Record<string, string>, env: Record<string, string>, oauthSecret?: string): McpServerSpec {
 	const trust = server.trust === undefined ? {} : { trust: server.trust };
+	const household = server.household === true ? { household: true } : {};
 	const pick = (values: Record<string, string>, names: readonly string[]): Record<string, string> => {
 		const out: Record<string, string> = {};
 		for (const name of names) if (Object.hasOwn(values, name)) out[name] = values[name]!;
@@ -449,10 +484,10 @@ export function specFrom(server: StoredMcpServer, headers: Record<string, string
 		const auth: McpHttpAuthMode = server.auth ?? (server.headerNames.length > 0 ? "headers" : "none");
 		const keptHeaders = auth === "headers" ? pick(headers, server.headerNames) : {};
 		const oauth = auth === "oauth" ? { oauth: { ...server.oauth, ...(oauthSecret === undefined ? {} : { clientSecret: oauthSecret }) }, ...(server.cachedTools === undefined ? {} : { cachedTools: server.cachedTools }) } : {};
-		return { name: server.name, kind: "http", enabled: server.enabled, auth, ...trust, ...oauth, config: { url: server.url!, ...(Object.keys(keptHeaders).length ? { headers: keptHeaders } : {}) } as never };
+		return { name: server.name, kind: "http", enabled: server.enabled, auth, ...trust, ...household, ...oauth, config: { url: server.url!, ...(Object.keys(keptHeaders).length ? { headers: keptHeaders } : {}) } as never };
 	}
 	const keptEnv = pick(env, server.envNames);
-	return { name: server.name, kind: "stdio", enabled: server.enabled, ...trust, ...(server.source === undefined ? {} : { source: server.source }), config: { command: server.command!, args: server.args ?? [], ...(Object.keys(keptEnv).length ? { env: keptEnv } : {}) } as never };
+	return { name: server.name, kind: "stdio", enabled: server.enabled, ...trust, ...household, ...(server.source === undefined ? {} : { source: server.source }), config: { command: server.command!, args: server.args ?? [], ...(Object.keys(keptEnv).length ? { env: keptEnv } : {}) } as never };
 }
 
 /** readOnlyHint ⇒ read, destructiveHint ⇒ destructive, else write. */

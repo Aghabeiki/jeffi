@@ -8,9 +8,10 @@ import { approvalsFor, approvalsOffScreen } from "../state/store.ts";
 import { AppletsCrumbs, useOpenAppletName } from "./applets/AppletsNav.tsx";
 import { AppletsPane } from "./applets/AppletsPane.tsx";
 import { ReviewSheet } from "./applets/ReviewSheet.tsx";
-import { HostBadge, Mark, StatusDot } from "./bits.tsx";
+import { HostBadge, StatusDot } from "./bits.tsx";
 import { Composer, type ComposerActions } from "./Composer.tsx";
 import { Footer } from "./Footer.tsx";
+import { LiveMark } from "./LiveMark.tsx";
 import { GetStartedBody } from "./GetStarted.tsx";
 import { ApprovalsDialog, Dialog, HelpDialog } from "./Overlays.tsx";
 import { ShellContext, type ShellActions, useShell } from "./shell-context.ts";
@@ -240,7 +241,7 @@ function ElsewhereApprovals({ onOpenAll }: { onOpenAll: () => void }) {
 	);
 }
 
-function TopBar({ onMenu, sidebarOpen, onApprovals, onStanding }: { onMenu: () => void; sidebarOpen: boolean; onApprovals: () => void; onStanding: () => void }) {
+function TopBar({ onMenu, sidebarOpen, liveMark, onApprovals, onStanding }: { onMenu: () => void; sidebarOpen: boolean; liveMark: boolean; onApprovals: () => void; onStanding: () => void }) {
 	const currentId = useAppState((s) => s.currentId);
 	const grants = useAppState((s) => s.grants);
 	const review = useAppState((s) => s.review);
@@ -261,7 +262,7 @@ function TopBar({ onMenu, sidebarOpen, onApprovals, onStanding }: { onMenu: () =
 			) : (
 				<>
 					<span className="top-brand">
-						<Mark size={18} />
+						{liveMark && <LiveMark />}
 						<span className="brand-name">{agentName}</span>
 					</span>
 					<span className="top-sep" aria-hidden="true">
@@ -349,6 +350,8 @@ function Shell({ mock }: { mock: boolean }) {
 	const switchFailed = useAppState((s) => s.applets.switchFailed);
 
 	const sidebarOpen = wide ? sideWide : drawer;
+	// The open chat's icon moves in one place: beside the name in a wide screen's open sidebar, else at the top of the chat.
+	const markInSidebar = wide && sideWide;
 	const ctl = useController();
 	const ctlRef = useRef(ctl);
 	ctlRef.current = ctl;
@@ -566,10 +569,10 @@ function Shell({ mock }: { mock: boolean }) {
 				aria-hidden={!sidebarOpen}
 				inert={!sidebarOpen || tour}
 			>
-				<Sidebar onNavigate={() => !wide && setDrawer(false)} hostsRef={hostsRef} />
+				<Sidebar liveMark={markInSidebar} onNavigate={() => !wide && setDrawer(false)} hostsRef={hostsRef} />
 			</aside>
 			<div className="main" inert={tour}>
-				<TopBar onMenu={() => (wide ? setSideWide((s) => !s) : setDrawer((d) => !d))} sidebarOpen={sidebarOpen} onApprovals={() => openApprovals()} onStanding={() => setDialog("approvals")} />
+				<TopBar onMenu={() => (wide ? setSideWide((s) => !s) : setDrawer((d) => !d))} sidebarOpen={sidebarOpen} liveMark={!markInSidebar} onApprovals={() => openApprovals()} onStanding={() => setDialog("approvals")} />
 				<ConnectionBanner mock={mock} />
 				<ElsewhereApprovals onOpenAll={() => setDialog("approvals")} />
 				<div className="pane-stack">

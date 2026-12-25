@@ -26,6 +26,12 @@ function useOpenChat() {
 	return { chat, chatModels, mayChange, own, gone, isAdmin: auth.role === "admin" };
 }
 
+/** Whether the open chat's model takes pictures (not known yet: yes; the server checks again). */
+export function useChatSeesPictures(): boolean {
+	const { chatModels, own } = useOpenChat();
+	return (own ? find(chatModels?.catalog, own)?.image : chatModels?.default.image) ?? true;
+}
+
 /** `plain`: the name only, on pages that are not about this chat. */
 export function ChatModelButton({ plain = false }: { plain?: boolean }) {
 	const ctl = useController();

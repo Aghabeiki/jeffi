@@ -183,9 +183,9 @@ describe("a chat's own model", () => {
 		const member = await robin();
 		const frame = await member.client.next<Extract<ServerFrame, { type: "chat_models" }>>((f) => f.type === "chat_models");
 		const models: ChatModels = frame.chatModels;
-		expect(models.default).toEqual({ provider: "faux", modelId: "faux-1", name: "Faux 1", ready: true });
+		expect(models.default).toEqual({ provider: "faux", modelId: "faux-1", name: "Faux 1", ready: true, image: true });
 		const lab = models.catalog.find((m) => m.provider === "lab-gpu")!;
-		expect(Object.keys(lab).sort()).toEqual(["contextWindow", "id", "name", "provider", "providerLabel", "reasoning", "thinkingLevels"]);
+		expect(Object.keys(lab).sort()).toEqual(["contextWindow", "id", "image", "name", "provider", "providerLabel", "reasoning", "thinkingLevels"]);
 		const own = await newChat(member.client);
 		await member.client.request({ type: "conversation_update", conversationId: own, model: { provider: "lab-gpu", modelId: lab.id } });
 		await member.client.next((f) => f.type === "conversations" && f.conversations.some((c) => c.ownModel?.provider === "lab-gpu"));

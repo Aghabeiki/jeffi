@@ -1,13 +1,15 @@
 /**
  * Member-mode tool filtering on `AgentState.tools` (not array `modelTools`), so `pi-durable`'s `tool_search` only ever
  * searches deferred tools enabled for that member conversation — never admin-only deferred tools (`vault_*`,
- * `skill_read`, `metrics_*`, stdio MCP or shared-credential HTTP MCP servers).
+ * `skill_read`, `metrics_*`). A stdio MCP or shared-credential HTTP MCP server is reachable only from a household chat,
+ * and only while an admin has opened it to household chats.
  */
 import type { UserRole } from "@jeffi/shared/protocol";
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/chord/context";
 import { AgentDoc, type Conversation, type ConversationId, type Harness, type Registry, type ToolRegistration } from "@earendil-works/pi-durable";
 import { MEMBER_AUTOMATION_TOOLS, MEMBER_HA_TOOLS } from "../guard/actor.ts";
 import { MCP_OUTPUT_TOOL } from "../mcp/outputs.ts";
+import { SHOW_TOOL } from "../tools/show.ts";
 import { scanAllConversations } from "./conversations.ts";
 import { type ConversationMeta, ConversationMetaDoc, sandboxOf } from "./docs.ts";
 
@@ -27,23 +29,31 @@ export function mayUseOAuthInConversation(meta: ConversationMeta | undefined, ow
 	return owner !== undefined && owner.disabled !== true && (owner.role === "admin" || owner.role === "member");
 }
 
+/** Which MCP tools a member-mode conversation may be offered (McpManager). */
+export interface McpToolReach {
+	isOAuthTool(registered: string): boolean;
+	isHouseholdTool(registered: string): boolean;
+}
+
 /** Enabled `ToolRegistration`s for a member-mode conversation (`AgentState.tools`). */
 export function memberAllowedTools(
 	registry: Registry,
-	isOAuthTool: (name: string) => boolean,
-	options: { automations: boolean; primary: boolean; oauth: boolean },
+	mcp: McpToolReach,
+	options: { automations: boolean; primary: boolean; oauth: boolean; household: boolean; voice: boolean },
 ): ToolRegistration[] {
 	const snapshotTools = registry.snapshot().tools();
-	const hasAnyOAuthTool = options.oauth && snapshotTools.some((t) => isOAuthTool(t.tool.name));
+	const reaches = (name: string) => (options.oauth && mcp.isOAuthTool(name)) || (options.household && mcp.isHouseholdTool(name));
+	const hasMcpTool = snapshotTools.some((t) => reaches(t.tool.name));
 	const allowed = new Set<string>([
 		...MEMBER_HA_TOOLS,
 		...(options.automations ? MEMBER_AUTOMATION_TOOLS : []),
 		...(options.primary ? ["episode_recall"] : []),
-		...(hasAnyOAuthTool ? ["tool_search"] : []),
-		...(hasAnyOAuthTool ? [MCP_OUTPUT_TOOL] : []),
+		// Nobody sees a drawing in a voice chat.
+		...(options.voice ? [] : [SHOW_TOOL]),
+		...(hasMcpTool ? ["tool_search", MCP_OUTPUT_TOOL] : []),
 	]);
 	return snapshotTools
-		.filter((t) => allowed.has(t.tool.name) || (hasAnyOAuthTool && isOAuthTool(t.tool.name)))
+		.filter((t) => allowed.has(t.tool.name) || reaches(t.tool.name))
 		.map((t) => t.tool);
 }
 
@@ -56,7 +66,7 @@ export async function syncConversationTools(
 		harness: Harness;
 		registry: Registry;
 		ownerOf?: MemberOwnerLookup;
-		isOAuthTool: (name: string) => boolean;
+		mcp: McpToolReach;
 		conversation: (id: ConversationId, context: Context) => Promise<Conversation | undefined>;
 	},
 	id: ConversationId,
@@ -76,10 +86,12 @@ export async function syncConversationTools(
 		);
 		return;
 	}
-	const wanted = memberAllowedTools(deps.registry, deps.isOAuthTool, {
+	const wanted = memberAllowedTools(deps.registry, deps.mcp, {
 		automations: sandbox.automations,
 		primary: sandbox.primary === true,
 		oauth: mayUseOAuthInConversation(meta, deps.ownerOf),
+		household: meta.visibility === "household",
+		voice: meta.source === "assist",
 	});
 	const byName = new Map(wanted.map((t) => [t.name, t]));
 	const wantedKey = [...byName.keys()].sort().join(",");
@@ -105,7 +117,7 @@ export async function syncConversationTools(
 	);
 }
 
-/** Re-sync every non-deleted chat conversation whose sandbox may depend on live OAuth MCP tools or revoked users. */
+/** Re-sync every non-deleted chat conversation whose sandbox may depend on live MCP tools or revoked users. */
 export async function syncAllChatTools(
 	deps: Parameters<typeof syncConversationTools>[0] & { isConversationDeleted: (id: number) => boolean },
 	context: Context = BACKGROUND_CONTEXT,

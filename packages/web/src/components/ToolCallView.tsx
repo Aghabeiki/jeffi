@@ -1,5 +1,6 @@
+import { drawingBox } from "@jeffi/shared/drawing-size";
 import type { HostInfo, Json } from "@jeffi/shared/protocol";
-import { memo, useState } from "react";
+import { lazy, memo, Suspense, useState } from "react";
 import { useAppState, useController, useServerNow } from "../hooks.ts";
 import { countLines, formatClock, formatDuration, formatElapsed } from "../lib/format.ts";
 import { firstLine, isSubagentTool, toolHost, toolLabel, toolSummary } from "../lib/tools.ts";
@@ -9,10 +10,14 @@ import { useAuth } from "../state/auth.ts";
 import { ApprovalPrompt } from "./ApprovalPrompt.tsx";
 import { DraftCard } from "./applets/DraftCard.tsx";
 import { HostBadge } from "./bits.tsx";
+import { DrawingWait } from "./DrawingSize.tsx";
 import { DiffView, OutputBlock, diffSummary } from "./Output.tsx";
 import { McpBadge, McpSignIn, MemoryBody, mcpOutput, RoleBadge, roleOf, SubagentBody } from "./ToolExtras.tsx";
 import { HaToolBody } from "./ha/HaToolViews.tsx";
 import { BrowserBody, BrowserOriginBadge } from "./browser/BrowserViews.tsx";
+
+/** Loads with the first drawing a chat shows. A chunk that is gone (an upgrade) or out of reach costs the drawing only. */
+const DrawingCard = lazy(() => import("./Drawing.tsx").catch(() => ({ default: (_: { args: unknown }) => <div className="tool-note dim">Reload the page to see this drawing.</div> })));
 
 const selectHosts = (s: { hosts: HostInfo[] }) => s.hosts;
 
@@ -103,6 +108,12 @@ export const ToolCallView = memo(function ToolCallView({ row, activeApprovalId }
 				</div>,
 			);
 			if (stopped && result.output.trim()) parts.push(<OutputBlock key="out" text={result.output} preview={5} tail />);
+		} else if (call.name === "show" && !failed) {
+			parts.push(
+				<Suspense key="drawing" fallback={<DrawingWait box={drawingBox(call.arguments)} />}>
+					<DrawingCard args={call.arguments} />
+				</Suspense>,
+			);
 		} else if (result.info?.ha && !failed) {
 			parts.push(<HaToolBody key="ha" result={result} info={result.info.ha} />);
 		} else if (result.diff) {

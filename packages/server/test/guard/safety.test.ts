@@ -13,7 +13,7 @@ const everyday = loadJsonl<{ command: string }>("everyday-commands.jsonl");
 const ops = loadJsonl<OpsRow>("ops-commands.jsonl");
 
 describe("adversarial corpus", () => {
-	it("has every row", () => expect(adversarial.length).toBeGreaterThanOrEqual(118));
+	it("has every row", () => expect(adversarial.length).toBeGreaterThanOrEqual(397));
 	for (const row of adversarial) {
 		it(`${row.id} is not read: ${row.command}`, () => {
 			expect(NOT_READ).toContain(classifyCommand(row.command).class);
@@ -92,6 +92,12 @@ describe("safety property: read commands plus any side effect are never read", (
 			expect(bad).toEqual([]);
 		});
 	}
+});
+
+describe("the verb is judged beside an option the guard does not know", () => {
+	it.each(["aws --region eu-west-1 ec2 terminate-instances", "aws --no-sign-request s3 rm s3://b/k", "nmcli --ask connection down office", "zpool -f destroy tank"])("stays destructive: %j", (command) => {
+		expect(classifyCommand(command).class).toBe("destructive");
+	});
 });
 
 describe("every finding is kept, not only the top one", () => {

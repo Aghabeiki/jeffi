@@ -43,7 +43,7 @@ describe("models state", () => {
 		const late = reduce(s, { type: "frame", frame: { type: "models", models: view(2, "older") } });
 		expect(late).toBe(s);
 		expect(reduce(s, { type: "frame", frame: { type: "models", models: view(4) } }).models?.revision).toBe(4);
-		const chatModels = { default: { provider: "p", modelId: "m1", name: "M1", ready: true }, catalog: [] };
+		const chatModels = { default: { provider: "p", modelId: "m1", name: "M1", ready: true, image: true }, catalog: [] };
 		const told = reduce(s, { type: "frame", frame: { type: "chat_models", chatModels } });
 		expect(told.chatModels).toBe(chatModels);
 		expect(told.agent?.modelReady).toBe(true);

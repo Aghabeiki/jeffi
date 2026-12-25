@@ -104,10 +104,10 @@ export interface DefaultModelInfo {
 }
 
 /** What anyone may know about a model a chat can pick. */
-export type ChatModelOption = Pick<CatalogModel, "provider" | "providerLabel" | "id" | "name" | "contextWindow" | "reasoning" | "thinkingLevels">;
+export type ChatModelOption = Pick<CatalogModel, "provider" | "providerLabel" | "id" | "name" | "contextWindow" | "reasoning" | "thinkingLevels" | "image">;
 
 export interface ChatModels {
-	default: ModelPick & { name: string; ready: boolean };
+	default: ModelPick & { name: string; ready: boolean; image: boolean };
 	catalog: ChatModelOption[];
 }
 

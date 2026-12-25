@@ -165,6 +165,17 @@ describe("Client", () => {
 		expect(backoffDelay(10, 500, 15000, () => 0)).toBe(7500);
 	});
 
+	it("a submit with files names their upload ids, keeps them for the row on screen, and re-sends them", () => {
+		client.start();
+		sock().deliver(hello);
+		const msg = client.submit("c1", "", "follow_up", [{ id: "u1", kind: "text", name: "a.txt", size: 1 }]);
+		expect(msg.attachments?.map((a) => a.name)).toEqual(["a.txt"]);
+		sock().drop();
+		clock.advance(100);
+		sock().deliver(hello);
+		expect(sock().sent.filter((f) => f.type === "submit")).toEqual([expect.objectContaining({ attachments: ["u1"] })]);
+	});
+
 	it("submit is idempotent: same requestId and reqId re-sent after reconnect until acked", () => {
 		client.subscribe("c1");
 		client.start();

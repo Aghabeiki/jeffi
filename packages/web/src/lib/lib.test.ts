@@ -126,6 +126,8 @@ describe("tools", () => {
 		expect(toolLabel("custom_tool")).toBe("CustomTool");
 		expect(toolSummary("bash", { host: "web-1", command: "systemctl status nginx" })).toBe("systemctl status nginx");
 		expect(toolSummary("edit", { host: "web-1", path: "/etc/x" })).toBe("/etc/x");
+		// A drawing's card names it; the row above does not repeat it.
+		expect(toolSummary("show", { title: "Disk use", alt: "a chart" })).toBe("");
 		expect(toolSummary("other", { host: "h", n: 1 })).toBe('{"n":1}');
 	});
 });

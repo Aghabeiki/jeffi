@@ -99,8 +99,8 @@ export class MockModels {
 		const { provider, modelId } = this.choice;
 		const found = catalog.find((x) => x.provider === provider && x.id === modelId);
 		return {
-			default: { provider, modelId, name: found?.name ?? modelId, ready: found !== undefined },
-			catalog: catalog.map(({ maxTokens: _m, image: _i, costInput: _in, costOutput: _out, ...rest }) => rest),
+			default: { provider, modelId, name: found?.name ?? modelId, ready: found !== undefined, image: found?.image ?? true },
+			catalog: catalog.map(({ maxTokens: _m, costInput: _in, costOutput: _out, ...rest }) => rest),
 		};
 	}
 

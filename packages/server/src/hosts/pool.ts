@@ -16,7 +16,8 @@ import {
 } from "@earendil-works/pi-env";
 import { type HostConfig, vaultCredential } from "../config/index.ts";
 import type { EnvFactory, HostProcess, HostStatus, Identity, PrivilegedProvider } from "./manager.ts";
-import { unsupportedPlatform } from "./platform.ts";
+import { basicShellRefusal, PlainShellEnv } from "./plain-shell.ts";
+import { basicShell, unsupportedPlatform } from "./platform.ts";
 import { agentKeyReady } from "./store.ts";
 import { firstLine } from "../first-line.ts";
 
@@ -50,8 +51,12 @@ export interface HostPoolOptions {
 	setStatus: (slot: Slot, status: HostStatus, lastError?: string, cause?: unknown) => void;
 }
 
+const PRIVILEGED = ":privileged";
+
 /** A vault-only host has no observer identity: every connection is the privileged one. */
 const privilegedOnly = (config: HostConfig): boolean => vaultCredential(config) !== undefined && config.identityFile === undefined;
+
+const noHelper = (slot: Slot): string => `Host "${slot.config.name}" has only a basic /bin/sh (no helper for its processor): vault_sudo and MCP servers cannot run on it.`;
 
 function untrustedMessage(slot: Slot): string {
 	return `Host "${slot.config.name}" is untrusted: its SSH host key has not been accepted. Do not retry. Ask the owner to verify and accept the host key in the UI (Hosts → trust), then try again.`;
@@ -105,9 +110,52 @@ export class HostPool {
 		return slot.connecting;
 	}
 
+	/**
+	 * pi-env with its helper on the host; where it ships none, but the login works, the host's `/bin/sh` over `ssh`
+	 * (no `connection`: src/hosts/plain-shell.ts).
+	 */
+	async #open(slot: Slot, target: SshConnectOptions, id: string): Promise<{ env: ExecutionEnv; connection?: Connection; platform: string }> {
+		const config = slot.config;
+		try {
+			const { connection, remote } = await connectSsh(target);
+			return { env: new RemoteExecutionEnv({ connection, id: `pi-env:${id}`, cwd: config.cwd ?? remote.home }), connection, platform: `${remote.platform}/${remote.arch}` };
+		} catch (error) {
+			const shell = await basicShell(error, target);
+			if (shell === undefined) throw error;
+			const env = new PlainShellEnv({ target, id: `ssh-sh:${id}`, cwd: config.cwd ?? shell.home, onLost: (lost) => this.#lost(slot, lost, id.endsWith(PRIVILEGED)) });
+			return { env, platform: `linux/${shell.arch} (commands only: basic /bin/sh, no bash)` };
+		}
+	}
+
+	/** A command on a plain `/bin/sh` host found `ssh` itself failing (a helper's connection reports that through its env). */
+	#lost(slot: Slot, error: Error, privileged: boolean): void {
+		if (error instanceof HostKeyUnknownError || error instanceof HostKeyChangedError) {
+			this.dropConnections(slot);
+			this.#options.setStatus(slot, "untrusted", error instanceof HostKeyChangedError ? "HOST KEY CHANGED: refusing to connect" : "host key not accepted yet", error);
+			return;
+		}
+		// Every command has a connection of its own: a failed observer login says nothing about the privileged session.
+		if (privileged) this.closePrivileged(slot);
+		this.#options.setStatus(slot, "unreachable", firstLine(error.message), error);
+	}
+
+	/** Why a call of `tool` with `command` cannot run on the slot's host, known once it was contacted. */
+	refusal(slot: Slot, tool: string, command: string): string | undefined {
+		const env = slot.env ?? slot.priv?.env;
+		if (!(env instanceof PlainShellEnv)) return undefined;
+		return tool === "vault_sudo" ? noHelper(slot) : basicShellRefusal(command);
+	}
+
+	/** A plain `/bin/sh` host runs commands only: no program with its own pipes (vault_sudo, a stdio MCP server). */
+	#needsHelper(slot: Slot, env: ExecutionEnv | undefined): void {
+		if (env instanceof PlainShellEnv) throw new HostUnavailableError(noHelper(slot));
+	}
+
 	/** The slot's pi-env connection (observer identity unless the host is vault-only), once `env` connected it. */
 	connection(slot: Slot): Connection | undefined {
-		return privilegedOnly(slot.config) ? slot.priv?.connection : slot.connection;
+		const only = privilegedOnly(slot.config);
+		this.#needsHelper(slot, only ? slot.priv?.env : slot.env);
+		return only ? slot.priv?.connection : slot.connection;
 	}
 
 	/**
@@ -128,6 +176,7 @@ export class HostPool {
 			return { write: (data) => void child.stdin!.write(data), closeStdin: () => void child.stdin!.end(), exited, close: () => void child.kill("SIGKILL") };
 		}
 		const privileged = identity === "privileged" || privilegedOnly(slot.config);
+		this.#needsHelper(slot, privileged ? slot.priv?.env : slot.env);
 		const connection = privileged ? slot.priv?.connection : slot.connection;
 		if (connection === undefined) throw new HostUnavailableError(`Host "${slot.config.name}" has no open connection for this call`);
 		const remote = await openProcess(connection, { cwd: slot.config.cwd ?? "/", argv, onStdout: text.stdout, onStderr: text.stderr });
@@ -135,6 +184,7 @@ export class HostPool {
 	}
 
 	dropConnections(slot: Slot): void {
+		endCommands(slot.env);
 		slot.env = undefined;
 		slot.connection?.close();
 		slot.connection = undefined;
@@ -143,6 +193,7 @@ export class HostPool {
 
 	/** End the privileged session: its connection and whatever the vault loaded for it (key files, a password master). */
 	closePrivileged(slot: Slot): void {
+		endCommands(slot.priv?.env);
 		slot.priv?.connection?.close();
 		slot.priv?.close?.();
 		slot.priv = undefined;
@@ -154,6 +205,7 @@ export class HostPool {
 			await slot.connecting?.catch(() => undefined);
 			slot.connection?.close();
 			slot.connection = undefined;
+			endCommands(slot.env);
 			slot.env = undefined;
 		}
 	}
@@ -186,16 +238,16 @@ export class HostPool {
 				priv.close = loaded.close;
 				const target: SshConnectOptions = { ...base, ...(loaded.identityFile === undefined ? {} : { identityFile: loaded.identityFile }), ssh: loaded.ssh, ...(user === undefined ? {} : { user }) };
 				connectTarget = target;
-				const { connection, remote } = await connectSsh(target);
+				const { env, connection, platform } = await this.#open(slot, target, `${config.name}${PRIVILEGED}`);
 				if (this.#options.closed() || slot.priv !== priv) {
-					connection.close();
+					connection?.close();
 					loaded.close?.();
 					throw new HostUnavailableError("the privileged connection was closed (vault locked or Jeffi shutting down)");
 				}
-				priv.connection = connection;
+				if (connection !== undefined) priv.connection = connection;
 				priv.expiresAt = loaded.expiresAt;
-				priv.env = new RemoteExecutionEnv({ connection, id: `pi-env:${config.name}:privileged`, cwd: config.cwd ?? remote.home });
-				slot.platform ??= `${remote.platform}/${remote.arch}`;
+				priv.env = env;
+				slot.platform ??= platform;
 				if (config.identityFile === undefined) this.#options.setStatus(slot, "connected");
 				return priv.env;
 			} catch (error) {
@@ -233,15 +285,14 @@ export class HostPool {
 				setStatus(slot, "connected");
 				return env;
 			}
-			const { connection, remote } = await connectSsh(sshTarget(slot.config));
+			const { env, connection, platform } = await this.#open(slot, sshTarget(slot.config), slot.config.name);
 			if (closed()) {
-				connection.close();
+				connection?.close();
 				throw new HostUnavailableError("Jeffi is shutting down");
 			}
-			const env = new RemoteExecutionEnv({ connection, id: `pi-env:${slot.config.name}`, cwd: slot.config.cwd ?? remote.home });
-			slot.connection = connection;
+			if (connection !== undefined) slot.connection = connection;
 			slot.env = env;
-			slot.platform = `${remote.platform}/${remote.arch}`;
+			slot.platform = platform;
 			setStatus(slot, "connected");
 			return env;
 		} catch (error) {
@@ -266,6 +317,11 @@ export class HostPool {
 			throw new HostUnavailableError(`Host "${slot.config.name}" is unreachable: ${firstLine(message)}`);
 		}
 	}
+}
+
+/** A plain `/bin/sh` host has no connection to close: its running commands end one by one. */
+function endCommands(env: ExecutionEnv | undefined): void {
+	if (env instanceof PlainShellEnv) void env.cleanup();
 }
 
 /** The verified connection of a direct target, when the host that replaces it logs in the same way (no second handshake). */

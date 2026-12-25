@@ -149,6 +149,24 @@ describe("security-critical runtime, guard and member sandbox wiring", () => {
 		expect(await renderRules({ kind: "chat", title: "Home", origin: "interactive", createdAt: 1, updatedAt: 1, ownerUserId: 2 })).not.toContain("Connected services");
 	});
 
+	it("tells only a household chat about a server opened to household chats", async () => {
+		const ext = createPromptExtension({
+			hosts: () => [],
+			ownerOf: () => ({ role: "member", canAutomations: false }),
+			mcpInstructions: () => [{ server: "cmdb", text: "Shared CMDB guidance", household: true }],
+			householdServerNames: () => ["cmdb"],
+		});
+		const render = async (key: string, visibility: "household" | "private") => {
+			const meta = { kind: "chat", title: "t", origin: "interactive", createdAt: 1, updatedAt: 1, ownerUserId: 2, visibility };
+			const read = { snapshot: async () => meta, snapshotAsOf: async () => meta } as never;
+			return ext.sections!.find((s) => s.key === key)!.render({ conversationId: 1 as never, agent: {} as never, env: undefined, shown: {}, read }, BACKGROUND_CONTEXT);
+		};
+		expect(await render("mcp_guidance", "household")).toContain("Shared CMDB guidance");
+		expect(await render("operating_rules", "household")).toContain("Household services (cmdb):");
+		expect(await render("mcp_guidance", "private")).toBeUndefined();
+		expect(await render("operating_rules", "private")).not.toContain("cmdb");
+	});
+
 	describe("shared runtime", () => {
 		type Chat = Awaited<ReturnType<AgentRuntime["createConversation"]>>;
 		let dataDir: string;

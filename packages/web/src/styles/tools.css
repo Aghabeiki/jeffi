@@ -376,4 +376,21 @@ button.out-more:hover {
 	gap: 12px;
 	margin-top: 10px;
 }
-
+/* A drawing's box (components/DrawingSize.tsx): sized before its code and its picture are there, so nothing jumps. */
+.drawing-size {
+	position: relative;
+	width: 100%;
+}
+.drawing-size-ratio {
+	min-height: 120px;
+	max-height: 480px;
+}
+.drawing-pad { padding: 16px; }
+/* Stands in for the card: its border (1px) and head (53px). */
+.drawing-wait {
+	border: 1px solid transparent;
+	border-top-width: 54px;
+}
+@media (max-width: 759px) {
+	.drawing-pad { padding: 12px; }
+}

@@ -37,7 +37,7 @@ The integration gives the applets their devices in Home Assistant, and is also t
 3. Restart Home Assistant, then **Settings → Devices & services → Add integration → Jeffi**. Enter the URL
    (`http://homeassistant.local:7424`, or `http://local-jeffi:7420` from inside the add-on network) and the integration token.
    Errors: `invalid_auth` is a wrong token, `ha_disabled` means Home Assistant is off in Settings, `version_mismatch`
-   means the add-on is older than 1.0.0, `cannot_connect` is the URL.
+   means the add-on is older than 1.1.0, `cannot_connect` is the URL.
 4. **Settings → Voice assistants**: pick Jeffi as the conversation agent for the voice assistant. Satellites then
    run scoped to their own room.
 5. Requests that need approval go to the person's phone as an actionable `notify.mobile_app_*` notification (Voice → Phone).

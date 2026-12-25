@@ -6,7 +6,7 @@ import re
 DOMAIN = "jeffi"
 
 # The oldest add-on this integration works with.
-MIN_SERVER_VERSION = (1, 0, 0)
+MIN_SERVER_VERSION = (1, 1, 0)
 
 _VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)")
 

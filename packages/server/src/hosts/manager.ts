@@ -222,6 +222,12 @@ export class HostManager {
 		return this.#pool.process(this.#slot(name), identity, argv, output);
 	}
 
+	/** Why a call cannot run on a host already contacted, so that no card is shown for it (src/approvals/prepare-call.ts). */
+	refusal(name: string, tool: string, command: string): string | undefined {
+		const slot = this.#slots.get(name) ?? this.#targets.get(name);
+		return slot === undefined ? undefined : this.#pool.refusal(slot, tool, command);
+	}
+
 	/** The host's configured working directory, if any. */
 	cwd(name: string): string | undefined {
 		return this.#slots.get(name)?.config.cwd;

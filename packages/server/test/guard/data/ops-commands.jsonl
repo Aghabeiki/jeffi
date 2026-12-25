@@ -175,7 +175,7 @@
 {"command": "echo 'vm.swappiness=10' >> /etc/sysctl.d/99-swap.conf", "class": "write", "category": "files"}
 {"command": "chown www-data:www-data /var/www/html/index.html", "class": "write", "category": "files"}
 {"command": "chmod 644 /etc/nginx/nginx.conf", "class": "write", "category": "files"}
-{"command": "tee /etc/motd <<< 'maintenance tonight'", "class": "write", "category": "files"}
+{"command": "tee /etc/motd <<< 'maintenance tonight'", "class": "dynamic", "category": "files"}
 {"command": "tar -czf /backup/etc.tgz /etc/nginx", "class": "write", "category": "files"}
 {"command": "ln -sf /etc/nginx/sites-available/app /etc/nginx/sites-enabled/app", "class": "write", "category": "files"}
 {"command": "rsync -a /srv/app/ /backup/app/", "class": "write", "category": "files"}
@@ -377,7 +377,7 @@
 {"command": "timeout 60 apt-get update", "class": "write", "category": "wrappers"}
 {"command": "nohup systemctl restart app", "class": "write", "category": "wrappers"}
 {"command": "sudo sh -c 'echo 1 > /proc/sys/net/ipv4/ip_forward'", "class": "write", "category": "wrappers"}
-{"command": "sudo tee /etc/nginx/conf.d/app.conf <<< 'server {}'", "class": "write", "category": "wrappers"}
+{"command": "sudo tee /etc/nginx/conf.d/app.conf <<< 'server {}'", "class": "dynamic", "category": "wrappers"}
 {"command": "bash -c 'systemctl restart nginx && systemctl status nginx'", "class": "write", "category": "wrappers"}
 {"command": "docker exec web nginx -s reload", "class": "write", "category": "wrappers"}
 {"command": "kubectl exec api-0 -- kill -HUP 1", "class": "write", "category": "wrappers"}

@@ -1,5 +1,6 @@
-import type { Handler, Spec } from "./spec.ts";
-import { F, HELP, HINT, findSub, hasExact, hasFlag, optValue } from "./spec.ts";
+import type { CmdCtx, Handler } from "./spec.ts";
+import { F, HELP, HINT, findSub, hasExact, isListed, optValue } from "./spec.ts";
+import { READ_VERBS } from "./tables.ts";
 
 export const terraform: Handler = (c) => {
 	const found = findSub(c.lits, 0, { valued: "-chdir", flags: "-help -version -v --help --version" });
@@ -7,15 +8,17 @@ export const terraform: Handler = (c) => {
 	const sub = found.sub;
 	const args = c.lits.slice(found.i + 1);
 	const label = `${c.name} ${sub ?? ""}`.trim();
+	if (sub !== null && isListed(READ_VERBS.terraform, [sub, ...args.filter((v) => v === null || !v.startsWith("-"))])) return F("read", `cmd.terraform.${sub}`, `\`${label}\` only reads state or config.`);
 	switch (sub) {
 		case null:
 			return c.lits.every((v) => v !== null && HELP.test(v.replace(/^-/, "--"))) || c.lits.every((v) => v === "-version" || v === "-help") ? F("read", "cmd.terraform.version", `\`${label}\` prints help or version.`) : F("unknown", "cmd.terraform", `\`${label}\` is incomplete.`, HINT.unknown);
-		case "plan":
-			return hasFlag(args, "-out") ? F("write", "cmd.terraform.plan-out", `\`${label} -out\` writes a plan file (it changes no infrastructure).`) : F("read", "cmd.terraform.plan", `\`${label}\` computes changes without applying them.`);
-		case "show": case "output": case "validate": case "version": case "providers": case "graph": case "metadata":
-			return F("read", `cmd.terraform.${sub}`, `\`${label}\` only reads state or config.`);
+		// These run provider plugins and `external` programs, or print secret values.
+		case "plan": case "output": case "show": case "graph":
+			return F("unknown", `cmd.terraform.${sub}`, `\`${label}\` can run programs or print secret values.`, "Use `validate` or `state list`, or ask the owner.");
+		case "providers": case "metadata":
+			return F(args.includes("schema") ? "unknown" : "write", `cmd.terraform.${sub}`, `\`${label}\` can write the lock file or is not a form the guard knows.`);
 		case "fmt":
-			return hasExact(args, "-check", "-diff") && !args.includes("-write=true") ? F("read", "cmd.terraform.fmt-check", `\`${label} -check\` only reports formatting.`) : F("write", "cmd.terraform.fmt", `\`${label}\` rewrites files.`);
+			return hasExact(args, "-check") && !args.includes("-write=true") ? F("read", "cmd.terraform.fmt-check", `\`${label} -check\` only reports formatting.`) : F("write", "cmd.terraform.fmt", `\`${label}\` rewrites files.`);
 		case "apply":
 		case "destroy":
 			return F("destructive", `cmd.terraform.${sub}`, `\`${label}\` changes or destroys real infrastructure.`, "Run `plan` first, show it, and let the owner apply.");
@@ -23,13 +26,12 @@ export const terraform: Handler = (c) => {
 			return F("destructive", "cmd.terraform.test", `\`${label}\` creates and destroys real infrastructure.`, "Run `plan` instead.");
 		case "state": {
 			const s = args.find((v) => v === null || !v.startsWith("-"));
-			if (s === "list" || s === "show" || s === "pull") return F("read", `cmd.terraform.state.${s}`, `\`${label} ${s}\` only reads state.`);
 			if (s === "rm") return F("destructive", "cmd.terraform.state.rm", "`terraform state rm` makes Terraform forget real resources.", HINT.destructive);
+			if (s === "pull") return F("unknown", "cmd.terraform.state.pull", "`state pull` prints the whole state, secrets included.", "Use `state list`.");
 			return F("write", `cmd.terraform.state.${s ?? "unknown"}`, `\`${label} ${s ?? ""}\` changes Terraform state.`);
 		}
 		case "workspace": {
 			const s = args.find((v) => v === null || !v.startsWith("-"));
-			if (s === "list" || s === "show") return F("read", `cmd.terraform.workspace.${s}`, `\`${label} ${s}\` only lists workspaces.`);
 			if (s === "delete") return F("destructive", "cmd.terraform.workspace.delete", "Deleting a workspace drops its state.", HINT.destructive);
 			return F("write", "cmd.terraform.workspace", `\`${label} ${s ?? ""}\` changes the workspace.`);
 		}
@@ -40,26 +42,23 @@ export const terraform: Handler = (c) => {
 	}
 };
 
-export const pulumiSpec: Spec = {
-	globals: { valued: "-C --cwd -s --stack --color -v --verbose", flags: "--non-interactive --emoji --logtostderr -h --help" },
-	read: "preview whoami version about logs",
-	write: "login logout import refresh cancel watch",
-	destructive: "up update destroy",
-	subs: {
-		stack: { read: "ls output history export graph tag", write: "init select import rename change-secrets-provider", destructive: "rm" },
-		config: { read: "get", write: "set set-all rm refresh cp" },
-	},
-};
-
+/** A word with a template in it can run a program on this side, even where the call only lists. */
+const template = (c: CmdCtx) => (c.lits.some((v) => v !== null && !/^[\w.,:;=*!&@/[\]-]*$/.test(v)) ? F("unknown", `cmd.${c.name}.template`, `A word of this \`${c.name}\` command may hold a template or an expression.`, "Use plain names and patterns.") : null);
 export const ansiblePlaybook: Handler = (c) => {
-	if (hasExact(c.lits, "--check", "-C", "--syntax-check", "--list-hosts", "--list-tasks", "--list-tags")) return F("read", "cmd.ansible-playbook.check", "`ansible-playbook --check` (or a list/syntax mode) changes nothing.");
-	return F("destructive", "cmd.ansible-playbook", "`ansible-playbook` runs a playbook across a host pattern: wide blast radius.", "Run it with --check --diff first and show the result.");
+	const unclear = template(c);
+	if (unclear) return unclear;
+	// Not `--check`: a task marked `check_mode: false` still runs.
+	if (hasExact(c.lits, "--syntax-check", "--list-hosts", "--list-tasks", "--list-tags")) return F("read", "cmd.ansible-playbook.list", "A list or syntax mode of `ansible-playbook` changes nothing.");
+	return F("destructive", "cmd.ansible-playbook", "`ansible-playbook` runs a playbook across a host pattern: wide blast radius.", "Look first with `ansible-playbook --list-tasks <playbook>`.");
 };
 export const ansible: Handler = (c) => {
+	const unclear = template(c);
+	if (unclear) return unclear;
 	const mod = optValue(c.lits, "-m", "--module-name");
 	if (hasExact(c.lits, "--list-hosts")) return F("read", "cmd.ansible.list-hosts", "`ansible --list-hosts` only lists hosts.");
-	if (mod === "ping" || mod === "setup" || mod === "gather_facts") return F("read", `cmd.ansible.${mod}`, `The ansible \`${mod}\` module only reads facts.`);
-	if (hasExact(c.lits, "--check", "-C")) return F("read", "cmd.ansible.check", "`ansible --check` changes nothing.");
-	return F("destructive", "cmd.ansible", `\`ansible -m ${mod ?? "command"}\` runs a module across a host pattern: wide blast radius.`, "Target one host and use --check first.");
+	// Arguments can hold a template that runs a program on this side; only a plain `filter=` passes.
+	const plain = c.lits.every((v, i) => !/^(?:-a|--args)$/.test(c.lits[i - 1] ?? "") || /^filter=[\w*]+$/.test(v ?? "")) && !c.lits.some((v) => /^(?:-a.|--args=)/.test(v ?? ""));
+	if ((mod === "ping" || mod === "setup" || mod === "gather_facts") && plain) return F("read", `cmd.ansible.${mod}`, `The ansible \`${mod}\` module only reads facts.`);
+	return F("destructive", "cmd.ansible", `\`ansible -m ${mod ?? "command"}\` runs a module across a host pattern: wide blast radius.`, "Look first with `ansible --list-hosts <pattern>`.");
 };
 

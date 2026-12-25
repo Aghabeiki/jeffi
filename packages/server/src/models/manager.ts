@@ -44,7 +44,7 @@ import { apiFor, checkPins, cleanError, keyProvider, keyProviderObjects, ModelEr
 import { SecretMask } from "../vault/mask.ts";
 import { type ModelSettings, ModelStore, type StoredEndpoint, type StoredEndpointModel } from "./store.ts";
 import type { SettingsStore } from "../store/settings.ts";
-import { buildChatModels, buildModelsView, defaultModelInfo, hasAuth, type ViewInput } from "./view.ts";
+import { buildChatModels, buildModelsView, canSee, defaultModelInfo, hasAuth, type ViewInput } from "./view.ts";
 import { checkBaseUrl, type Resolver } from "./url.ts";
 import { pathExists } from "../store/exists.ts";
 
@@ -146,6 +146,12 @@ export class ModelManager implements ModelSetup {
 	/** Whether a chat's own model can run now. */
 	async available({ provider, modelId }: ModelPick): Promise<boolean> {
 		return this.#models.getModel(provider, modelId) !== undefined && (await hasAuth(this.#models, this.#extensionProviders, provider));
+	}
+
+	/** Whether the model a chat runs on (its own pick, else the default) takes pictures, and its name. */
+	async pictureSupport(own?: ModelPick): Promise<{ sees: boolean; name: string }> {
+		const { provider, modelId } = own ?? (await defaultModelInfo(this.#viewInput())).effective;
+		return { sees: canSee(this.#models, provider, modelId), name: this.#models.getModel(provider, modelId)?.name || modelId };
 	}
 
 	/** Check a choice (the model can run, the level fits it) and return it cleaned, with the model's name. */

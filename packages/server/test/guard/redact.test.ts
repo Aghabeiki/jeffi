@@ -136,3 +136,28 @@ describe("ops additions", () => {
     assert.equal(redactText(text), text);
   });
 });
+
+it("hides passwords by the short names, config lines and replies that carry them", () => {
+  const cases = [
+    "SMTP_PASS=fake_one", "MYSQL_PWD=fake_one", '"SMTP_PASS": "fake_one"', "SMTP_PASS: fake_one", "mailSmtpPass: fake_one",
+    "WIFI_PSK=fake_one", '\tpsk="fake_one"', "MQTT_PW=fake_one", "dbpass=fake_one", "SSHPASS=fake_one", "REDISCLI_AUTH=fake_one",
+    "TS_AUTHKEY=fake_one", "APP_KEY=fake_one", "PresharedKey = fake_one", "    client-key-data: fake_one", '"client-key-data": "fake_one"',
+    "\toption key 'fake_one'", "\toption private_key fake_one", "+\toption key 'fake_one'", "\tlist password 'fake_one'",
+    "wireless.@wifi-iface[0].key='fake_one'", "wireless.default_radio0.key='fake_one'", "requirepass\nfake_one", "requirepass\r\nfake_one\r\n",
+    '1) "requirepass"\n2) "fake_one"', "requirepass fake_one", "masterauth fake_one",
+  ];
+  for (const input of cases) {
+    const out = redactText(input);
+    assert.ok(out.includes(REDACTED) && !out.includes("fake_one"), `${input} -> ${out}`);
+  }
+  assert.deepEqual(redactJson({ SMTP_PASS: "fake_one", MYSQL_PWD: "fake_one", PWD: "/home/x" }), { SMTP_PASS: REDACTED, MYSQL_PWD: REDACTED, PWD: "/home/x" });
+});
+
+it("keeps everyday words that look like those names", () => {
+  const text = [
+    "PWD=/home/x", "OLDPWD=/home/y", "OLD_PWD=/home/y", "a pass in prose, a bypass, passed, compass", "bypass: true", "compass=north", "passed: 12",
+    "12 pass", "# pass 12", "tests_pass: 3", "first_pass=done", "proxy_pass: http://backend", "sshpass: command not found", "CWD=/srv",
+    "option keyboard 'us'", "\toption encryption 'psk2'", "the option key is optional", "requirepass is not set", "requirepass\n\n",
+  ].join("\n");
+  assert.equal(redactText(text), text);
+});

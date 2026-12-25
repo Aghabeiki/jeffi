@@ -127,6 +127,8 @@ export async function prepareCall(
 		if (first !== undefined && (!isHostTool || options.firstContact === undefined)) {
 			return { kind: "stop", outcome: { block: `${first.canonical} has not been contacted yet. Run a plain command on it first (for example \`bash\` with \`uname -a\`) so the owner can confirm its host key; ${call.name} never makes the first contact.` } };
 		}
+		const refused = hostConfig !== undefined && typeof args.command === "string" ? options.hosts.refusal(hostConfig.name, call.name, args.command) : undefined;
+		if (refused !== undefined) return { kind: "stop", outcome: { block: refused } };
 		if (hostConfig !== undefined && !hostConfig.direct && options.hosts.status(hostConfig.name) === "untrusted") {
 			return {
 				kind: "stop",

@@ -24,7 +24,7 @@ async def submit(hass: HomeAssistant, user_input: dict | None = None) -> data_en
     return await hass.config_entries.flow.async_configure(flow["flow_id"], user_input or USER_INPUT)
 
 
-def add_on(mock: AiohttpClientMocker, version: str = "1.0.0", ping_status: int = 200) -> None:
+def add_on(mock: AiohttpClientMocker, version: str = "1.1.0", ping_status: int = 200) -> None:
     mock.get(f"{URL}/api/health", json={"ok": True, "version": version})
     mock.get(f"{URL}/api/ha/ping", status=ping_status, json={"ok": True})
 
@@ -51,7 +51,7 @@ async def test_ha_disabled(hass: HomeAssistant, aioclient_mock: AiohttpClientMoc
 
 
 async def test_version_mismatch(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
-    add_on(aioclient_mock, version="0.9.0")
+    add_on(aioclient_mock, version="1.0.0")
     assert (await submit(hass))["errors"] == {"base": "version_mismatch"}
 
 

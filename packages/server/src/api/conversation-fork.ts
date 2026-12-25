@@ -9,7 +9,7 @@ import { join, relative } from "node:path";
 import type { ForkAckDataByFrame, ForkClientFrame } from "@jeffi/shared/protocol";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
-import type { Message } from "@earendil-works/pi-ai";
+import type { Message, UserMessage } from "@earendil-works/pi-ai";
 import {
 	AssistantEntry,
 	CompactionEntry,
@@ -28,6 +28,7 @@ import type { Actor } from "../auth/store.ts";
 import { ConversationMetaDoc } from "../harness/docs.ts";
 import { chatIsIdle } from "../harness/episodes.ts";
 import type { AgentRuntime } from "../harness/runtime.ts";
+import { type AttachmentFile, type AttachmentStaging, attachmentsOf, fileAt, typedContent } from "./attachments.ts";
 import { textOf, USER_ENTRY_KIND } from "./mapping.ts";
 
 export class ConversationForkError extends Error {}
@@ -48,6 +49,7 @@ export async function copyConversation(
 	source: Conversation,
 	actor: Actor,
 	frame: ForkClientFrame,
+	staging: AttachmentStaging,
 ): Promise<ForkAckDataByFrame[ForkClientFrame["type"]]> {
 	const summary = (await runtime.listConversations()).find((c) => c.id === String(source.id));
 	const meta = await runtime.harness.snapshot(ConversationMetaDoc, source.id as ConversationId, BACKGROUND_CONTEXT);
@@ -62,10 +64,12 @@ export async function copyConversation(
 		throw new ConversationForkError("This chat is busy: let the turn, its approvals and queued messages finish first.");
 	}
 	let text: string | undefined;
+	let files: AttachmentFile[] = [];
 	if (frame.type === "conversation_rewind") {
 		const at = entries.findIndex((entry) => String(entry.id) === frame.entryId);
 		text = typedText(entries[at]);
 		if (text === undefined) throw new ConversationForkError("A chat can only be rewound to a message a person typed.");
+		files = filesOf(entries[at]!);
 		entries = entries.slice(0, at);
 	}
 	const unknown = entries.find((entry) => !COPIED_KINDS.has(entry.kind));
@@ -85,7 +89,10 @@ export async function copyConversation(
 	);
 	await copyScreenshots(runtime.config.dataDir, String(source.id), String(created.id), entries);
 	const conversationId = String(created.id);
-	return text === undefined ? { conversationId } : { conversationId, text };
+	if (text === undefined) return { conversationId };
+	if (files.length === 0) return { conversationId, text };
+	// The rewound message's files wait with its text, uploaded again for the copy.
+	return { conversationId, text, attachments: files.map((file) => staging.add(actor.userId, conversationId, file)) };
 }
 
 /** Every entry of the chat, oldest first. */
@@ -105,7 +112,12 @@ function typedText(entry: EntryRecord | undefined): string | undefined {
 	const message = entry?.model?.[0];
 	if ((entry?.kind !== USER_ENTRY_KIND && entry?.kind !== UserEntry.kind) || message?.role !== "user") return undefined;
 	const source = (entry.data as { source?: unknown } | undefined)?.source;
-	return source === undefined || source === "owner" ? textOf(message.content) : undefined;
+	return source === undefined || source === "owner" ? textOf(typedContent(message.content, entry.data)) : undefined;
+}
+
+function filesOf(entry: EntryRecord): AttachmentFile[] {
+	const message = entry.model![0] as UserMessage;
+	return attachmentsOf(entry.data).flatMap((_, i) => fileAt(message.content, entry.data, i) ?? []);
 }
 
 /** Append `entries` in order to the new chat `id`, pointing every entry id they hold at the copy's own entry. */

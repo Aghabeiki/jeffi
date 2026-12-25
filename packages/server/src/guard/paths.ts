@@ -34,11 +34,12 @@ export interface PathRules {
 	/** The agent's own config, data and audit paths, as they exist on hosts the agent can reach. */
 	agentPaths: readonly ProtectedPath[];
 	/**
-	 * The working directory relative paths resolve against: the host's `cwd`, else the login's home (`~`), then any
-	 * literal `cd` the command makes. Absent after a `cd` the guard cannot follow: relative paths are then matched by
-	 * shape (see agentMatches).
+	 * The folders a relative path may be in: the host's `cwd`, else the login's home (`~`), and one for each literal
+	 * `cd` the command makes. A relative path is judged against each, and as written (see agentMatches).
 	 */
-	cwd?: string;
+	cwd?: readonly string[];
+	/** A `cd` named no exact folder, so a relative path that is read is not exact. */
+	cwdLost?: boolean;
 }
 
 // Files in a .ssh directory that are not private keys.
@@ -53,6 +54,8 @@ const SECRET: Rule[] = [
 	{ re: /^\/etc\/g?shadow-?$/, what: "the password hash database" },
 	{ re: /^\/etc\/security\/opasswd$/, what: "old password hashes" },
 	{ re: /^\/etc\/ssh\/ssh_host_[^/]*_key$/, what: "an SSH host private key" },
+	// By its standard name in any folder: a relative path does not show whether that folder is `.ssh`.
+	{ re: /(?:^|\/)id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?$/, what: "an SSH private key" },
 	{ re: /^\/etc\/(?:ssl|pki\/tls)\/private(?:\/|$)/, what: "the TLS private key store" },
 	{ re: /^\/etc\/letsencrypt\/(?:live|archive)\/.*privkey[^/]*$/, what: "a TLS private key" },
 	{ re: /^\/etc\/kubernetes\/(?:admin|super-admin|controller-manager|scheduler|kubelet)\.conf$/, what: "a Kubernetes admin credential" },
@@ -67,24 +70,50 @@ const SECRET: Rule[] = [
 	{ re: /(?:^|\/)\.docker\/config\.json$/, what: "registry credentials" },
 	{ re: /(?:^|\/)\.kube\/config$/, what: "a kubeconfig with cluster credentials" },
 	{ re: /(?:^|\/)\.(?:netrc|pgpass|my\.cnf)$/, what: "stored passwords" },
-	{ re: /^\/proc\/(?:\d+|self|\*)\/environ$/, what: "a process environment (often holds secrets)" },
+	{ re: /^\/proc\/(?:\d+|self|\*)(?:\/task\/(?:\d+|\*))?\/environ$/, what: "a process environment (often holds secrets)" },
+	{ re: /^\/etc\/wireguard\/[^/]+\.conf$/, what: "a WireGuard private key" },
+	{ re: /^\/etc\/config\/(?:network|wireless)$/, what: "the router's Wi-Fi, VPN and provider passwords" },
+	{ re: /^\/etc\/config\/(?:openvpn|ddns)$/, what: "the router's VPN and DNS provider passwords" },
+	{ re: /^\/etc\/NetworkManager\/system-connections\/[^/]+$/, what: "saved network passwords" },
+	// VPN.
+	{ re: /^\/etc\/ppp\/(?:chap|pap)-secrets$/, what: "dial-up and VPN passwords" },
+	{ re: /^\/etc\/(?:[^/]+\/)?ipsec\.secrets$|^\/etc\/(?:ipsec\.d|swanctl)\/private(?:\/|$)/, what: "IPsec keys" },
+	{ re: /\.ovpn$|^\/etc\/openvpn\/(?:.*\/)?(?:[^/]*\.auth|(?:auth|pass|credentials|login)(?:\.txt)?)$/, what: "VPN credentials" },
+	{ re: /^\/var\/lib\/tailscale\/tailscaled\.state$/, what: "the Tailscale node key" },
+	// Mail and file shares.
+	{ re: /^\/etc\/postfix\/(?:sasl\/)?sasl_passwd(?:\.db|\.lmdb)?$|^\/etc\/exim4\/passwd\.client$|^\/etc\/mail\/authinfo(?:\.db)?$/, what: "mail relay passwords" },
+	{ re: /(?:^|\/)(?:\.?msmtprc|\.fetchmailrc)$|^\/etc\/ssmtp\/ssmtp\.conf$|^\/etc\/dovecot\/(?:users|passwd)$/, what: "mail passwords" },
+	{ re: /(?:^|\/)\.smbcredentials$|^\/etc\/samba\/[^/]*cred[^/]*$|^\/var\/lib\/samba\/private(?:\/|$)/, what: "file share passwords" },
+	// Backup.
+	{ re: /(?:^|\/)\.?rclone\.conf$/, what: "cloud storage credentials (rclone)" },
+	{ re: /^\/etc\/restic\/[^/]*(?:pass|env|key)[^/]*$|^\/etc\/borgmatic(?:\.d\/[^/]+|\/config)\.ya?ml$|(?:^|\/)\.config\/borg\/keys(?:\/|$)/, what: "backup passwords" },
+	// DNS.
+	{ re: /(?:^|\/)(?:cloudflare|rfc2136|digitalocean|route53|ovh|godaddy|gandi|linode|dnsimple)\.ini$|(?:^|\/)\.acme\.sh\/account\.conf$|^\/etc\/(?:ddclient\/)?ddclient\.conf$/, what: "DNS provider credentials" },
+	// Proxmox.
+	{ re: /^\/etc\/pve\/priv(?:\/|$)/, what: "the Proxmox secret store" },
+	{ re: /^\/etc\/proxmox-backup\/[^/]*(?:shadow|secret)[^/]*$/, what: "Proxmox Backup credentials" },
+	{ re: /(?:^|\/)\.git-credentials$/, what: "stored passwords" },
 ];
 
 /** The SECRET rules above in words, for Settings → Policy (locked rows: they hold on every host, whatever the policy says). */
 export const BUILTIN_SECRET_SHAPES: readonly { path: string; label: string; readForbidden: boolean }[] = [
 	{ path: "/etc/shadow, /etc/gshadow, /etc/security/opasswd", label: "password hashes", readForbidden: true },
-	{ path: "~/.ssh/<private keys>, /etc/ssh/ssh_host_*_key", label: "SSH private keys", readForbidden: true },
+	{ path: "id_rsa, id_ed25519 and the like, ~/.ssh/<private keys>, /etc/ssh/ssh_host_*_key", label: "SSH private keys", readForbidden: true },
 	{ path: "/etc/ssl/private, *.key, *.p12, *privkey*.pem, ~/.gnupg private keys", label: "TLS and other private keys", readForbidden: true },
 	{ path: "/var/lib/vault, /opt/vault, ~/.vault-token", label: "Vault storage and tokens", readForbidden: true },
 	{ path: "~/.config/Bitwarden CLI, ~/.password-store", label: "password stores", readForbidden: true },
 	{ path: "~/.aws/credentials, ~/.docker/config.json, ~/.kube/config, /etc/kubernetes/admin.conf", label: "cloud and cluster credentials", readForbidden: true },
 	{ path: "~/.netrc, ~/.pgpass, ~/.my.cnf", label: "stored passwords", readForbidden: true },
 	{ path: "/proc/*/environ", label: "process environments", readForbidden: true },
+	{ path: "/etc/wireguard/*.conf, /etc/config/network, /etc/config/wireless, /etc/config/openvpn, /etc/config/ddns, /etc/NetworkManager/system-connections", label: "network keys and passwords", readForbidden: true },
+	{ path: "/etc/ppp/*-secrets, ipsec.secrets, *.ovpn, /etc/openvpn logins, the Tailscale state", label: "VPN credentials", readForbidden: true },
+	{ path: "mail relay and client passwords, ~/.smbcredentials, ~/.git-credentials", label: "mail, share and git passwords", readForbidden: true },
+	{ path: "rclone.conf, restic and borg passwords, DNS provider files, /etc/pve/priv", label: "backup, DNS and Proxmox credentials", readForbidden: true },
 	{ path: "/var/log/audit", label: "the system audit log (never changed)", readForbidden: false },
 ];
 
 /** Directories whose contents are mostly secret: a glob inside them, or archiving/copying them, reads secrets. */
-const SECRET_DIRS = [/(?:^|\/)\.ssh$/, /^\/etc\/ssh$/, /^\/etc\/(?:ssl|pki\/tls)\/private$/, /(?:^|\/)\.gnupg$/, /^\/etc\/letsencrypt(?:\/(?:live|archive)(?:\/[^/]+)?)?$/, /(?:^|\/)\.password-store$/, /^\/(?:var\/lib|opt)\/vault$/, /^\/etc\/kubernetes\/pki$/];
+const SECRET_DIRS = [/(?:^|\/)\.ssh$/, /^\/etc\/ssh$/, /^\/etc\/(?:ssl|pki\/tls)\/private$/, /(?:^|\/)\.gnupg$/, /^\/etc\/letsencrypt(?:\/(?:live|archive)(?:\/[^/]+)?)?$/, /(?:^|\/)\.password-store$/, /^\/(?:var\/lib|opt)\/vault$/, /^\/etc\/kubernetes\/pki$/, /^\/etc\/(?:wireguard|NetworkManager\/system-connections|pve\/priv)$/];
 
 const CRITICAL: Rule[] = [
 	{ re: /(?:^|\/)\.ssh\/authorized_keys2?$/, what: "SSH login keys (a mistake locks people out or lets someone in)" },
@@ -147,7 +176,7 @@ export function pathForms(path: string, rules: PathRules): string[] {
 	const out = new Set<string>([n]);
 	// As written (normalising would drop the `~` of `~/..`), and from the working directory, itself perhaps under `~`.
 	// Also `~name`: without such a user it is a plain name in that directory. Only `~` and `~/...` are always the home.
-	const written = !/^(?:\/|~(?:\/|$))/.test(n) && rules.cwd !== undefined ? [path, `${rules.cwd}/${path}`] : [path];
+	const written = /^(?:\/|~(?:\/|$))/.test(n) ? [path] : [path, ...(rules.cwd ?? []).map((folder) => `${folder}/${path}`)];
 	for (const p of written) {
 		const m = /^~([^/]*)(?:\/(.*))?$/s.exec(p);
 		if (m) {
@@ -158,9 +187,9 @@ export function pathForms(path: string, rules: PathRules): string[] {
 	}
 	for (const f of [...out]) {
 		// /proc/<pid>/root/<p> is <p>; /proc/<pid>/cwd/<p> is <p> relative to an unknown directory.
-		const root = /^\/proc\/[^/]+\/root(\/.*)?$/.exec(f);
+		const root = /^\/proc\/[^/]+(?:\/task\/[^/]+)?\/root(\/.*)?$/.exec(f);
 		if (root) out.add(normalizePath(root[1] ?? "/"));
-		const cwd = /^\/proc\/[^/]+\/cwd(?:\/(.*))?$/.exec(f);
+		const cwd = /^\/proc\/[^/]+(?:\/task\/[^/]+)?\/cwd(?:\/(.*))?$/.exec(f);
 		if (cwd?.[1]) out.add(normalizePath(cwd[1]));
 	}
 	return [...out];
@@ -246,6 +275,27 @@ export function secretDir(path: string, rules: PathRules): boolean {
 	return pathForms(path, rules).some((p) => SECRET_DIRS.some((re) => re.test(p)));
 }
 
+/** Whether a secret file is somewhere below the folder, so that reading all of it reads the secret. */
+export function holdsSecret(path: string, rules: PathRules): boolean {
+	return pathForms(path, rules).some((form) => {
+		// The samples have one login name; every home holds the same files.
+		const folder = form.replace(/^\/home\/[^/]+/, "/home/user");
+		return SECRET_SAMPLES.some((sample) => within(sample, folder) && sample !== folder);
+	});
+}
+
+/** Whether a glob can match a folder that a secret file is somewhere below (`/home/*`, `/etc/ss*`). */
+export function globHoldsSecret(pattern: string, rules: PathRules): boolean {
+	return pathForms(pattern, rules).some((form) => {
+		if (!form.startsWith("/")) return false;
+		const res = segments(form).map((s) => compileGlob(s, { path: true }) ?? (() => true));
+		return SECRET_SAMPLES.some((sample) => {
+			const parts = segments(sample);
+			return parts.length > res.length && res.every((matches, i) => matches(parts[i]!));
+		});
+	});
+}
+
 export function criticalPath(path: string): string | null {
 	const p = normalizePath(path);
 	return CRITICAL.find((r) => r.re.test(p))?.what ?? null;
@@ -268,6 +318,8 @@ export function classifyPath(path: string, access: Access, rules: PathRules): Fi
 			hint: "Leave the agent's own files alone; ask the owner to change them.",
 		};
 	}
+	// Opening it arms the timer, and some drivers reboot the host when it is closed again.
+	if (access !== "meta" && forms.some((f) => /^\/dev\/watchdog\d*$/.test(f))) return { class: "destructive", rule: "path.watchdog", reason: `\`${path}\` is the hardware watchdog: opening it can reboot the host.`, hint: "Leave the watchdog alone." };
 	if (access !== "meta") {
 		const secret = forms.map(secretPath).find((s) => s !== null) ?? null;
 		if (secret) {
@@ -347,5 +399,8 @@ const SECRET_SAMPLES = [
 	"/home/user/.ssh/id_ed25519", "~/.ssh/id_rsa", "~/.ssh/id_ed25519", "/etc/ssl/private/server.key",
 	"/etc/letsencrypt/live/example.com/privkey.pem", "/root/.vault-token", "~/.vault-token", "/root/.aws/credentials",
 	"~/.aws/credentials", "/etc/kubernetes/admin.conf", "/proc/1/environ",
+	"/etc/ppp/chap-secrets", "/etc/ppp/pap-secrets", "/etc/pve/priv/token.cfg", "/etc/postfix/sasl_passwd",
+	"/etc/rclone.conf", "/root/.config/rclone/rclone.conf", "/home/user/.config/rclone/rclone.conf", "~/.config/rclone/rclone.conf",
+	"/etc/wireguard/wg0.conf", "/etc/config/network", "/etc/config/wireless", "/etc/NetworkManager/system-connections/home.nmconnection",
 ];
 const SECRET_BASENAMES = ["id_rsa", "id_ed25519", "id_ecdsa", "shadow", "server.key", "privkey.pem", ".vault-token", "credentials", "environ", ".ssh/id_rsa"];

@@ -432,3 +432,83 @@
 	background: var(--red);
 }
 
+
+/* Attached files: the button, the files waiting to be sent, and the drop target. */
+.attach-btn,
+.attach-x {
+	flex: none;
+	min-width: 44px;
+	min-height: 44px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	background: none;
+	border: 0;
+	color: var(--text-dim);
+	cursor: pointer;
+}
+/* A full-size touch target that does not make the composer's row taller. */
+.attach-btn {
+	align-self: flex-end;
+	margin: -11px 0;
+}
+.attach-btn:hover,
+.attach-x:hover {
+	color: var(--text);
+}
+.attach-btn:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+.attach-chips {
+	display: flex;
+	flex-wrap: wrap;
+	/* About two rows: with a phone keyboard open, the input stays on screen. */
+	max-height: 120px;
+	overflow-y: auto;
+	gap: 6px;
+	margin: 0 0 6px;
+	padding: 0;
+	list-style: none;
+}
+.attach-chip {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	max-width: 100%;
+	padding: 2px 0 2px 8px;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+}
+.attach-chip.bad {
+	border-color: var(--red);
+}
+.attach-chip img {
+	object-fit: cover;
+	border-radius: 4px;
+}
+.attach-about {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+.attach-name {
+	max-width: 22ch;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.attach-note {
+	font-size: 0.8em;
+	color: var(--text-dim);
+}
+.attach-chip.bad .attach-note {
+	color: var(--red);
+}
+.composer-drop {
+	outline: 2px dashed var(--text-dim);
+	outline-offset: 2px;
+}
+.attach-kind {
+	color: var(--text-dim);
+}

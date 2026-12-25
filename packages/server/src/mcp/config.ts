@@ -28,6 +28,8 @@ interface McpSpecBase {
 	excludeTools?: readonly string[];
 	/** Register the tools directly in the tool list instead of behind `tool_search`. */
 	eager?: boolean;
+	/** An admin opened the server to household chats: everyone there uses it with its stored credentials. */
+	household?: boolean;
 }
 
 export type McpServerSpec =

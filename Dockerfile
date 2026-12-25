@@ -4,7 +4,9 @@
 # settings and keys live in /data/jeffi.sqlite.
 # Locked out: `docker exec -it <container> node packages/server/src/main.ts reset-admin` (README).
 #
-# The Bitwarden CLI (`bw`, pinned below) is in the image for the optional vault: turn it on, pick the server, log in
+# What the image ships of others, and under which license: THIRD_PARTY_NOTICES.md (`npm run notices`), also in the image.
+#
+# The Bitwarden CLI (`bw`, pinned below; the open-source build) is in the image for the optional vault: turn it on, pick the server, log in
 # with a personal API key and unlock it in Settings → Vault. The server runs the `bw` on PATH and keeps bw's app data on the
 # data volume (/data/bw, 0700), so the login survives restarts; the vault itself always starts locked.
 #
@@ -21,11 +23,30 @@
 ARG UV_VERSION=0.13.16
 FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
 
+# ---- the Bitwarden CLI: the official open-source (GPL-3.0) build. Never the npm package `@bitwarden/cli`, which also
+# holds modules under the Bitwarden License, which may not be passed on. To bump: the version and both sha256 (the
+# digests GitHub shows on the release's assets), then `npm run notices`.
+FROM node:24-slim AS bw
+ARG TARGETARCH
+ARG BW_CLI_VERSION=2026.11.1
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl unzip \
+ && case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
+      amd64) NAME=bw-oss-linux SUM=242d77fa741230cbc2f4972eecfc709c73e431cb46adfbd6dade1f367e5a5262 ;; \
+      arm64) NAME=bw-oss-linux-arm64 SUM=02682ca2198ebe10072e33e27964bf33a964c53910657a568ebcf419c3800f3f ;; \
+      *) echo "unsupported architecture" >&2; exit 1 ;; \
+    esac \
+ && curl -fsSL -o /tmp/bw.zip "https://github.com/bitwarden/clients/releases/download/cli-v${BW_CLI_VERSION}/${NAME}-${BW_CLI_VERSION}.zip" \
+ && echo "$SUM  /tmp/bw.zip" | sha256sum -c - \
+ && unzip /tmp/bw.zip bw -d /out \
+ && chmod 0755 /out/bw
+
 # ---- build: install everything, build the web UI
 FROM node:24-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages ./packages
+COPY THIRD_PARTY_NOTICES.md ./
 RUN npm ci --no-audit --no-fund
 RUN npm run build -w @jeffi/web
 
@@ -35,11 +56,9 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends openssh-client ca-certificates git \
  && rm -rf /var/lib/apt/lists/*
 
-# Bitwarden CLI for the vault (Settings → Vault). Pinned; bump deliberately.
-ARG BW_CLI_VERSION=2026.11.1
-RUN npm install -g --no-audit --no-fund "@bitwarden/cli@${BW_CLI_VERSION}" \
- && npm cache clean --force \
- && bw --version
+# Bitwarden CLI for the vault (Settings → Vault), from the `bw` stage above.
+COPY --from=bw /out/bw /usr/local/bin/bw
+RUN bw --version
 
 COPY --from=uv /uv /usr/local/bin/uv
 
@@ -52,7 +71,7 @@ RUN npm install --prefix /opt/pi-web-access --omit=dev --omit=peer --legacy-peer
 
 WORKDIR /app
 ENV NODE_ENV=production
-COPY package.json package-lock.json tsconfig.base.json ./
+COPY package.json package-lock.json tsconfig.base.json LICENSE NOTICE THIRD_PARTY_NOTICES.md ./
 COPY packages/shared ./packages/shared
 COPY packages/server ./packages/server
 COPY packages/web/package.json ./packages/web/package.json

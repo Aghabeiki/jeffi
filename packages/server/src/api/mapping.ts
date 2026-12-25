@@ -23,6 +23,7 @@ import type { AssistantMessage, Message, ToolResultMessage, UserMessage } from "
 import type { ConversationView, EntryRecord, InboxState, LiveState, UsageState } from "@earendil-works/pi-durable";
 import { calculateContextTokens, estimateMessageTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { speakerName } from "../auth/household.ts";
+import { attachmentsOf, typedContent } from "./attachments.ts";
 import { redactJson } from "../guard/redact.ts";
 import { maskVaultArguments } from "../vault/mask.ts";
 import type { Guard } from "../guard/types.ts";
@@ -95,7 +96,9 @@ export function entryToItem(entry: EntryRecord, calls: CallIndex, guard: Guard, 
 		case USER_ENTRY_KIND: {
 			if (message?.role !== "user") return undefined;
 			const data = obj(entry.data);
-			const item: Item = { type: "user", id, at, text: textOf(message.content), source: typeof data?.source === "string" ? data.source : "owner" };
+			const item: Item = { type: "user", id, at, text: textOf(typedContent(message.content, data)), source: typeof data?.source === "string" ? data.source : "owner" };
+			const attachments = attachmentsOf(data);
+			if (attachments.length > 0) item.attachments = attachments;
 			if (typeof data?.requestId === "string") item.requestId = data.requestId;
 			// A person's own message in a household chat (not Assist or a sub-agent: they carry another `source`).
 			if (authors !== undefined && item.source === "owner" && typeof data?.userId === "number") item.author = authors(data.userId);
@@ -402,7 +405,9 @@ export function buildLive(view: ConversationView, extras: LiveExtras): HubLive {
 		const thinking = partial.content.flatMap((b) => (b.type === "thinking" && !b.redacted ? [b.thinking] : [])).join("\n");
 		const toolCalls = toolCallsOf(partial, guard);
 		for (const call of toolCalls) streamingCalls.set(call.callId, call);
-		result.streaming = { text, toolCalls, ...(thinking === "" ? {} : { thinking }) };
+		// A drawing still being written is large and not shown yet: every frame would carry all of it again.
+		const sent = toolCalls.map((call) => (call.name === "show" ? { ...call, arguments: {} } : call));
+		result.streaming = { text, toolCalls: sent, ...(thinking === "" ? {} : { thinking }) };
 	}
 	if (live.generation?.retry !== undefined) {
 		result.retry = { attempt: live.generation.attempt, at: live.generation.retry.at, error: guard.redact(live.generation.retry.error) };
@@ -448,13 +453,15 @@ export function buildLive(view: ConversationView, extras: LiveExtras): HubLive {
 
 	for (const item of inbox?.items ?? []) {
 		if (item.mode === "write") continue;
+		const data = obj(obj(item.entry)?.data);
 		const queued: QueuedInput = {
 			id: String(item.id),
-			text: textOf(item.content as UserMessage["content"]),
+			text: textOf(typedContent(item.content as UserMessage["content"], data)),
 			mode: item.mode === "steer" ? "steer" : "follow_up",
 		};
-		const requestId = obj(obj(item.entry)?.data)?.requestId;
-		if (typeof requestId === "string") queued.requestId = requestId;
+		if (typeof data?.requestId === "string") queued.requestId = data.requestId;
+		const attachments = attachmentsOf(data);
+		if (attachments.length > 0) queued.attachments = attachments;
 		result.queue.push(queued);
 	}
 

@@ -200,7 +200,7 @@ describe("installing a server from a source", () => {
 		await frame({ type: "mcp_save", draft });
 		expect(npm.calls).toHaveLength(1);
 		// Once saved, a changed source cannot be tested without saving it: that would reinstall under the running server.
-		const changed = (await frame({ type: "mcp_test", draft: { ...draft, source: { source: "npm:acme-mcp@2.0.0" } } })) as unknown as McpTestResult;
+		const changed = (await frame({ type: "mcp_test", draft: { ...draft, previousName: "acme", source: { source: "npm:acme-mcp@2.0.0" } } })) as unknown as McpTestResult;
 		expect(changed).toMatchObject({ ok: false, error: expect.stringMatching(/save it/) });
 		expect(npm.calls).toHaveLength(1);
 	}, 20_000);

@@ -4,7 +4,7 @@
  * frame re-sent until the server acks it). Plain TypeScript, no DOM: the
  * socket factory and the clock are injected so tests can drive it.
  */
-import { type AckDataByFrame, CLOSE_UNAUTHORIZED, type ClientFrame, HEARTBEAT_TIMEOUT_MS, type ServerFrame } from "@jeffi/shared/protocol";
+import { type AckDataByFrame, CLOSE_UNAUTHORIZED, type ClientFrame, HEARTBEAT_TIMEOUT_MS, type ServerFrame, type UploadedAttachment } from "@jeffi/shared/protocol";
 import type { ConnInfo, OutgoingMessage } from "./store.ts";
 
 export interface SocketLike {
@@ -175,13 +175,14 @@ export class Client {
 	}
 
 	/** Queue a message. It is sent now if connected, otherwise after the next `hello`. */
-	submit(conversationId: string, text: string, mode: "follow_up" | "steer" = "follow_up"): OutgoingMessage {
+	submit(conversationId: string, text: string, mode: "follow_up" | "steer" = "follow_up", attachments: UploadedAttachment[] = []): OutgoingMessage {
 		const msg: OutgoingMessage = {
 			requestId: this.newId(),
 			reqId: this.newId(),
 			conversationId,
 			text,
 			mode,
+			...(attachments.length === 0 ? {} : { attachments }),
 			at: this.clock.now(),
 			state: "pending",
 			attempts: 0,
@@ -351,6 +352,7 @@ export class Client {
 			text: msg.text,
 			requestId: msg.requestId,
 			mode: msg.mode,
+			...(msg.attachments === undefined ? {} : { attachments: msg.attachments.map((a) => a.id) }),
 		};
 		this.replace({ ...msg, attempts: msg.attempts + 1 });
 		this.sendRaw(frame);

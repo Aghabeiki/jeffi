@@ -21,7 +21,9 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
  && apt-get install -y --no-install-recommends chromium socat tini fonts-liberation fonts-dejavu-core ca-certificates \
       xvfb x11vnc openbox x11-utils fonts-noto fonts-noto-color-emoji \
- && rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/* \
+ && rm -rf /var/lib/apt/lists/* /usr/share/man/* \
+ # The image is published: every Debian package keeps its `copyright` file (links to one included).
+ && find /usr/share/doc -type f ! -name copyright -delete && find /usr/share/doc -type d -empty -delete \
  && mkdir -p /run/jeffi /files /etc/chromium/policies/managed \
  && chmod 0777 /run/jeffi /files \
  # Xvfb's xkbcomp writes compiled keymaps here; the root is read-only at run time, so point it at tmpfs /tmp.

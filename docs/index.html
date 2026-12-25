@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jeffi: talk to your home</title>
+<meta name="description" content="Talk to your Home Assistant in plain words. Jeffi checks with you before anything that matters.">
+<style>
+:root { color-scheme: light dark; --bg: #ffffff; --panel: #f1f1ef; --line: #e2e2df; --ink: #1f1f1e; --soft: #5c5c58; --link: #1f6f6b; }
+@media (prefers-color-scheme: dark) { :root { --bg: #212120; --panel: #2c2c2a; --line: #3b3b38; --ink: #f1f1ee; --soft: #b9b9b3; --link: #f5b754; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.6 system-ui, sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+h1, h2 { line-height: 1.12; letter-spacing: -.02em; margin: 0 0 16px; text-wrap: balance; }
+h1 { font-size: clamp(40px, 6vw, 64px); }
+h2 { font-size: clamp(28px, 3.4vw, 36px); }
+p { margin: 0; color: var(--soft); max-width: 34em; }
+a { color: var(--link); }
+img { max-width: 100%; height: auto; display: block; }
+.name { display: flex; align-items: center; gap: 10px; font-weight: 700; padding: 28px 0; }
+.hero { display: grid; grid-template-columns: 1.15fr 1fr; gap: 56px; align-items: center; padding: 24px 0 104px; }
+.add { display: inline-block; margin-top: 30px; }
+.stage { background: var(--panel); border-radius: 32px; padding: 44px 24px 0; overflow: hidden; }
+.stage img { width: 290px; margin: 0 auto; border: 8px solid #060c0b; border-bottom: 0; border-radius: 34px 34px 0 0; }
+section { display: grid; grid-template-columns: 1fr 1.15fr; gap: 64px; align-items: start; border-top: 1px solid var(--line); padding: 72px 0; }
+.head img { margin-top: 28px; border-radius: 14px; }
+dl { margin: 0; display: grid; gap: 22px; }
+dt { font-weight: 650; }
+dd { margin: 2px 0 0; color: var(--soft); }
+.end { border-top: 1px solid var(--line); padding: 88px 0; text-align: center; }
+.end p { margin: 0 auto; }
+footer { border-top: 1px solid var(--line); padding: 36px 0 48px; font-size: 16px; text-align: center; }
+footer p { max-width: none; margin-bottom: 8px; }
+@media (max-width: 760px) {
+  .hero, section { grid-template-columns: 1fr; gap: 36px; }
+  .hero { padding: 8px 0 72px; }
+  section { padding: 56px 0; }
+}
+</style>
+</head>
+<body>
+<main>
+<div class="name"><img src="https://raw.githubusercontent.com/Aghabeiki/jeffi/main/packages/web/public/icons/icon-192.png" alt="" width="44" height="44">Jeffi</div>
+<div class="hero">
+<div><h1>Talk to your home.</h1><p>Ask Home Assistant for things in your own words. When it matters, like unlocking a door, Jeffi checks with you first.</p><a class="add" href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FAghabeiki%2Fjeffi"><img src="https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg" alt="Add the Jeffi repository to your Home Assistant" height="44"></a></div>
+<div class="stage"><img src="images/close-phone.png" alt="On a phone, Jeffi asks before it unlocks the front door" width="780" height="1300"></div>
+</div>
+<section><div class="head"><h2>Your home</h2><p>Ask what's on, what happened last night, or why an automation didn't run. Jeffi can also do something about it.</p></div><dl><div><dt>Control</dt><dd>Lights, heating, covers, media, scenes and the rest of your devices.</dd></div><div><dt>Automations</dt><dd>Writes and fixes automations, scripts, scenes and dashboards. You see what changed, and one tap undoes it.</dd></div><div><dt>History</dt><dd>Looks up past states, the logbook and why an automation ran or didn't.</dd></div><div><dt>Cameras</dt><dd>Takes a snapshot when you ask and tells you what it sees.</dd></div><div><dt>Voice</dt><dd>Works with Assist. If a spoken request needs a yes, the question goes to your phone.</dd></div></dl></section>
+<section><div class="head"><h2>You stay in charge</h2><p>By default, looking things up just works, and changes wait for your answer.</p><img src="images/close-rooms.png" alt="The rooms one person at home may control" width="660" height="168" loading="lazy"></div><dl><div><dt>Approvals</dt><dd>Say yes once, or don't ask again for a while. A direct call to a lock, alarm or garage door asks every time.</dd></div><div><dt>People and rooms</dt><dd>Admins, members and restricted accounts. You pick the rooms, and who may use locks or change automations.</dd></div><div><dt>Private or shared</dt><dd>Chats are yours alone until you share one with the household.</dd></div><div><dt>Your rules</dt><dd>Change what is allowed, asked or blocked. An audit log keeps every decision.</dd></div></dl></section>
+<section><div class="head"><h2>Things that run without you</h2><p>Ask for a small program, called an applet. You read and approve its code once, then it works by itself.</p><img src="images/close-brief.png" alt="A morning brief with the weather, appointments and a reminder" width="480" height="247" loading="lazy"></div><dl><div><dt>When</dt><dd>On a schedule, when a device changes, on an event, or at the press of a button.</dd></div><div><dt>What</dt><dd>A morning brief, the cheapest hours for the dishwasher, a family budget.</dd></div><div><dt>In Home Assistant</dt><dd>Applets can add their own sensors, buttons and inputs, and automations can start them.</dd></div><div><dt>With care</dt><dd>Once started, an applet runs without asking, so read its code first. Time and AI limits apply.</dd></div></dl></section>
+<section><div class="head"><h2>Your servers</h2><p>Optional, and only for admins. Jeffi logs in over SSH, finds out what's wrong and fixes it with you.</p><img src="images/close-server.png" alt="A command on a production server waits for a yes or a no" width="868" height="386" loading="lazy"></div><dl><div><dt>Any machine</dt><dd>Give it an address. You check the machine's key before the first login.</dd></div><div><dt>Production is different</dt><dd>Mark a server as production, staging or lab, and the rules follow.</dd></div><div><dt>Passwords</dt><dd>Uses your Bitwarden or Vaultwarden vault. Jeffi asks before it uses a password, and hides the value from the AI.</dd></div><div><dt>Browser</dt><dd>Opens web pages in a real browser, in its own container. Watch live, or take over.</dd></div><div><dt>Monitoring</dt><dd>Reads VictoriaMetrics, VictoriaLogs and Beszel.</dd></div></dl></section>
+<section><div class="head"><h2>An assistant you can shape</h2><p>Pick the model, teach it how you like things, and add the tools you already use.</p></div><dl><div><dt>Models</dt><dd>Anthropic, OpenAI, Google, Mistral, OpenRouter and many more, or a model on your own machine. Each chat can use its own.</dd></div><div><dt>Memory</dt><dd>Remembers what you tell it to. Read, change or delete any of it.</dd></div><div><dt>Helpers</dt><dd>Hands bigger jobs to sub-agents, and follows runbooks you write.</dd></div><div><dt>Web</dt><dd>Searches the web and reads pages. Search is off until you turn it on.</dd></div><div><dt>Add-ons for the assistant</dt><dd>MCP servers, skills and packages.</dd></div><div><dt>Chats</dt><dd>Copy a chat, go back to an earlier message, archive it, or delete it for good. Send photos and text files, and ask for a drawing when a picture says more.</dd></div></dl></section>
+<section><div class="head"><h2>At home, on your terms</h2><p>Jeffi and its data live on your machine. What you ask goes to the AI model you chose.</p></div><dl><div><dt>Where it runs</dt><dd>As a Home Assistant app, or in Docker.</dd></div><div><dt>On every screen</dt><dd>In the Home Assistant app, in a browser, or on your phone's home screen.</dd></div><div><dt>Notifications</dt><dd>Tells you when something needs your answer.</dd></div><div><dt>Backup</dt><dd>Export your chats, settings and keys to one encrypted file, and import it on a new install.</dd></div><div><dt>Open source</dt><dd>Apache-2.0. No Jeffi account needed.</dd></div></dl></section>
+<div class="end"><h2>Try it at home</h2><p>Jeffi is new. Keep backups, and read what it asks before you say yes.</p><a class="add" href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FAghabeiki%2Fjeffi"><img src="https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg" alt="Add the Jeffi repository to your Home Assistant" height="44"></a></div>
+<footer><p><a href="https://github.com/Aghabeiki/jeffi">GitHub</a> · <a href="https://github.com/Aghabeiki/jeffi#docker">Docker</a> · <a href="https://github.com/Aghabeiki/jeffi/blob/main/docs/REFERENCE.md">Reference</a> · <a href="https://github.com/Aghabeiki/jeffi/blob/main/docs/SAFETY.md">Privacy and safety</a></p><p>The pictures use invented data. Jeffi is not an official Home Assistant project.</p></footer>
+</main>
+</body>
+</html>

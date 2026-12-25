@@ -81,6 +81,7 @@ export async function mcpView(runtime: AgentRuntime): Promise<McpView> {
 			headers: stored ? fields(stored.headerNames) : spec.kind === "http" ? fields(Object.keys(spec.config.headers ?? {})) : [],
 			env: stored ? fields(stored.envNames) : spec.kind === "stdio" ? fields(Object.keys(spec.config.env ?? {})) : [],
 			enabled: spec.enabled,
+			...(spec.household === true ? { household: true } : {}),
 			trust: stored?.trust ?? spec.trust ?? "ask",
 			status: info.status,
 			...(info.lastError ? { lastError: runtime.guard.redact(info.lastError) } : {}),
@@ -175,9 +176,20 @@ export async function handleMcpFrame(
 				});
 			case "mcp_enable":
 				return await serialize(mcp, async () => {
-					const server = store.setEnabled(frame.name, frame.enabled === true);
+					const on = frame.enabled === true;
+					const server = frame.for === "household" ? store.setHousehold(frame.name, on) : store.setEnabled(frame.name, on);
 					await mcp.upsert(store.spec(server));
-					audit(`${frame.enabled ? "enabled" : "disabled"} MCP server ${server.name}`);
+					// A message is submitted before its own tool sync, so open chats have the new set before the switch answers.
+					if (frame.for === "household") await runtime.syncMemberTools();
+					audit(frame.for === "household" ? `${on ? "opened" : "closed"} MCP server ${server.name} ${on ? "to" : "for"} household chats` : `${on ? "enabled" : "disabled"} MCP server ${server.name}`);
+					changed();
+					return undefined;
+				});
+			case "mcp_trust":
+				return await serialize(mcp, async () => {
+					const server = store.setTrust(frame.name, frame.trust);
+					await mcp.upsert(store.spec(server));
+					audit(`set the tool trust of MCP server ${server.name} to ${server.trust}`);
 					changed();
 					return undefined;
 				});
@@ -195,7 +207,7 @@ export async function handleMcpFrame(
 					if (frame.draft !== undefined) {
 						const trimmedName = String(frame.draft.name ?? "").trim();
 						const reserved = mcp.fixedNames().filter((n) => n !== trimmedName || n === WEB_ACCESS_SERVER);
-						const draft: McpServerDraft = store.withSource({ ...frame.draft, ...(store.get(trimmedName) && frame.draft.previousName === undefined ? { previousName: trimmedName } : {}) });
+						const draft: McpServerDraft = store.withSource(frame.draft);
 						let install: McpInstallOutcome | undefined;
 						const pre = store.resolve(draft, reserved);
 						if (pre.server.source !== undefined) {

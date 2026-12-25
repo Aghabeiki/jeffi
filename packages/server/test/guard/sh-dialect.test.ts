@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import { shRefusal } from "../../src/guard/index.ts";
+
+describe("commands a plain /bin/sh would read differently from bash", () => {
+	it.each([
+		"((rm -rf /srv))",
+		"[[ -f x || rm -rf /srv ]]",
+		"echo $'\\'' ; rm -rf /srv #'",
+		'echo $"a"',
+		"echo ok &>/etc/passwd",
+		"function f {\nrm -rf /srv\n}",
+		"echo $[ 1 ]",
+		"!(rm -rf /srv)",
+		"echo {a,b}",
+		"d=/tmp; d+=/x; rm -rf $d",
+		"declare d=/tmp/x; rm -rf \"$d/\"",
+		"printf -v d /tmp; rm -rf \"$d/\"",
+		"exec {fd}>/tmp/x",
+		"sh -c '((rm -rf /srv))'",
+		"eval '[[ a ]]'",
+		"sh <<EOF\n((rm x))\nEOF",
+		"echo $(((rm x)); echo)",
+		"cat <(id)",
+		"echo 'unterminated",
+		"alias ls='rm -rf /srv;:'\nls /tmp",
+		"command alias ls=rm",
+		"eval 'alias ls=rm'",
+		"cat /etc/shad\0ow",
+		"pushd w; rm -rf ./*",
+		"popd",
+		"builtin cd /tmp; rm -rf ./*",
+		"command builtin cd /tmp",
+		"shopt -s nullglob",
+		"command declare d=/tmp",
+		'rm -rf "b/$(<n)"',
+		"rm -rf b/$UID/",
+		'echo "x/${EUID}"',
+		"echo $((SECONDS + 1))",
+		'echo new > "${f/%.conf/.bak}"',
+		"echo ${v/x/&&}",
+		'rm -rf "${*:1:1}"',
+		"x=(1 2)",
+		"x[0]=1",
+		"echo ${a[0]}",
+		"echo $((a[0]))",
+		"cat <<<x",
+		"a |& b",
+		"echo ${v^^}",
+		"echo ${!v}",
+		"echo ${v@Q}",
+		"case x in x) echo 1;& y) echo 2;; esac",
+		"time cd /tmp; rm -rf ./*",
+		"read -ra a",
+		"read -e v; rm -rf \"x/$v\"",
+		"read -N 2 v",
+		"[ -v HOME ] || rm -rf /srv",
+		"f() { local -r x=1; }; f",
+		"export -f f",
+		"unset -n x",
+		"set +H",
+		"set -euB",
+	])("refuses %j", (command) => {
+		expect(shRefusal(command)).toBeDefined();
+	});
+
+	it.each([
+		"uci show network | grep -v '[[:space:]]'",
+		"find /etc/config -type f -exec cat {} \\;",
+		"echo \"((not code))\" '{a,b}' && [ -f /etc/x ] || true",
+		"for i in 1 2; do echo $((i + 1)); done 2>&1 >/dev/null",
+		"f() { local a=1; echo ${a:-x}; }; f",
+		"awk '{print $1}' /proc/uptime",
+		"alias; alias -p; alias ls",
+		"UID=$(id -u); echo $UID",
+		'echo "$HOSTNAME $RANDOM $PPID"',
+		"echo ${v//a/b} ${v:1:2} $! ${#v}",
+		"set -Eeuo pipefail; read -r -t 1 v; set -- -k",
+		// vault_run's own wrapper for a secret on stdin.
+		"printf '%s' \"$JEFFI_STDIN\" | { unset JEFFI_STDIN; cat\n}",
+	])("lets %j through", (command) => {
+		expect(shRefusal(command)).toBeUndefined();
+	});
+});

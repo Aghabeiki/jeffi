@@ -153,7 +153,7 @@ export function decide(input: GuardInput, policy: Policy, rules: PathRules, hook
 		return verdict("deny", F("unknown", "guard.no-host", `\`${input.tool}\` needs a target host and none was resolved.`, "Pass `host` naming an inventory host."));
 	}
 	const cwd = input.host?.cwd;
-	const c = classifyToolCall(input.tool, input.arguments, { ...rules, cwd: cwd !== undefined && cwd.startsWith("/") ? cwd : "~" }, { policy, floor, defaultClass, haEntity });
+	const c = classifyToolCall(input.tool, input.arguments, { ...rules, cwd: [cwd !== undefined && cwd.startsWith("/") ? cwd : "~"] }, { policy, floor, defaultClass, haEntity });
 	const findings = c.parts.flatMap((p) => p.findings);
 
 	for (const part of c.parts) {
@@ -237,6 +237,9 @@ export function createGuard(options: GuardOptions): Guard {
 		},
 		setOAuthMcpTool(fn) {
 			lookups.oauthMcpTool = fn;
+		},
+		setHouseholdMcpTool(fn) {
+			lookups.householdMcpTool = fn;
 		},
 		evaluate(input) {
 			try {

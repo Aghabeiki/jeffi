@@ -235,7 +235,7 @@ export class AutoBackend implements BrowserBackend {
 	readonly #now: () => number;
 	#socketPresent: boolean;
 	#probedAt: number;
-	#probing = false;
+	#probing: Promise<void> | undefined;
 	#directBackend: DirectBackend | undefined;
 	#gatekeeperBackend: GatekeeperBackend | undefined;
 	#remoteBackend: BrowserBackend | undefined;
@@ -261,24 +261,25 @@ export class AutoBackend implements BrowserBackend {
 	/**
 	 * Whether the gatekeeper's socket exists, as of the last probe. This is read on every download request and browser
 	 * call, so it never touches the disk itself: once the answer is older than the TTL it asks `stat` in the background
-	 * and keeps answering from the last result, so a gatekeeper that starts is noticed within a couple of seconds.
+	 * and keeps answering from the last result. Only the check before a start waits for a fresh one (`unavailable`).
 	 */
 	get #gatekeeperUp(): boolean {
-		const now = this.#now();
-		if (!this.#probing && now - this.#probedAt >= SOCKET_PROBE_TTL_MS) {
-			this.#probing = true;
-			// One probe at a time, stamped when it ends: a `stat` that stalls never piles up behind itself.
-			void stat(this.#socket)
-				.then(
-					() => (this.#socketPresent = true),
-					() => (this.#socketPresent = false),
-				)
-				.finally(() => {
-					this.#probedAt = this.#now();
-					this.#probing = false;
-				});
-		}
+		if (this.#now() - this.#probedAt >= SOCKET_PROBE_TTL_MS) void this.#probe();
 		return this.#socketPresent;
+	}
+
+	/** One probe at a time, stamped when it ends: a `stat` that stalls never piles up behind itself. */
+	#probe(): Promise<void> {
+		return (this.#probing ??= stat(this.#socket)
+			.then(
+				() => true,
+				() => false,
+			)
+			.then((present) => {
+				this.#socketPresent = present;
+				this.#probedAt = this.#now();
+				this.#probing = undefined;
+			}));
 	}
 
 	get kind(): BrowserBackend["kind"] {
@@ -317,7 +318,9 @@ export class AutoBackend implements BrowserBackend {
 		return backend.reconcile();
 	}
 
-	unavailable(): Promise<string | undefined> {
+	/** Asked before a start until it works, so a gatekeeper that has just come up serves the first request after it. */
+	async unavailable(): Promise<string | undefined> {
+		await this.#probe();
 		return this.#current.unavailable();
 	}
 

@@ -4,6 +4,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "n
 import { request } from "node:http";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { VERSION } from "../src/api/server.ts";
 import { type App, startApp } from "../src/app.ts";
 import { loadGuard } from "../src/config/guard.ts";
 import { DATA_IN, DATA_OUT } from "../src/store/data-export.ts";
@@ -72,7 +73,7 @@ describe("the data export over HTTP", () => {
 		expect(download.headers.get("content-length")).toBe(String(size));
 		expect(download.headers.get("content-disposition")).toMatch(/^attachment; filename="jeffi-data-\d{4}-\d{2}-\d{2}\.jeffi-data"$/);
 		const { header, files } = readExportFile(Buffer.from(await download.arrayBuffer()), code);
-		expect(header.app).toBe("1.0.0");
+		expect(header.app).toBe(VERSION);
 		expect(files.get("jeffi.sqlite")!.includes(TEST_ADMIN.username)).toBe(true);
 		expect(files.has("agent.sqlite")).toBe(true);
 		// Deleted after the complete download.

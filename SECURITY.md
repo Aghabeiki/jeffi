@@ -11,4 +11,4 @@ addresses and chat content from anything you attach.
 Fixes go into the newest release. This is a new project without a promised response time.
 
 Things that work as described are not vulnerabilities, for example: an approved applet acts without asking, or the
-remote browser reaches its host's network. The [README](README.md#privacy-and-safety) lists these limits.
+remote browser reaches its host's network. [Privacy and safety](docs/SAFETY.md) lists these limits.

@@ -3,6 +3,7 @@
  * instead of the chat. Which answer is the newest is decided by `applets-rpc.ts`; this only keeps what it is handed,
  * and turns away what belongs to another applet or run than the open one.
  */
+import type { UploadedAttachment } from "@jeffi/shared/protocol";
 import type { AppletDetail, AppletRunSummary, AppletRunView, AppletSecretView, AppletSummary, AppletVersion, MemberApplet } from "@jeffi/shared/protocol";
 
 export type AppletTab = "overview" | "runs" | "code" | "settings";
@@ -135,7 +136,8 @@ export interface AppletsState {
 	/** The applets something was asked of and not yet answered. */
 	busy?: number[];
 	/** A prompt for the composer of one chat: filled in, never sent. */
-	prefill?: { conversationId: string; text: string };
+	/** `attachments`: files the server already holds for that chat (a rewound message's). */
+	prefill?: { conversationId: string; text: string; attachments?: (UploadedAttachment & { preview?: string })[] };
 	/** A version that waited for a run was not started; `n` makes each one new. */
 	switchFailed?: { n: number; text: string };
 }

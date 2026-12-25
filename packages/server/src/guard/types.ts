@@ -89,6 +89,8 @@ export interface Guard {
 	 * by voice; `restricted` accounts never. Only the base guard has it.
 	 */
 	setOAuthMcpTool?(fn: (tool: string) => boolean): void;
+	/** Which tools belong to MCP servers opened to household chats: whole-home people may call them there. Only the base guard has it. */
+	setHouseholdMcpTool?(fn: (tool: string) => boolean): void;
 }
 
 export type AuditRecord =
