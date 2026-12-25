@@ -32,6 +32,7 @@ The integration is gone. Do this in order:
 - Signing in through Home Assistant on the direct port now works on new installs, where Home Assistant uses port 80.
 - Coming back to an open page in Home Assistant no longer shows an error right away.
 - A call you denied, or whose question expired, no longer runs when the rules became looser while it waited.
+- On machines reached over plain SSH, a command's output no longer sometimes ends with a stray "Killed" line.
 - Safety rules saved with a class that no longer exists are cleaned up at the start, so your own rules apply again.
   A tool that had that class now asks.
 - When saved safety rules can't be read, Jeffi no longer falls back to the defaults. It asks before every change, offers
