@@ -10,7 +10,6 @@
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { ATTACHMENTS_PATH, PROTOCOL_VERSION, type ServerFrame } from "@jeffi/shared/protocol";
-import type { AppletHaRoutes } from "../applets/ha-http.ts";
 import type { Actor } from "../auth/store.ts";
 import type { HaOAuthHandler } from "../auth/ha-oauth.ts";
 import type { AuthHttp } from "../auth/http.ts";
@@ -19,9 +18,7 @@ import type { OriginPolicy } from "../auth/origins.ts";
 import { handleBrowserHttp } from "../browser/api.ts";
 import { GENERAL_SECTION } from "../config/general.ts";
 import { sendLogs } from "../diagnostics/files.ts";
-import { handleAssist } from "../ha/assist.ts";
 import { handleHaHttp } from "../ha/http.ts";
-import { handleHaPing } from "../ha/integration.ts";
 import type { AgentRuntime } from "../harness/runtime.ts";
 import type { NotifyService } from "../notify/index.ts";
 import type { DataExport } from "../store/data-export.ts";
@@ -37,8 +34,6 @@ const MCP_OAUTH_PREFIX = "/api/mcp/oauth/";
 
 export interface HttpDeps {
 	runtime: AgentRuntime;
-	/** The applet routes of the Jeffi integration. */
-	appletsHa: AppletHaRoutes;
 	notify: NotifyService | undefined;
 	auth: AuthHttp;
 	haOAuth: HaOAuthHandler;
@@ -90,12 +85,6 @@ async function handleCommon(deps: HttpDeps, res: ServerResponse, req: IncomingMe
 async function handleDirect(deps: HttpDeps, req: IncomingMessage, res: ServerResponse): Promise<void> {
 	const url = new URL(req.url ?? "/", "http://localhost");
 	if (await handleCommon(deps, res, req, url)) return;
-	// Assist authenticates with its own write-only token (src/ha/assist.ts), never a session.
-	if (await handleAssist({ runtime: deps.runtime, notifier: deps.notify?.notifier }, req, res, url.pathname)) return;
-	// The Jeffi integration checks its token here (src/ha/integration.ts); not offered on Ingress.
-	if (handleHaPing(deps.runtime, req, res, url.pathname)) return;
-	// The integration's applet routes (src/applets/ha-http.ts), with the same token; not offered on Ingress either.
-	if (await deps.appletsHa.handle(req, res, url)) return;
 	// Sign in through Home Assistant (src/auth/ha-oauth.ts), then create the first admin, log in and out (src/auth/http.ts).
 	if (url.pathname.startsWith("/api/auth/ha/") && (await deps.haOAuth.handle(req, res, url.pathname.slice("/api/auth/".length)))) return;
 	if (await deps.auth.handle(req, res, url.pathname)) return;

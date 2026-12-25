@@ -19,6 +19,3 @@ dist/
 
 # Oracle source for the image build (scripts/fetch-oracle.sh)
 /third_party/oracle/
-
-__pycache__/
-*.py[cod]

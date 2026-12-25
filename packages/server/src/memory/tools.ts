@@ -14,11 +14,12 @@ import { defineExtension, defineTool, type Extension, type ToolRegistration } fr
 import { arr, bool, num, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import { type EpisodeLandmark, MEMORY_KINDS, type MemoryKind } from "@jeffi/shared/protocol";
 import { CALL_MEMO } from "../approvals/call-context.ts";
+import { memoizedRun } from "../approvals/run-ref.ts";
 import { capUtf8Bytes } from "./memory-fields.ts";
 import { type MemoryEntry, MemoryError, MEMORY_LIMITS, type MemoryStore, newMemoryId } from "./memory-store.ts";
 import type { MemoryQuarantine } from "./quarantine.ts";
 import type { SkillsLibrary } from "./skills.ts";
-import { type ConversationMeta, ConversationMetaDoc, type RunRef } from "../harness/docs.ts";
+import { type ConversationMeta, ConversationMetaDoc } from "../harness/docs.ts";
 import { codeText } from "../guard/redact.ts";
 import { wrapUntrusted } from "../guard/untrusted.ts";
 
@@ -173,9 +174,9 @@ function createEpisodeRecallTool(memory: MemoryStore, hooks: EpisodeRecallHooks 
 			const refuse = (why: string) => ({ output: text(why), isError: true as const, details: info({ memory: { kind: "episode", action: "recall" } }) });
 			const scope = await hooks?.resolveScope(String(api.conversationId));
 			if (hooks === undefined || scope?.isPrimary !== true) return refuse("episode_recall is only available in a primary Main/Home conversation.");
-			const run = await api.memo<RunRef>(CALL_MEMO.run, context).catch(() => undefined);
+			const run = await memoizedRun(api, context).catch(() => undefined);
 			if (run === undefined) return refuse("episode_recall requires an active conversation run.");
-			if (run.voice === true || run.satelliteAreaId !== undefined) return refuse("episode_recall is not available on voice turns.");
+			if (run.satelliteAreaId !== undefined) return refuse("episode_recall is not available on voice turns.");
 			if (run.userId === undefined) return refuse("episode_recall requires a signed-in user.");
 			const role = hooks.actorRole?.(run.userId);
 			if (scope.ownerUserId !== undefined) {

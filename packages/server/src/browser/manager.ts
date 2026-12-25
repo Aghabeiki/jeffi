@@ -302,7 +302,7 @@ export class BrowserManager {
 			try {
 				listener();
 			} catch (error) {
-				console.error("[browser] listener failed:", (error as Error).message);
+				console.error("[browser] listener failed:", error);
 			}
 		}
 	}

@@ -27,6 +27,16 @@ export interface HaEntityState {
 }
 export interface HaNetworkUrls { internal?: string | null; external?: string | null; cloud?: string | null }
 export interface HaConfigInfo { location_name?: string; version?: string; time_zone?: string; language?: string; unit_system?: Record<string, string> }
+export interface HaUserRecord {
+	id: string;
+	name: string;
+	username?: string | null;
+	is_owner: boolean;
+	is_active: boolean;
+	system_generated: boolean;
+	local_only?: boolean;
+	group_ids: string[];
+}
 export interface HaSnapshot {
 	connected: boolean;
 	config: HaConfigInfo;
@@ -85,3 +95,15 @@ export interface HaRegistryUpdate {
 export interface HaCameraStill { bytes: Buffer; contentType: string }
 
 export interface Endpoint extends HaEndpointUrls { source: "supervisor" | "external"; token: string }
+
+/** A message of Core's WebSocket protocol, as far as the client reads it. */
+export interface HaMessage {
+	type: string;
+	id?: number;
+	success?: boolean;
+	result?: unknown;
+	error?: { code?: string; message?: string };
+	message?: string;
+	ha_version?: string;
+	event?: { event_type?: string; data?: Record<string, unknown> & { entity_id?: string; new_state?: HaEntityState | null } };
+}

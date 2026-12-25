@@ -8,6 +8,7 @@
  *   archive/rename surviving a daemon restart.
  */
 import type { Locator, Page } from "@playwright/test";
+import { newChat } from "../lib/chats.ts";
 import { assistant, expect, send, test } from "../lib/fixtures.ts";
 import { openSettings } from "../lib/settings.ts";
 
@@ -18,17 +19,6 @@ const MARK = "E2E-MARK-91";
 async function sidebar(app: Page) {
 	await app.getByRole("button", { name: "Show sidebar" }).click();
 	return app.locator("aside.sidebar");
-}
-
-/**
- * "New chat", then wait until the app has switched to it: the click only sends a request, and a message typed
- * before the ack arrives is (correctly) sent to the conversation still shown.
- */
-async function newConversation(app: Page, side: Locator) {
-	const before = await app.locator(".top-title-text").textContent();
-	await side.getByRole("button", { name: "New chat" }).click();
-	await expect(app.locator(".top-title-text")).not.toHaveText(before ?? "");
-	await expect(app.locator(".transcript-empty")).toBeVisible();
 }
 
 async function expectNoOverflow(app: Page, where: string): Promise<void> {
@@ -93,7 +83,7 @@ test("rename, archive (refused while an approval is pending), restore, and both 
 
 	// A new empty chat starts Private, can toggle to Household and back, and drops the toggle once a message is sent.
 	let side = await sidebar(app);
-	await newConversation(app, side);
+	await newChat(app);
 	const vis = app.getByTestId("composer-visibility");
 	await expect(vis).toBeVisible();
 	await expect(app.getByTestId("visibility-private")).toHaveAttribute("aria-checked", "true");
@@ -130,7 +120,7 @@ test("rename, archive (refused while an approval is pending), restore, and both 
 	await expect(side.getByTestId("archived-section").locator(".conv-title", { hasText: "Weekly disk review" })).toBeVisible();
 
 	// A chat waiting for an approval cannot be archived.
-		await newConversation(app, side);
+		await newChat(app);
 	await send(app, "touch rig-prod e2e-archive");
 	await expect(app.locator(".approval-active")).toBeVisible({ timeout: 30_000 });
 	side = await sidebar(app);

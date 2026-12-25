@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SETTINGS_SPECS, saveSettingsSection } from "../src/api/settings-sections.ts";
 import { HA_SECTION, normalizeHaUrl } from "../src/ha/settings.ts";
 import { setup, STATE_LIGHT, TOKEN } from "./ha-client-helpers.ts";
@@ -19,7 +19,7 @@ describe("HaClient", () => {
 		expect(ha.resolveEntityArea("light.kitchen")).toBe("kitchen");
 		expect(ha.resolveEntityArea("sensor.temp")).toBe("living");
 		expect(ha.resolveEntityArea("nope.nothing")).toBeUndefined();
-		const meta = ha.meta(false, false);
+		const meta = ha.meta(false);
 		expect(meta).toMatchObject({ connected: true, haVersion: "2026.1.0", entityCount: 1, areaCount: 2, internalUrl: "http://ha.local:8123", externalUrl: null });
 		expect(mock.commands.filter((c) => c.type === "subscribe_events").map((c) => c.event_type).sort()).toEqual(["area_registry_updated", "device_registry_updated", "entity_registry_updated", "state_changed"]);
 	});
@@ -57,23 +57,19 @@ describe("HaClient", () => {
 
 	it("saves the ha section through SETTINGS_SPECS and reconnects with the new mode", async () => {
 		const { ha, mock, settings, host } = await setup();
-		const runtime = { ha, settings, guard: { audit: () => undefined } } as never;
+		const offline = vi.fn(async () => undefined);
+		const runtime = { ha, settings, guard: { audit: () => undefined }, appletsMqtt: { offline } } as never;
 		const ctx = { runtime };
-		const view = await saveSettingsSection(ctx, { type: "settings_save", section: "ha", revision: 0, values: { mode: "external", url: `http://${host}`, assistEnabled: false } }, () => undefined).catch((e: Error) => e);
+		const view = await saveSettingsSection(ctx, { type: "settings_save", section: "ha", revision: 0, values: { mode: "external", url: `http://${host}` } }, () => undefined).catch((e: Error) => e);
 		expect((view as Error).message).toContain("access token");
-		const noAssistToken = await saveSettingsSection(ctx, { type: "settings_save", section: "ha", revision: 0, values: { mode: "external", url: `http://${host}/`, assistEnabled: true }, secrets: { token: TOKEN } }, () => undefined).catch((e: Error) => e);
-		expect((noAssistToken as Error).message).toContain("Assist needs the integration token");
-		const saved = await saveSettingsSection(ctx, { type: "settings_save", section: "ha", revision: 0, values: { mode: "external", url: `http://${host}/`, assistEnabled: true }, secrets: { token: TOKEN, assistToken: "a".repeat(32) } }, () => undefined);
-		expect(saved.secrets).toMatchObject({ token: { set: true }, assistToken: { set: true } });
-		expect(saved.meta).toMatchObject({ source: "external", hasToken: true, hasAssistToken: true });
+		const saved = await saveSettingsSection(ctx, { type: "settings_save", section: "ha", revision: 0, values: { mode: "external", url: `http://${host}/` }, secrets: { token: TOKEN } }, () => undefined);
+		expect(saved.secrets).toMatchObject({ token: { set: true } });
+		expect(saved.meta).toMatchObject({ source: "external", hasToken: true });
 		expect(mock.connections).toBe(1);
-		// The token belongs to the integration, so it saves with voice Assist off.
-		const assistOff = await saveSettingsSection(ctx, { type: "settings_save", section: "ha", revision: saved.revision, values: { mode: "external", url: `http://${host}/`, assistEnabled: false }, secrets: { assistToken: "b".repeat(32) } }, () => undefined);
-		expect(assistOff.values).toMatchObject({ assistEnabled: false });
-		expect(assistOff.secrets).toMatchObject({ assistToken: { set: true, last4: "bbbb" } });
-		expect(assistOff.meta).toMatchObject({ hasAssistToken: true });
-		await saveSettingsSection(ctx, { type: "settings_save", section: "ha", revision: assistOff.revision, values: { mode: "off", url: "", assistEnabled: false } }, () => undefined);
+		await saveSettingsSection(ctx, { type: "settings_save", section: "ha", revision: saved.revision, values: { mode: "off", url: "" } }, () => undefined);
 		expect(ha.status()).toEqual({ connected: false, source: "none" });
+		// Applets on MQTT say `offline` before each change of the connection.
+		expect(offline).toHaveBeenCalledTimes(2);
 		expect(SETTINGS_SPECS.ha.sectionDef).toBe(HA_SECTION);
 	});
 
@@ -88,7 +84,7 @@ describe("HaClient", () => {
 		const snap = ha.snapshot();
 		expect([snap.states, snap.areas, snap.devices, snap.entities, snap.mobileNotifyServices]).toEqual([[], [], [], [], []]);
 		expect(snap.config).toEqual({});
-		expect(ha.meta(false, false).haVersion).toBeUndefined();
+		expect(ha.meta(false).haVersion).toBeUndefined();
 	});
 
 	it("reports only a change of status, not every retry of an unreachable Home Assistant", async () => {
@@ -108,11 +104,44 @@ describe("HaClient", () => {
 		expect(() => HA_SECTION.parse({ mode: "external", url: "" })).toThrow();
 	});
 
+	const conf = (server_port: unknown) => ({ server_port });
+	it.each<[string, unknown, number]>([
+		["a new install on port 80", { stable: conf(80), pending: null, active_config_type: "stable", default: conf(80) }, 80],
+		["an existing install on 8123", { stable: conf(8123), pending: null, active_config_type: "stable", default: conf(80) }, 8123],
+		["a pending configuration on trial", { stable: conf(8123), pending: conf(8000), active_config_type: "pending", default: conf(80) }, 8000],
+		["a pending configuration that was not applied", { stable: conf(80), pending: conf(8000), active_config_type: "stable", default: conf(80) }, 80],
+		["the built-in default", { stable: conf(9000), pending: null, active_config_type: "default", default: conf(80) }, 80],
+		["the old default port, taken in recovery", { stable: conf(80), pending: null, active_config_type: "default_legacy_port", default: conf(80) }, 8123],
+		["a Core that does not know the command", undefined, 8123],
+		["a malformed answer", { stable: conf("80"), active_config_type: "stable" }, 8123],
+		["an active configuration that is not there", { stable: conf(80), pending: null, active_config_type: "pending" }, 8123],
+		["no object at all", "80", 8123],
+	])("knows Core's port: %s", async (_what, httpConfig, port) => {
+		const { ha, mock } = await setup();
+		mock.httpConfig = httpConfig;
+		await ha.reconfigure();
+		expect(ha.status().connected).toBe(true);
+		expect(ha.serverPort()).toBe(port);
+	});
+
+	it("reads Core's port again at the next connection, as after the restart a new port needs", async () => {
+		const { ha, mock } = await setup();
+		const on = (port: number) => ({ stable: conf(port), pending: null, active_config_type: "stable", default: conf(80) });
+		mock.httpConfig = on(80);
+		await ha.reconfigure();
+		expect(ha.serverPort()).toBe(80);
+		mock.httpConfig = on(8124);
+		for (const socket of mock.sockets) socket.terminate();
+		await vi.waitFor(() => expect(ha.serverPort()).toBe(8124));
+		await ha.stop();
+		expect(ha.serverPort()).toBe(8123);
+	});
+
 	it("handles null network/url responses without throwing in meta()", async () => {
 		const { ha, mock } = await setup();
 		mock.nullNetworkUrl = true;
 		await ha.reconfigure();
-		expect(ha.meta(false, false)).toMatchObject({ connected: true, source: "supervisor", haVersion: "2026.1.0" });
+		expect(ha.meta(false)).toMatchObject({ connected: true, source: "supervisor", haVersion: "2026.1.0" });
 	});
 
 	it("moves the device's area when Core refuses an entity area, and reports the device's prior area", async () => {

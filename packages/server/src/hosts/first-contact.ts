@@ -22,6 +22,7 @@ import { parseFingerprints } from "./fingerprints.ts";
 import type { HostManager } from "./manager.ts";
 import { addressKey, type Target } from "./target.ts";
 import { firstLine } from "../first-line.ts";
+import { reportProblem } from "../diagnostics/problem.ts";
 
 /** A vault item that may log in to a target (never a value). */
 export interface VaultCandidate {
@@ -126,7 +127,7 @@ export function createFirstContact(deps: FirstContactDeps) {
 		try {
 			hosts.adoptTarget(target, plan?.tier);
 		} catch (error) {
-			console.error(`[jeffi] first contact: ${target.canonical} could not be added to the owner's hosts: ${redactedReason(error)}`);
+			reportProblem("error", "host_not_added", {}, `[jeffi] first contact: ${target.canonical} could not be added to the owner's hosts: ${redactedReason(error)}`, error);
 		}
 	}
 

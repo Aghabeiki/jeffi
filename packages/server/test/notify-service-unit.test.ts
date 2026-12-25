@@ -4,8 +4,6 @@
  */
 import { createECDH, randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ClientFrame, PushSubscriptionJson } from "@jeffi/shared/protocol";
@@ -16,6 +14,7 @@ import { NotifyService } from "../src/notify/index.ts";
 import { type NotificationCategory, Notifier, type OutgoingNotification } from "../src/notify/notifier.ts";
 import { NOTIFY_SECTION } from "../src/notify/settings.ts";
 import { handlePushFrame, isPushFrame } from "../src/notify/push-frames.ts";
+import { AuthStore } from "../src/auth/store.ts";
 import { SettingsStore } from "../src/store/settings.ts";
 
 type Approval = { id: string; tool: string; host: string; summary: string; conversationId: string; verdict: { class: string }; requestedBy?: number };
@@ -244,22 +243,13 @@ describe("the heartbeat", () => {
 });
 
 describe("where a tap on the phone notification leads, inside the add-on", () => {
-	/** A stand-in Supervisor: each request takes the next answer; `null` never answers. */
-	async function supervisor(...answers: ({ status?: number; body: string } | null)[]) {
-		const asked: string[] = [];
-		const server = createServer((req, res) => {
-			asked.push(`${req.url} ${req.headers.authorization}`);
-			const answer = answers.length > 1 ? answers.shift() : answers[0];
-			if (answer) res.writeHead(answer.status ?? 200).end(answer.body);
-		});
-		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+	/** A sink whose Supervisor knows each of these slugs in turn (the last one stays). */
+	function sinkKnowing(...slugs: (string | undefined)[]) {
 		const calls: Record<string, unknown>[] = [];
 		const sink = new HaMobileNotifySink({
 			auth: { listUsers: () => [{ role: "admin", disabled: false, notifyTarget: "mobile_app_phone" }], actorById: () => undefined } as never,
 			ha: { status: () => ({ connected: true, source: "supervisor" }), callService: async (_domain: string, _service: string, data?: Record<string, unknown>) => void calls.push(data!.data as Record<string, unknown>) } as never,
-			supervisorToken: "sv-token",
-			supervisorUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-			supervisorTimeoutMs: 100,
+			supervisor: { ownSlug: async () => (slugs.length > 1 ? slugs.shift() : slugs[0]) },
 		});
 		const notifier = new Notifier({ sinks: [sink], redact: (text) => text, coalesceMs: 1_000_000, maxPerMinute: 100 });
 		/** Notify once per chat (none: a vault wait), merged into one, and return what the phone got. */
@@ -268,30 +258,74 @@ describe("where a tap on the phone notification leads, inside the add-on", () =>
 			await notifier.flush();
 			return calls.at(-1);
 		};
-		const stop = () => {
-			notifier.close();
-			server.closeAllConnections();
-			server.close();
-		};
-		return { asked, calls, notify, stop };
+		return { notify, stop: () => notifier.close() };
 	}
-	const info = (slug: unknown) => ({ body: JSON.stringify({ result: "ok", data: { slug } }) });
 
-	it("opens the chat in the add-on's own panel, prefix and all, and asks for the slug once", async () => {
-		const s = await supervisor(info("a1b2c3d4_jeffi"));
+	it("opens the chat in the add-on's own panel, prefix and all", async () => {
+		const s = sinkKnowing("a1b2c3d4_jeffi");
 		expect(await s.notify("12")).toEqual({ tag: "approval", url: "/app/a1b2c3d4_jeffi/chat/12", clickAction: "/app/a1b2c3d4_jeffi/chat/12" });
 		expect(await s.notify(undefined)).toMatchObject({ url: "/app/a1b2c3d4_jeffi" });
 		expect(await s.notify("12", "13")).toMatchObject({ url: "/app/a1b2c3d4_jeffi" });
-		expect(s.asked).toEqual(["/addons/self/info Bearer sv-token"]);
 		s.stop();
 	});
 
-	it("sends without an address while the slug is unknown, and asks again the next time", async () => {
-		const s = await supervisor({ status: 500, body: "{}" }, { status: 403, body: JSON.stringify({ data: { slug: "not_this" } }) }, { body: "<html>" }, { body: "null" }, info("../config"), info(7), null, info("local_jeffi"));
-		for (let i = 0; i < 7; i++) expect(await s.notify("12")).toEqual({ tag: "approval" });
-		expect(s.calls).toHaveLength(7);
+	it("sends without an address while the slug is unknown", async () => {
+		const s = sinkKnowing(undefined, "local_jeffi");
+		expect(await s.notify("12")).toEqual({ tag: "approval" });
 		expect(await s.notify("12")).toMatchObject({ url: "/app/local_jeffi/chat/12" });
-		expect(s.asked).toHaveLength(8);
 		s.stop();
+	});
+});
+
+describe("per-user notifications", () => {
+	it("a member's approval goes to their own phone only; an unattended report to admins' phones and the owner sinks", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "jeffi-notify-users-"));
+		const auth = new AuthStore(dir);
+		const admin = auth.upsertHaUser({ haUserId: "ha-1", username: "alex", displayName: "Alex", isHaAdmin: true });
+		const robin = auth.upsertHaUser({ haUserId: "ha-2", username: "robin", displayName: "Robin", isHaAdmin: false });
+		auth.updateUserPolicy(admin.userId, { notifyTarget: "notify.mobile_app_alex_phone" });
+		auth.updateUserPolicy(robin.userId, { notifyTarget: "mobile_app_robin_iphone" });
+		expect(auth.actor(admin.userId)?.notifyTarget).toBe("mobile_app_alex_phone");
+		const calls: { service: string; data: unknown }[] = [];
+		const ha = { status: () => ({ connected: true, source: "external" as const }), callService: async (_d: string, service: string, data?: Record<string, unknown>) => void calls.push({ service, data }) };
+		const owner: OutgoingNotification[] = [];
+		const ownerSink = { name: "owner", ownerOnly: true, send: async (n: OutgoingNotification) => void owner.push(n) };
+		const notifier = new Notifier({ sinks: [ownerSink, new HaMobileNotifySink({ auth, ha: ha as never })], redact: (t) => t, coalesceMs: 1000, isAdmin: (id) => auth.actorById(id)?.role === "admin" });
+		notifier.notify({ category: "approval", title: "Approval needed", body: "lock.unlock", userId: robin.userId, conversationId: "9" });
+		notifier.notify({ category: "approval", title: "Approval needed", body: "bash", userId: admin.userId });
+		await notifier.flush();
+		expect(calls.map((c) => c.service).sort()).toEqual(["mobile_app_alex_phone", "mobile_app_robin_iphone"]);
+		expect(owner.map((n) => n.userId)).toEqual([admin.userId]);
+		expect(calls.find((c) => c.service === "mobile_app_robin_iphone")?.data).toMatchObject({ title: "Approval needed", data: { tag: "approval" } });
+		expect((calls.find((c) => c.service === "mobile_app_robin_iphone")?.data as { data: Record<string, unknown> }).data).not.toHaveProperty("url");
+		calls.length = 0;
+		notifier.notify({ category: "vault", title: "Vault unlock needed", body: "x" });
+		await notifier.flush();
+		expect(calls.map((c) => c.service)).toEqual(["mobile_app_alex_phone"]);
+		expect(owner.at(-1)?.category).toBe("vault");
+		const note: OutgoingNotification = { category: "approval", title: "t", body: "b", tag: "approval", url: "/", count: 1, at: 0, userId: robin.userId };
+		await new HaMobileNotifySink({ auth, ha: { ...ha, status: () => ({ connected: false, source: "none" as const }) } as never }).send(note);
+		auth.updateUserPolicy(robin.userId, { disabled: true });
+		await new HaMobileNotifySink({ auth, ha: ha as never }).send(note);
+		expect(calls).toHaveLength(1);
+		notifier.close();
+		auth.close();
+		rmSync(dir, { recursive: true, force: true });
+	});
+});
+
+describe("Notifier rate limit", () => {
+	it("a noisy member never rate-limits the admin's notifications", async () => {
+		const sent: OutgoingNotification[] = [];
+		const notifier = new Notifier({ sinks: [{ name: "s", send: async (n) => void sent.push(n) }], redact: (t) => t, coalesceMs: 1000, maxPerMinute: 2, now: () => 1000 });
+		for (let i = 0; i < 10; i++) {
+			notifier.notify({ category: "approval", title: `b${i}`, body: "x", userId: 2 });
+			await notifier.flush();
+		}
+		notifier.notify({ category: "approval", title: "admin", body: "x", userId: 1 });
+		await notifier.flush();
+		expect(sent.filter((n) => n.userId === 2)).toHaveLength(2);
+		expect(sent.filter((n) => n.userId === 1)).toHaveLength(1);
+		notifier.close();
 	});
 });

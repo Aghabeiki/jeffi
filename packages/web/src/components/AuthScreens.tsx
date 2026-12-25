@@ -1,9 +1,9 @@
 /**
  * Before the app: "Create admin" (first visit, no account yet) and the login screen. Same card, phone-first.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { appPath } from "../lib/base-url.ts";
-import { type AuthState, authPost, newPasswordProblem, PASSWORD_MIN } from "../state/auth.ts";
+import { type AuthState, authPost, newPasswordProblem, noAnswerCard, PASSWORD_MIN } from "../state/auth.ts";
 import { Mark } from "./bits.tsx";
 
 function Brand() {
@@ -163,17 +163,34 @@ export function LoginScreen({ notice, username: initialUsername, haAuthAvailable
 	);
 }
 
-/** The server did not answer the auth check. */
-export function UnreachableScreen({ error, onRetry }: { error: string; onRetry: () => void }) {
+/** While the auth check waits. Empty at first, so an answer that comes at once flashes nothing. */
+export function ConnectingScreen() {
+	const [waiting, setWaiting] = useState(false);
+	useEffect(() => {
+		const timer = setTimeout(() => setWaiting(true), 500);
+		return () => clearTimeout(timer);
+	}, []);
+	return (
+		<main className="auth-screen">
+			<p className="dim" role="status">
+				{waiting ? "Connecting…" : ""}
+			</p>
+		</main>
+	);
+}
+
+/** The auth check was refused or got no answer, and waiting did not help. */
+export function UnreachableScreen({ failure, ingress, onRetry }: { failure: { status: number; error: string }; ingress: boolean; onRetry: () => void }) {
+	const card = noAnswerCard(failure, ingress);
 	return (
 		<main className="auth-screen">
 			<div className="auth-card" data-testid="auth-unreachable">
 				<Brand />
 				<p className="auth-warn" role="alert">
-					{error}
+					{card.text}
 				</p>
-				<button type="button" className="btn btn-primary" onClick={onRetry}>
-					Try again
+				<button type="button" className="btn btn-primary" onClick={card.reload ? () => location.reload() : onRetry}>
+					{card.reload ? "Reload the page" : "Try again"}
 				</button>
 			</div>
 		</main>

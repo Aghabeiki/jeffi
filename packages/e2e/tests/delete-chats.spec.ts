@@ -5,6 +5,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
+import { newChat } from "../lib/chats.ts";
 import { assistant, expect, send, test } from "../lib/fixtures.ts";
 
 const SHOTS = join(import.meta.dirname, "..", "screens");
@@ -17,16 +18,9 @@ async function sidebar(app: Page, phone: boolean): Promise<Locator> {
 	return app.locator("aside.sidebar");
 }
 
-async function newConversation(app: Page, side: Locator) {
-	const before = await app.locator(".top-title-text").textContent();
-	await side.getByRole("button", { name: "New chat" }).click();
-	await expect(app.locator(".top-title-text")).not.toHaveText(before ?? "");
-	await expect(app.locator(".transcript-empty")).toBeVisible();
-}
-
 async function chat(app: Page, phone: boolean, text: string): Promise<Locator> {
 	let side = await sidebar(app, phone);
-	await newConversation(app, side);
+	await newChat(app);
 	await send(app, text);
 	await expect(assistant(app, "You said")).toBeVisible({ timeout: 30_000 });
 	side = await sidebar(app, phone);
@@ -130,7 +124,7 @@ for (const phone of [false, true]) {
 			await expect(side.locator(".conv-title", { hasText: `hello old one ${label}` })).toHaveCount(0);
 
 			// A chat waiting for an approval: Delete is refused with "Stop the run first".
-			await newConversation(app, side);
+			await newChat(app);
 			await send(app, `touch rig-prod e2e-delete-${label}`);
 			await expect(app.locator(".approval-active")).toBeVisible({ timeout: 30_000 });
 			side = await sidebar(app, phone);

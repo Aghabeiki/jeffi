@@ -13,6 +13,7 @@ import { SecretMask } from "./mask.ts";
 import { type CdpCredential, candidatesIn, credentialOf, labelDuplicates, type PasskeyCandidate, toCdpCredential } from "./passkeys.ts";
 import { type LoginCandidate, loginCandidatesIn } from "./logins.ts";
 import { type LoadedIdentity, SshAgentPool } from "./ssh-agent.ts";
+import { reportProblem } from "../diagnostics/problem.ts";
 
 export type VaultState = "locked" | "unlocked";
 
@@ -37,7 +38,7 @@ export interface VaultServiceOptions {
 	/** Where `bw serve`'s private directory goes (tests). */
 	runtimeDir?: string;
 	/** The server log for background failures (default: console.warn). */
-	log?: (line: string) => void;
+	log?: (line: string, error?: unknown) => void;
 }
 
 const SYNC_EVERY_MS = 60_000;
@@ -64,7 +65,7 @@ export class VaultService {
 	#lastError: string | undefined;
 	/** Background work that failed (`sync`, `passkey counter`): shown as the vault's error until it works again. */
 	readonly #failures = new Map<string, string>();
-	readonly #log: (line: string) => void;
+	readonly #log: (line: string, error?: unknown) => void;
 	#closed = false;
 
 	constructor(options: VaultServiceOptions) {
@@ -74,7 +75,7 @@ export class VaultService {
 		this.ssh = options.ssh ?? new SshAgentPool();
 		this.#now = options.now ?? Date.now;
 		this.#runtimeDir = options.runtimeDir;
-		this.#log = options.log ?? ((line) => console.warn(`[vault] ${line}`));
+		this.#log = options.log ?? ((line, error) => reportProblem("warn", "vault_background_failed", {}, `[vault] ${line}`, error));
 	}
 
 	/** The current settings (Settings → Vault can change them while the server runs). */
@@ -118,7 +119,7 @@ export class VaultService {
 		if (error === undefined) this.#failures.delete(what);
 		else {
 			const message = `${what} failed: ${this.mask.apply(error instanceof Error ? error.message : String(error)).slice(0, 200)}`;
-			if (this.#failures.get(what) !== message) this.#log(message);
+			if (this.#failures.get(what) !== message) this.#log(message, error);
 			this.#failures.set(what, message);
 		}
 		if (this.lastError !== before) this.#emit();
@@ -517,7 +518,7 @@ export class VaultService {
 			try {
 				listener();
 			} catch (error) {
-				console.error("vault listener failed:", (error as Error).message);
+				console.error("vault listener failed:", error);
 			}
 		}
 	}

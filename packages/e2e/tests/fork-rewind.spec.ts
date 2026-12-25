@@ -4,6 +4,7 @@
  * General values survive a reload.
  */
 import type { Locator, Page } from "@playwright/test";
+import { newChat } from "../lib/chats.ts";
 import { assistant, expect, send, test } from "../lib/fixtures.ts";
 import { closeSettings, openSettings } from "../lib/settings.ts";
 
@@ -25,9 +26,7 @@ async function say(app: Page, text: string) {
 }
 
 async function twoTurns(app: Page, first: string, second: string) {
-	const side = await sidebar(app);
-	await side.getByRole("button", { name: "New chat" }).click();
-	await expect(app.locator(".transcript-empty")).toBeVisible();
+	await newChat(app);
 	await say(app, first);
 	await say(app, second);
 }

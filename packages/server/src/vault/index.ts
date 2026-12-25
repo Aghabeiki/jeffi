@@ -80,7 +80,6 @@ export class VaultRuntime {
 		this.hosts = hosts;
 		this.#ownsSettings = options.settings === undefined;
 		this.#settings = options.settings ?? SettingsStore.open(options.dataDir);
-		for (const warning of this.#settings.warnings) console.warn(`[vault] ${warning}`);
 		const effective = this.#effective();
 		this.#enabled = effective.enabled;
 		this.service = new VaultService({
@@ -104,7 +103,7 @@ export class VaultRuntime {
 		});
 		this.service.onLock(() => hosts.closePrivileged());
 		this.service.onChange(() => {
-			if (this.service.unlocked) void this.#waits?.release().catch((error) => console.error("[vault] waking parked calls failed:", (error as Error).message));
+			if (this.service.unlocked) void this.#waits?.release().catch((error) => console.error("[vault] waking parked calls failed:", error));
 			this.#emit();
 		});
 	}
@@ -437,7 +436,7 @@ export class VaultRuntime {
 			try {
 				listener();
 			} catch (error) {
-				console.error("vault status listener failed:", (error as Error).message);
+				console.error("vault status listener failed:", error);
 			}
 		}
 		this.#emitSettings();
@@ -448,7 +447,7 @@ export class VaultRuntime {
 			try {
 				listener();
 			} catch (error) {
-				console.error("vault settings listener failed:", (error as Error).message);
+				console.error("vault settings listener failed:", error);
 			}
 		}
 	}

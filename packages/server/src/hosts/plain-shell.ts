@@ -31,7 +31,7 @@ export function basicShellRefusal(command: string): string | undefined {
  * Runs on the host. Line 1 of stdin: the script's bytes, the word that marks the runner's own lines, the seconds after
  * which the host kills the command by itself. The command gets a session of its own (`setsid`), so one kill reaches its
  * children. `<word> go` says the login is over and the command starts: what comes after it is the command's, never a
- * diagnostic of `ssh`.
+ * diagnostic of `ssh`. The watchdog is waited for once it is killed: bash would else report its death among that.
  */
 const RUNNER = `IFS=' ' read -r n m t || exit 125
 s=$(head -c "$n"; echo .)
@@ -46,7 +46,7 @@ p=$!
 w=$!
 wait "$p"
 r=$?
-kill -9 "$w" 2>/dev/null
+{ kill -9 "$w"; wait "$w"; } 2>/dev/null
 echo "$m $r" >&2`;
 
 const quote = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`;

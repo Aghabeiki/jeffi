@@ -12,7 +12,8 @@
  * The main listener (:7420) never looks at `X-Remote-User-*` or `X-Ingress-Path`.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { HaUserRecord } from "../ha/client.ts";
+import { ACCOUNT_DISABLED } from "@jeffi/shared/protocol";
+import type { HaUserRecord } from "../ha/types.ts";
 import { type Actor, AuthDisabledError, type AuthStore } from "./store.ts";
 import { normalizeAddress } from "./trust.ts";
 import { WsTickets } from "./ws-tickets.ts";
@@ -105,7 +106,7 @@ export class IngressAuth {
 		try {
 			return { actor: store.upsertHaUser({ haUserId, username: name, displayName, isHaAdmin, haUnreachable, defaultMemberAreas: this.#options.defaultMemberAreas() }) };
 		} catch (error) {
-			if (error instanceof AuthDisabledError) return { status: 403, error: "this account is disabled" };
+			if (error instanceof AuthDisabledError) return { status: 403, error: ACCOUNT_DISABLED };
 			throw error;
 		}
 	}

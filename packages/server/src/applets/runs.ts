@@ -9,6 +9,7 @@ import { SecretMask } from "../vault/mask.ts";
 import type { AppletModel } from "./ai.ts";
 import { type AppletContent, misfit } from "./model.ts";
 import { type AppletExecution, type AppletResult, type AppletState, runApplet, type RunnerDeps } from "./runner.ts";
+import { reportProblem } from "../diagnostics/problem.ts";
 
 const MAX_WAITING = 10;
 const MAX_RUNNING = 4;
@@ -27,6 +28,8 @@ export interface RunRequest {
 	followUp?: { key: string; dueAt: number; userId?: number };
 	/** Told once: the id of its run as it begins, or nothing when it will have none. Not told of a dropped one. */
 	began?: (runId?: number) => void;
+	/** The run had begun and was lost: how it ended will not be told. Not told at a shutdown. */
+	lost?: () => void;
 }
 
 export type Requested = "started" | "waiting" | "dropped";
@@ -130,10 +133,17 @@ export class AppletQueue {
 			const request = this.#waiting.splice(next, 1)[0]!;
 			const id = request.appletId;
 			this.#running.set(id, 0);
-			void this.#execute(request, (version) => this.#running.set(id, version))
+			let begun = false;
+			void this.#execute(request, (version) => {
+				begun = true;
+				this.#running.set(id, version);
+			})
 				.catch((error: Error) => {
 					// Shut down: the database is closed, and the next start marks the run as interrupted.
-					if (!this.#closed) console.warn(`[applets] a run of applet ${id} was lost: ${this.#redact(error.message)}`);
+					if (this.#closed) return;
+					reportProblem("warn", "applet_run_lost", { appletId: id }, `[applets] a run of applet ${id} was lost: ${this.#redact(error.message)}`, error);
+					// One that did not begin was already told so.
+					if (begun) request.lost?.();
 				})
 				.finally(() => {
 					this.#running.delete(id);

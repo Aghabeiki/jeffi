@@ -37,6 +37,10 @@
 	margin-left: 12px;
 }
 
+.setting-copy {
+	margin-left: 12px;
+}
+
 .setting-line {
 	display: flex;
 	flex-wrap: wrap;
@@ -131,6 +135,10 @@
 	.setting-note {
 		display: block;
 		margin-left: 0;
+	}
+	.setting-copy {
+		display: block;
+		margin: 4px 0;
 	}
 	.setting-limit,
 	.setting-line .btn,

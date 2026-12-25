@@ -2,8 +2,11 @@
 import type { AppletDetail } from "@jeffi/shared/protocol";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { useController, useServerNow } from "../../hooks.ts";
+import { useAppState, useController, useServerNow } from "../../hooks.ts";
+import { copyText } from "../../lib/clipboard.ts";
 import { formatTokens } from "../../lib/format.ts";
+import type { MqttView } from "../settings/mqtt-lib.ts";
+import { useSectionLoad } from "../settings/owner-ui.tsx";
 import { AppletLimit } from "./AppletLimit.tsx";
 import { AppletModelRow } from "./AppletModelRow.tsx";
 import { ClearDialog } from "./AppletDialogs.tsx";
@@ -21,6 +24,15 @@ export function Section({ title, children }: { title: string; children: ReactNod
 	);
 }
 
+function Copy({ text }: { text: string }) {
+	const [copied, setCopied] = useState(false);
+	return (
+		<button type="button" className="btn btn-small setting-copy" aria-label={`Copy ${text}`} onClick={() => void copyText(text).then(setCopied)}>
+			{copied ? "Copied" : "Copy"}
+		</button>
+	);
+}
+
 const Rows = ({ rows }: { rows: SettingRow[] }) => (
 	<dl className="setting-rows">
 		{rows.map((row, i) => (
@@ -28,6 +40,7 @@ const Rows = ({ rows }: { rows: SettingRow[] }) => (
 				<dt className="dim">{row.label}</dt>
 				<dd>
 					{row.value}
+					{row.copy && <Copy text={row.value} />}
 					{row.note !== undefined && <span className="setting-note dim small">{row.note}</span>}
 				</dd>
 			</div>
@@ -110,7 +123,9 @@ export function SettingsTab({ detail, busy, onDelete }: { detail: AppletDetail; 
 	const version = currentVersion(detail);
 	const { settings, forPerson } = version;
 	const { timeoutMs, memoryMb, aiCalls, aiTokens } = settings.limits;
-	const triggers = triggerRows(settings, detail.slug);
+	const mqtt = useAppState((s) => s.settingsViews.mqtt) as MqttView | undefined;
+	useSectionLoad("mqtt", mqtt !== undefined, useAppState((s) => s.conn.phase === "connected"));
+	const triggers = triggerRows(settings, detail.slug, mqtt?.meta?.topic);
 	// The header leads here at the limit, also when the version shown has no AI.
 	const limit = detail.ai || atDailyLimit(detail);
 	const personal = forPerson !== undefined && settings.personalFields.length > 0;

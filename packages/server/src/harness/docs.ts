@@ -123,7 +123,7 @@ export const StandingGrantsDoc = defineDoc<{ grants: StandingGrant[]; activity: 
 });
 
 /** The run a tool call belongs to: the entry id of the user message that started it, and who sent it. */
-export type RunRef = { entry: number; userId?: number; voice?: boolean; satelliteAreaId?: string };
+export type RunRef = { entry: number; userId?: number; satelliteAreaId?: string };
 
 /** When a grant stops applying: its absolute end, or the owner's inactivity in its conversation, whichever is first. */
 export function grantDeadline(grant: StandingGrant, activity: Record<string, number>, idleMs: number): number {

@@ -248,7 +248,7 @@ function controlLine(call: HomeCall, ha: Home, snapshot: HaSnapshot, names: Name
 	if (!strings(args.entity_id) || !strings(args.area_id) || (args.data !== undefined && !isObject(args.data as Json))) return undefined;
 	const { domain, name, entityIds, areaIds } = parseControl(args as never);
 	// Voice narrows an area to the exposed entities when the call runs.
-	if (areaIds.length > 0 && (run.voice === true || run.satelliteAreaId !== undefined)) return undefined;
+	if (areaIds.length > 0 && run.satelliteAreaId !== undefined) return undefined;
 	const service = SERVICES[`${domain}.${name}`];
 	const data = (args.data ?? {}) as Record<string, unknown>;
 	if (service === undefined || (service.needs !== undefined && !service.needs.some((key) => Object.hasOwn(data, key)))) return undefined;

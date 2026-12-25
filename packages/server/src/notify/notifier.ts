@@ -6,6 +6,7 @@
  * `coalesceMs` are merged into one ("3 approvals waiting"), and at most `maxPerMinute` go out per minute; the rest are
  * counted into the next one that goes out. Sinks: Web Push (webpush.ts) and an optional outbound webhook (outbound.ts).
  */
+import { reportProblem } from "../diagnostics/problem.ts";
 
 export type NotificationCategory = "approval" | "run_failed" | "vault" | "applet";
 
@@ -160,7 +161,7 @@ export class Notifier {
 			this.#options.sinks.filter((sink) => ownerSinksMayHear || sink.ownerOnly !== true).map((sink) =>
 				sink.send(out).catch((error) => {
 					if (this.#options.onError) this.#options.onError(sink.name, error);
-					else console.error(`[notify] ${sink.name} failed: ${(error as Error)?.message ?? error}`);
+					else reportProblem("error", "notification_failed", { name: sink.name }, `[notify] ${sink.name} failed: ${(error as Error)?.message ?? error}`, error);
 				}),
 			),
 		);

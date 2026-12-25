@@ -9,6 +9,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
+import { newChat } from "../lib/chats.ts";
 import { assistant, expect, send, test } from "../lib/fixtures.ts";
 import { closeSettings, openSettings } from "../lib/settings.ts";
 
@@ -41,16 +42,6 @@ async function remember(app: Page, args: Record<string, unknown>): Promise<strin
 	return /m-[0-9a-f]{8}/.exec((await said.textContent()) ?? "")![0];
 }
 
-async function newConversation(app: Page): Promise<void> {
-	if ((await app.locator("aside.sidebar.open").count()) === 0 && (await app.getByRole("button", { name: "Show sidebar" }).isVisible())) {
-		await app.getByRole("button", { name: "Show sidebar" }).click();
-	}
-	const before = await app.locator(".top-title-text").textContent();
-	await app.locator("aside.sidebar").getByRole("button", { name: "New chat" }).click();
-	await expect(app.locator(".top-title-text")).not.toHaveText(before ?? "");
-	await expect(app.locator(".transcript-empty")).toBeVisible();
-}
-
 async function setTheme(app: Page, theme: "jeffi" | "light"): Promise<void> {
 	await app.evaluate((t) => localStorage.setItem("jeffi.theme", t), theme);
 	await app.reload();
@@ -64,7 +55,7 @@ test.describe("phone", () => {
 	test("save in a chat → index in a new conversation's prompt → memory_search; the owner edits, archives, restores and deletes it", async ({ app }) => {
 		const id = await remember(app, { kind: "feedback", title: "E2E prefers journalctl", body: "Use `journalctl -u <unit> -n 200 --no-pager`, not log files.", subjects: ["rig-lab"] });
 
-		await newConversation(app);
+		await newChat(app);
 		await send(app, `sysprompt ${id} [feedback] E2E prefers journalctl (rig-lab)`);
 		await expect(assistant(app, /System prompt contains “m-[0-9a-f]{8} \[feedback\] E2E prefers journalctl \(rig-lab\)”: yes\./)).toBeVisible({ timeout: 30_000 });
 		await send(app, `call memory_search {"subject":"rig-lab"}`);

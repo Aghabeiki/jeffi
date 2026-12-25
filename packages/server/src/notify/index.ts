@@ -33,7 +33,7 @@ export class NotifyService {
 		this.#runtime = runtime;
 		this.push = new WebPushSink({ dataDir: runtime.config.dataDir, settings: runtime.settings, ...(options.pushTransport ? { transport: options.pushTransport } : {}) });
 		this.notifier = new Notifier({
-			sinks: [this.push, outboundSinkFrom(runtime.settings), ...(options.sinks ?? []), new HaMobileNotifySink({ auth: runtime.auth, ha: runtime.ha, ...(runtime.config.supervisorToken === undefined ? {} : { supervisorToken: runtime.config.supervisorToken }) })],
+			sinks: [this.push, outboundSinkFrom(runtime.settings), ...(options.sinks ?? []), new HaMobileNotifySink({ auth: runtime.auth, ha: runtime.ha, supervisor: runtime.supervisor })],
 			isAdmin: (userId) => {
 				const actor = runtime.auth.actorById(userId);
 				return actor?.role === "admin" && !actor.disabled;

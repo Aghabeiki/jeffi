@@ -73,7 +73,8 @@ Every helper except `log`, `console.log` and `ctx` returns a promise.
 - `later("15m", { key, data? })` runs the applet again after that time (`s`, `m`, `h`, `d`); the same key replaces the
   waiting one. `later.cancel(key)`. Refused while the applet is off.
 - `expose.sensor(key, value, attributes?)`, `expose.binary(key, on)`: write a declared sensor. `on` is `true` or `false`,
-  not a state such as `"on"`.
+  not a state such as `"on"`. In Home Assistant (MQTT) the attributes `unit_of_measurement`, `device_class`, `icon`,
+  `friendly_name` and `state_class` are dropped, among others: put a unit in the sensor's name or value.
 - `secrets.get(name)` → the value of a declared secret.
 - `step(name, fn)` runs `fn` as a named step of the run; `step.skip(name, reason)` records one not taken.
 - `log(...values)`, `console.log(...values)`: the run's log.
@@ -84,8 +85,8 @@ Every helper except `log`, `console.log` and `ctx` returns a promise.
 Admins see what `run` returns: return a short text (anything else is shown as compact JSON). Members see only declared
 sensors and their own part; without either, the applet is hidden from them. Restricted and room-limited accounts see
 only their own part.
-Any Home Assistant user can read what `run` returns (`jeffi.get_applet_result`, the finished event), so put
-nothing private in it.
+When applets are shown in Home Assistant (MQTT), everyone on the broker can read what `run` returns and the sensors,
+so put nothing private in them.
 
 ## Triggers
 
@@ -109,7 +110,9 @@ Every form:
   trigger fires when the value crosses into the range, not at each change inside it, and never on the first number it
   sees. `ctx.trigger.data` is `{ entity, from, to }`.
 - `event`: a named Home Assistant event; `data` must match. `state_changed` is refused. `ctx.trigger.data` is the event's.
-- `button` and `call`: a button entity of the applet, and an automation calling it. `input`: a change of a declared input.
+  `jeffi_applet_finished` is Jeffi's own, delivered from its finished runs with `{ applet, run_id, ok, result }` and
+  `error` for a failed one; an applet never gets its own.
+- `button` and `call`: a button entity of the applet, and an automation calling it over MQTT (needs applets shown in Home Assistant). `input`: a change of a declared input.
   `ctx.trigger.data` is `{ button }` for a button and `{ input, value }` for an input; for a `call` it is the caller's `input` itself. With `output` declared, a call's
   run fails when what `run` returns does not fit it, although the work is done.
 - `ctx.trigger.kind` is also `"follow_up"` (from `later`; `data` is `{ followUp, data }`) or `"manual"` (an admin's Run

@@ -342,6 +342,8 @@ export async function helloFrames(
 			{ type: "vault", vault: runtime.vaultRuntime.status() },
 			{ type: "browser", browser: runtime.browser.status() },
 		);
+		// For the banner: the `general` view lists the settings that cannot be read.
+		if (runtime.settings.unreadable().length > 0) frames.push({ type: "settings_view", view: await getSettingsView({ runtime }, "general") });
 	}
 	return frames;
 }

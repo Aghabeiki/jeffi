@@ -159,12 +159,36 @@ function answeredByTest() {
 	return { hub, sent, got, refused, off, answer };
 }
 
+describe("subscriptions of other commands", () => {
+	const command = { type: "mqtt/subscribe", topic: "a/#" };
+
+	it("sends the command once, gives the whole event, says each time it was taken and ends with the last listener", async () => {
+		const { hub, sent, answer } = answeredByTest();
+		const got: unknown[] = [];
+		const accepted = vi.fn();
+		const first = hub.subscribe(command, { event: (event) => got.push(event), accepted });
+		const second = hub.subscribe({ ...command }, { event: () => undefined });
+		expect(sent.filter((c) => c.type === "mqtt/subscribe")).toEqual([command]);
+		await answer(2);
+		hub.deliver(2, { topic: "a/b", payload: "x" });
+		expect(got).toEqual([{ topic: "a/b", payload: "x" }]);
+		hub.disconnected();
+		hub.connected();
+		await answer(4);
+		expect(accepted).toHaveBeenCalledTimes(2);
+		first();
+		expect(sent.at(-1)).toMatchObject({ type: "mqtt/subscribe" });
+		second();
+		expect(sent.at(-1)).toEqual({ type: "unsubscribe_events", subscription: 4 });
+	});
+});
+
 describe("late and overtaken answers", () => {
 	it("delivers a subscription that was accepted after the command timed out, and can end it", async () => {
 		const { hub, sent, got, refused, off, answer } = answeredByTest();
 		await answer(1, "did not answer in time");
-		expect(hub.deliver(1, { n: 1 })).toBe(true);
-		hub.deliver(1, { n: 2 });
+		expect(hub.deliver(1, { data: { n: 1 } })).toBe(true);
+		hub.deliver(1, { data: { n: 2 } });
 		expect(got).toEqual([{ n: 1 }, { n: 2 }]);
 		expect(refused).toEqual(["did not answer in time", undefined]);
 		off();

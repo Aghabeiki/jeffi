@@ -82,6 +82,8 @@ export interface Policy {
 	protectedPaths: PolicyProtectedPath[];
 	/** Where it came from, for messages ("Settings → Policy", "defaults", a test name). */
 	source: string;
+	/** The owner's saved rules could not be read, so these stand in for them. */
+	unreadable?: true;
 }
 
 export const DEFAULT_GRANTS: GrantPolicy = { minutes: 60, idleMinutes: 15 };

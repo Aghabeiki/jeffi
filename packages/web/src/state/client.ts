@@ -86,6 +86,8 @@ export class Client {
 	private ready = false;
 	private inHello = false;
 	private stopped = true;
+	/** Stopped by CLOSE_UNAUTHORIZED, until `resume`. */
+	private refused = false;
 	private retryTimer: unknown = null;
 	private conn: ConnInfo = { phase: "connecting", attempt: 0, everConnected: false, authSuspect: false };
 	private silenceTimer: unknown = null;
@@ -122,9 +124,18 @@ export class Client {
 
 	stop(): void {
 		this.stopped = true;
+		this.refused = false;
 		this.clearRetry();
 		this.dropSocket();
 		this.failPending("stopped");
+	}
+
+	/** The sign-in turned out to be good after all: go on after a refusal, on the backoff. */
+	resume(): void {
+		if (!this.refused) return;
+		this.refused = false;
+		this.stopped = false;
+		this.scheduleRetry();
 	}
 
 	/** Reconnect right away (network came back, tab became visible). No-op while connected. */
@@ -295,10 +306,12 @@ export class Client {
 			this.clearAllAckTimers();
 			this.failPending("disconnected");
 			if (ev?.code === CLOSE_UNAUTHORIZED) {
-				// The server said so: never retry with this token.
+				// Never retry on its own: the app asks whether the sign-in is really gone (see `resume`).
 				this.stopped = true;
+				this.refused = true;
 				this.clearRetry();
-				this.setConn({ ...this.conn, phase: "offline", nextRetryAt: undefined, authSuspect: true, authRejected: true });
+				const phase = this.conn.everConnected ? "reconnecting" : "offline";
+				this.setConn({ ...this.conn, phase, attempt: Math.max(1, this.conn.attempt), nextRetryAt: undefined, authSuspect: false, authRejected: true });
 				return;
 			}
 			if (!hadHello) this.closesBeforeHello += 1;

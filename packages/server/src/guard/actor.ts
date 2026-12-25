@@ -38,6 +38,22 @@ const RUNNER_SERVICES: Readonly<Record<string, ReadonlySet<string>>> = {
 	button: new Set(["press"]),
 	input_button: new Set(["press"]),
 };
+const POWER_SERVICES = ["turn_on", "turn_off", "toggle"];
+/**
+ * The services a room speaker calls in its own room without being asked: each switches or sets the named device itself.
+ * None takes an area, another entity, a file, an address or a raw command (`vacuum.clean_area`, `vacuum.send_command`,
+ * `media_player.join`, `media_player.play_media`).
+ */
+const ROOM_SWITCH_SERVICES: Readonly<Record<string, ReadonlySet<string>>> = {
+	light: new Set(POWER_SERVICES),
+	switch: new Set(POWER_SERVICES),
+	fan: new Set([...POWER_SERVICES, "set_percentage", "set_preset_mode", "set_direction", "oscillate", "increase_speed", "decrease_speed"]),
+	climate: new Set([...POWER_SERVICES, "set_temperature", "set_humidity", "set_hvac_mode", "set_preset_mode", "set_fan_mode", "set_swing_mode", "set_swing_horizontal_mode"]),
+	humidifier: new Set([...POWER_SERVICES, "set_humidity", "set_mode"]),
+	media_player: new Set([...POWER_SERVICES, "volume_up", "volume_down", "volume_set", "volume_mute", "media_play", "media_pause", "media_play_pause", "media_stop", "media_next_track", "media_previous_track", "media_seek", "select_source", "select_sound_mode", "shuffle_set", "repeat_set"]),
+	vacuum: new Set(["start", "stop", "pause", "return_to_base", "locate", "clean_spot", "set_fan_speed"]),
+	cover: new Set(["open_cover", "close_cover", "stop_cover", "toggle", "set_cover_position", "open_cover_tilt", "close_cover_tilt", "stop_cover_tilt", "toggle_cover_tilt", "set_cover_tilt_position"]),
+};
 const UNSUPPORTED_KEYS: readonly string[] = ["device_id", "floor_id", "label_id"];
 const DOMAIN_PATTERN = /^[a-z_][a-z0-9_]*$/;
 const ENTITY_PATTERN = /^[a-z_][a-z0-9_]*\.[a-z0-9_]+$/;
@@ -129,6 +145,24 @@ function isSecurityHaControl(targets: Pick<ReferencedTargets, "entities" | "area
 	if (entities.some((id) => isSecurityTarget(id, lookup))) return true;
 	if (domain === "cover" && entities.length === 0) return true;
 	return areas.length > 0 && (domain === "cover" || domain === "homeassistant" || domain === undefined);
+}
+
+/**
+ * Whether an `ha_control` call that `checkActor` neither refused nor elevated only switches devices of the speaker's room:
+ * a room speaker's, with a service listed above for the device's domain or `homeassistant.*`, a cover only with a device
+ * class (one without may be a garage door). No listed service takes an entity in `data`, and the tool refuses targets there.
+ */
+export function isRoomSwitch(input: GuardInput, lookup: ActorLookups["entity"]): boolean {
+	if (input.tool !== "ha_control" || input.satelliteAreaId === undefined) return false;
+	const { entities, domain = "", service = "" } = referencedTargets(input.arguments);
+	const listed = (kind: string) => ROOM_SWITCH_SERVICES[kind]?.has(service) === true;
+	// An area call acts on the entities of its domain only (ha/tools.ts).
+	if (entities.length === 0) return listed(domain);
+	return entities.every((id) => {
+		const kind = domainOf(id);
+		const switches = domain === kind ? listed(kind) : domain === "homeassistant" && kind in ROOM_SWITCH_SERVICES && HOMEASSISTANT_ENTITY_SERVICES.has(service);
+		return switches && (kind !== "cover" || Boolean(lookup?.(id)?.deviceClass));
+	});
 }
 
 /** A write to `ha_config` that deletes. */
@@ -241,14 +275,15 @@ function checkService(actor: ActorGuardPolicy, targets: Pick<ReferencedTargets, 
  * The actor's check for one call. A `deny` verdict refuses it; `elevate` means the call may go on but must be asked
  * one at a time (locks, alarms, garage doors, an automation change, a script or scene run without `canLocks`). Undefined
  * `userId`: no actor sandbox (unattended runs, or a record without a user: the admin). A `userId` with no account resolver wired is
- * refused (fail closed). In a household (shared) chat and in an Assist voice turn everyone, an admin too, is limited to
- * the shared Home Assistant tools (and MCP servers: per-person ones, and in a household chat the ones opened to it).
+ * refused (fail closed). A room speaker's run is the satellite's account whatever else it says. In a household (shared)
+ * chat everyone, an admin too, is limited to the shared Home Assistant tools (and MCP servers: per-person ones, and the
+ * ones opened to household chats).
  */
 export function checkActor(input: GuardInput, lookups: ActorLookups): { deny: GuardVerdict } | { elevate: GuardVerdict } | undefined {
 	// Only an interactive pinned primary timeline (Main or a member's Home) folds sessions into episodes; never unattended runs, sub-agents, side/household chats or voice turns.
 	if (input.tool === "episode_recall") {
 		const household = input.household === true;
-		const voice = input.voice === true || input.satelliteAreaId !== undefined;
+		const voice = input.satelliteAreaId !== undefined;
 		if (input.primary !== true || input.origin === "unattended" || household || voice) {
 			return {
 				deny: deny(
@@ -263,7 +298,7 @@ export function checkActor(input: GuardInput, lookups: ActorLookups): { deny: Gu
 			};
 		}
 	}
-	if (input.userId === undefined && input.satelliteAreaId !== undefined) return checkPolicy(input, lookups, satellitePolicy(input.satelliteAreaId));
+	if (input.satelliteAreaId !== undefined) return checkPolicy(input, lookups, satellitePolicy(input.satelliteAreaId));
 	if (input.userId === undefined) return undefined;
 	if (lookups.actor === undefined) {
 		return { deny: deny("actor.unconfigured", "This call belongs to a signed-in person, but the account check is not wired, so it is refused.", "Report this to the owner: the guard has no account resolver (setActorPolicy).") };
@@ -281,7 +316,6 @@ interface Call {
 	lookups: ActorLookups;
 	actor: ActorGuardPolicy;
 	household: boolean;
-	voice: boolean;
 	tool: string;
 	canLocks: boolean;
 	scoped: boolean;
@@ -294,38 +328,38 @@ interface Call {
 }
 
 /** Which tools this account, in this kind of chat, may call at all. */
-function toolGate(input: GuardInput, lookups: ActorLookups, actor: ActorGuardPolicy, household: boolean, voice: boolean): Outcome | typeof PROCEED {
+function toolGate(input: GuardInput, lookups: ActorLookups, actor: ActorGuardPolicy, household: boolean): Outcome | typeof PROCEED {
 	const tool = input.tool;
 	// `show` only puts a drawing into the caller's own chat: every account, in private and household chats.
 	if (tool === "episode_recall" || tool === "show") return undefined;
 	// Tools of an MCP server each person signs in to (their own tokens, never another person's) and the helpers they need
-	// are open to admins and members whoever is identified (a personal chat, a household chat, a linked speaker's voice).
-	// Their classes and approvals are the policy's, unchanged. Satellites without a linked person have no `userId`.
+	// are open to admins and members whoever is identified (a personal chat, a household chat). Their classes and
+	// approvals are the policy's, unchanged. A room speaker is a restricted account.
 	if (actor.role !== "restricted" && input.userId !== undefined && lookups.oauthMcpTool !== undefined && (MEMBER_MCP_HELPERS.includes(tool) || lookups.oauthMcpTool(tool))) return undefined;
 	// An MCP server an admin opened to household chats: typed chats only, for whoever may open them (auth/household.ts seesWholeHome).
 	const wholeHome = actor.role === "admin" || (actor.role === "member" && actor.allowedAreas.length === 0);
-	if (household && !voice && wholeHome && input.userId !== undefined && lookups.householdMcpTool !== undefined && (MEMBER_MCP_HELPERS.includes(tool) || lookups.householdMcpTool(tool))) return undefined;
-	if (actor.role === "admin" && !household && !voice) return undefined;
-	const allowedTool = MEMBER_HA_TOOLS.includes(tool) || (!household && !voice && actor.canAutomations && MEMBER_AUTOMATION_TOOLS.includes(tool));
+	if (household && wholeHome && input.userId !== undefined && lookups.householdMcpTool !== undefined && (MEMBER_MCP_HELPERS.includes(tool) || lookups.householdMcpTool(tool))) return undefined;
+	if (actor.role === "admin" && !household) return undefined;
+	const allowedTool = MEMBER_HA_TOOLS.includes(tool) || (!household && actor.canAutomations && MEMBER_AUTOMATION_TOOLS.includes(tool));
 	if (!allowedTool) {
 		return {
 			deny: deny(
 				"actor.tool",
 				household
 					? `\`${tool}\` is not available in a chat shared with the household; only the Home Assistant tools and the MCP servers an admin opened to it are.`
-					: voice
+					: input.satelliteAreaId !== undefined
 						? `\`${tool}\` is not available by voice; only the Home Assistant tools are.`
 						: `\`${tool}\` is not available to this account; household members may only use the Home Assistant tools.`,
 				"Use a Home Assistant tool, or ask an admin.",
 			),
 		};
 	}
-	if (actor.role === "admin" && !voice) return undefined;
+	if (actor.role === "admin") return undefined;
 	return PROCEED;
 }
 
 /** What the call names (entities, areas, a domain), refused when it is malformed or names something unsupported. */
-function readCall(input: GuardInput, lookups: ActorLookups, actor: ActorGuardPolicy, household: boolean, voice: boolean): Call | { deny: GuardVerdict } {
+function readCall(input: GuardInput, lookups: ActorLookups, actor: ActorGuardPolicy, household: boolean): Call | { deny: GuardVerdict } {
 	const scoped = actor.role === "restricted" || actor.allowedAreas.length > 0;
 	if (actor.role === "restricted" && actor.allowedAreas.length === 0) {
 		return { deny: deny("actor.no-areas", "This account has no areas it may use yet.", "An admin grants areas in Settings → Household.") };
@@ -343,9 +377,9 @@ function readCall(input: GuardInput, lookups: ActorLookups, actor: ActorGuardPol
 		return { deny: deny("actor.domain-invalid", "The domain, service or entity id is malformed or contradicts another part of the call.", "Name entities as `domain.name` and keep `domain` and `service` consistent.") };
 	}
 	const domains = [...new Set([...targets.entities.map(domainOf), ...(targets.domain === undefined ? [] : [targets.domain])])];
-	// Admin rows keep can_locks = 0 (the web UI does not need it): an admin's voice lock call still parks on a per-call ask.
+	// Admin rows keep can_locks = 0 (the web UI does not need it): an admin's lock call still parks on a per-call ask.
 	const canLocks = actor.role === "admin" || actor.canLocks;
-	return { input, lookups, actor, household, voice, tool: input.tool, canLocks, scoped, allowedAreas, allowedDomains, targets, domains, securityTarget: false, effect: undefined };
+	return { input, lookups, actor, household, tool: input.tool, canLocks, scoped, allowedAreas, allowedDomains, targets, domains, securityTarget: false, effect: undefined };
 }
 
 /** The call must name what it acts on, within the account's domains. */
@@ -442,10 +476,9 @@ function elevation(c: Call): { elevate: GuardVerdict } | undefined {
 function checkPolicy(input: GuardInput, lookups: ActorLookups, actor: ActorGuardPolicy | undefined): { deny: GuardVerdict } | { elevate: GuardVerdict } | undefined {
 	if (actor === undefined || actor.disabled === true) return { deny: deny("actor.disabled", "This account is disabled or no longer exists.") };
 	const household = input.household === true;
-	const voice = input.voice === true || input.satelliteAreaId !== undefined;
-	const gate = toolGate(input, lookups, actor, household, voice);
+	const gate = toolGate(input, lookups, actor, household);
 	if (gate !== PROCEED) return gate;
-	const call = readCall(input, lookups, actor, household, voice);
+	const call = readCall(input, lookups, actor, household);
 	if ("deny" in call) return call;
 	const refused = checkNamed(call) ?? checkSecurity(call);
 	if (refused !== undefined) return refused;

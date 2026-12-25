@@ -329,7 +329,7 @@ describe("sign-in over the app's callback route", () => {
 			const body500 = await res500.text();
 			expect(body500).toContain(`href="${INGRESS}/"`);
 			expect(body500).not.toContain(secret);
-			expect(spy).toHaveBeenCalledWith("[mcp-oauth] sign-in route failed:", "boom [REDACTED]");
+			expect(spy).toHaveBeenCalledWith("[mcp-oauth] sign-in route failed: boom [REDACTED]");
 		} finally {
 			boomSpy.mockRestore();
 			spy.mockRestore();

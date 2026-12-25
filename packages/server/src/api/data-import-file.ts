@@ -4,13 +4,14 @@
  * checks the file and restarts the server, which puts it in place. The admin's session was checked by the caller.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { Supervisor } from "../ha/supervisor.ts";
 import { type DataImport, DataImportError, type Uploader } from "../store/data-import.ts";
 import { json } from "./static.ts";
+import { reportProblem } from "../diagnostics/problem.ts";
 
 /** The Home Assistant Supervisor holds an Ingress request in memory, at most 16 MiB. */
 export const PART_MAX_BYTES = 8 * 1024 * 1024;
 const FINISH_MAX_BYTES = 4096;
-const SUPERVISOR_RESTART = "http://supervisor/addons/self/restart";
 
 export interface DataImportContext {
 	data: DataImport;
@@ -20,12 +21,12 @@ export interface DataImportContext {
 }
 
 /** Inside an add-on the Supervisor restarts it; elsewhere the process ends as on SIGTERM and Docker starts it again. */
-export async function restartServer(supervisorToken: string | undefined, send: typeof fetch = fetch, end: () => void = () => void process.kill(process.pid, "SIGTERM")): Promise<void> {
-	if (supervisorToken !== undefined) {
+export async function restartServer(supervisor: Pick<Supervisor, "restart"> | undefined, end: () => void = () => void process.kill(process.pid, "SIGTERM")): Promise<void> {
+	if (supervisor !== undefined) {
 		try {
-			const res = await send(SUPERVISOR_RESTART, { method: "POST", headers: { Authorization: `Bearer ${supervisorToken}` } });
+			const res = await supervisor.restart();
 			if (res.ok) return;
-			console.error(`[import] the Supervisor did not restart Jeffi: it answered ${res.status}`);
+			reportProblem("error", "restart_refused", { status: res.status }, `[import] the Supervisor did not restart Jeffi: it answered ${res.status}`);
 		} catch (error) {
 			console.error("[import] the Supervisor could not be asked to restart Jeffi:", error);
 		}

@@ -56,7 +56,12 @@ import { BrowserRuntime, type BrowserRuntimeOptions } from "../browser/index.ts"
 import { BROWSER_SECTION, type BrowserDeployment, browserConfigFrom } from "../browser/config.ts";
 import { HaUndoStore } from "../ha/undo.ts";
 import { HaClient } from "../ha/client.ts";
+import { Supervisor } from "../ha/supervisor.ts";
+import type { HaEndpointUrls } from "../ha/settings.ts";
+import { VoiceTurns } from "../ha/voice.ts";
+import { AppletMqtt } from "../applets/ha-mqtt.ts";
 import { AppletService } from "../applets/service.ts";
+import { mqttInstallId } from "../store/db.ts";
 import { speakerName } from "../auth/household.ts";
 import { AuthStore } from "../auth/store.ts";
 import { VERSION } from "../api/server.ts";
@@ -64,6 +69,7 @@ import { Closers } from "./closers.ts";
 import { inheritMeta, openMainConversation } from "./main-conversation.ts";
 import { type Brain, type BrainOverrides, createBrain } from "../agents/brain.ts";
 import type { EpisodeMemoryPort } from "../memory/episodes-store.ts";
+import { reportProblem } from "../diagnostics/problem.ts";
 
 export interface RuntimeOptions {
 	/** Environment read for the faux-model switch (default: process.env). */
@@ -102,6 +108,8 @@ export interface RuntimeOptions {
 	browser?: Omit<Partial<BrowserRuntimeOptions>, "config" | "dataDir" | "vault"> & { deployment?: Partial<BrowserDeployment> };
 	/** Package test seams (`gitMirror`: fetch git sources from a local repository). */
 	packages?: { gitMirror?: (url: string) => string };
+	/** Stands in for the Supervisor's proxy to Core (tests). */
+	supervisorEndpoint?: HaEndpointUrls;
 }
 
 export function originFor(kind: ConversationKind): Origin {
@@ -130,6 +138,7 @@ interface RuntimeParts {
 	haUndo: HaUndoStore;
 	episodes: EpisodeService;
 	applets: AppletService;
+	appletsMqtt: AppletMqtt;
 	registry: Registry;
 	instructions: InstructionsStore;
 	conversationPrefs: ConversationPrefs;
@@ -159,6 +168,10 @@ export class AgentRuntime {
 	readonly settings: SettingsStore;
 	/** The Home Assistant Core bridge (src/ha): connects in the background, follows Settings → Home Assistant. */
 	readonly ha: HaClient;
+	/** The Supervisor's own API; only inside the Home Assistant app. */
+	readonly supervisor: Supervisor | undefined;
+	/** Room speakers (src/ha/voice.ts). */
+	readonly voice = new VoiceTurns(this);
 	/** The pre-change record of Home Assistant configuration writes (src/ha/undo.ts). */
 	readonly haUndo: HaUndoStore;
 	/** The household's accounts and sessions (src/auth/store.ts), on the shared server database. */
@@ -171,6 +184,8 @@ export class AgentRuntime {
 	readonly episodes: EpisodeService;
 	/** Applets (src/applets): their triggers run from boot until `close`. */
 	readonly applets: AppletService;
+	/** Applets in Home Assistant, over its MQTT (src/applets/ha-mqtt.ts). */
+	readonly appletsMqtt: AppletMqtt;
 	/** Whether web search currently has an active provider (for prompt and sub-agent role notes). */
 	readonly searchActive: () => boolean;
 	/** Rewrite `web-search.json` and restart the built-in `web_access` server. */
@@ -214,9 +229,11 @@ export class AgentRuntime {
 		this.mcpOAuthStore = init.mcpOAuthStore;
 		this.mcpOAuth = init.mcpOAuth;
 		this.ha = init.ha;
+		this.supervisor = init.config.supervisorToken === undefined ? undefined : new Supervisor({ token: init.config.supervisorToken });
 		this.haUndo = init.haUndo;
 		this.episodes = init.episodes;
 		this.applets = init.applets;
+		this.appletsMqtt = init.appletsMqtt;
 		this.registry = init.registry;
 		this.instructions = init.instructions;
 		this.conversationPrefs = init.conversationPrefs;
@@ -310,14 +327,13 @@ export class AgentRuntime {
 			secrets: vault.mask,
 			...(options.modelSetup ? { base: options.modelSetup } : fauxEnabled(env) ? { base: buildFauxModels(FAUX_MODEL_ID) } : {}),
 		});
-		for (const warning of modelSetup.store.warnings) console.warn(`[models] ${warning}`);
 		const registry = createRegistry();
 		registry.install(createHostToolsExtension(hosts));
 		const settings = () => guard.settings?.() ?? defaultGuardSettings();
 		// The owner's instructions (Settings → System prompt), read by the prompt section at every request.
 		const instructions = closers.add(new InstructionsStore(settingsStore), (store) => store.close());
 		const conversationPrefs = new ConversationPrefs(settingsStore);
-		for (const warning of instructions.warnings) console.warn(`[jeffi] ${warning}`);
+		for (const warning of instructions.warnings) reportProblem("warn", "instructions_too_long", {}, `[jeffi] ${warning}`);
 		const searchActive = options.brain?.searchActive ?? (() => searchPlan(settingsStore.value(SEARCH_SECTION), settingsStore.secrets).active);
 		const episodeHooks = {
 			resolveScope: async (id: string) => live.runtime?.episodes.resolveScope(id),
@@ -340,7 +356,7 @@ export class AgentRuntime {
 			episodes: episodeHooks,
 		});
 		live.brain = brain;
-		const ha = closers.add(new HaClient({ settings: settingsStore, report: options.diagnostics?.connection, ...(config.supervisorToken === undefined ? {} : { supervisorToken: config.supervisorToken }) }), (client) => client.stop());
+		const ha = closers.add(new HaClient({ settings: settingsStore, report: options.diagnostics?.connection, ...(config.supervisorToken === undefined ? {} : { supervisorToken: config.supervisorToken }), ...(options.supervisorEndpoint === undefined ? {} : { supervisorEndpoint: options.supervisorEndpoint }) }), (client) => client.stop());
 		const applets = closers.add(new AppletService({
 			settings: settingsStore,
 			redact: (text) => guard.redact(text),
@@ -348,6 +364,7 @@ export class AgentRuntime {
 			models: modelSetup,
 			people: () => auth.listUsers().filter((user) => !user.disabled).map((user) => ({ userId: user.userId, name: speakerName(user) })),
 		}), (service) => service.close());
+		const appletsMqtt = closers.add(new AppletMqtt({ ha, applets, settings: settingsStore, install: mqttInstallId(settingsStore.db) }), (mqtt) => mqtt.stop());
 		const { packages, unwatchToolSearch, observabilityExtension, approvalTimeoutMs, idleCompaction } = await installExtensions({
 			options,
 			config,
@@ -434,13 +451,13 @@ export class AgentRuntime {
 		const runtime = new AgentRuntime({
 			config, guard, harness, hosts, approvals, modelSetup, rootId: root.id, vault, deletedConversations,
 			brain, browser, browserNotice, settings: settingsStore, auth, mcpOAuthStore, mcpOAuth, ha, haUndo,
-			episodes, applets, registry, instructions, conversationPrefs, packages, durableDb, searchActive, reconfigureWebAccess: webReconfigure, ownsSettings,
+			episodes, applets, appletsMqtt, registry, instructions, conversationPrefs, packages, durableDb, searchActive, reconfigureWebAccess: webReconfigure, ownsSettings,
 		});
 		live.runtime = runtime;
 		episodes.start();
 		runtime.#unwatch.push(idleCompaction.start(runtime, options.now));
 		// Core may still be booting: never hold the daemon's start for it (the client retries on its own).
-		void runtime.ha.reconfigure().catch((error) => console.warn(`[jeffi] Home Assistant: ${(error as Error).message}`));
+		void runtime.ha.reconfigure().catch((error) => console.warn(`[jeffi] Home Assistant:`, error));
 		runtime.#unwatch.push(
 			...oauthRuntime.unwatch,
 			unwatchToolSearch,
@@ -460,6 +477,7 @@ export class AgentRuntime {
 		);
 		// Last: from here on applets start by themselves.
 		applets.listen();
+		appletsMqtt.start();
 		return runtime;
 	}
 
@@ -591,7 +609,8 @@ export class AgentRuntime {
 		for (const stop of this.#unwatch.splice(0)) stop();
 		this.#oauthListeners.clear();
 		this.episodes.stop();
-		// Before Home Assistant and the database it uses; a run that goes is not waited for.
+		// Both before Home Assistant and the database they use: MQTT says `offline` first; a run that goes is not waited for.
+		await this.appletsMqtt.stop();
 		this.applets.close();
 		await this.ha.stop().catch(() => undefined);
 		await this.mcpOAuth.close().catch(() => undefined);
@@ -601,8 +620,8 @@ export class AgentRuntime {
 		await this.brain.mcp.close().catch(() => undefined);
 		await this.approvals.stop().catch(() => undefined);
 		await this.harness.close(context).catch((error) => console.error("harness close failed:", error));
-		await this.browser.close().catch((error) => console.error("browser close failed:", (error as Error).message));
-		await this.vaultRuntime.close().catch((error) => console.error("vault close failed:", (error as Error).message));
+		await this.browser.close().catch((error) => console.error("browser close failed:", error));
+		await this.vaultRuntime.close().catch((error) => console.error("vault close failed:", error));
 		await this.hosts.close();
 		// One shared settings database: the instructions unsubscribe, then the handle closes only when this runtime
 		// opened it (an injected one belongs to whoever opened it).

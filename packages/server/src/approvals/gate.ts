@@ -276,7 +276,9 @@ async function evaluatePolicy(
 		guard.audit({ kind: "decision", at: api.now(), input: { ...input, arguments: redactJson(shown, (text) => guard.redact(text)) }, verdict: evaluated.verdict });
 	}
 	if (evaluated.verdict.action === "deny") return { kind: "stop", outcome: { block: blockText(evaluated.verdict) } };
-	if (evaluated.verdict.action === "allow") return { kind: "allow", evaluated };
+	// An answer to this call's card, or its expiry, counts also when the rules became looser while it waited.
+	const state = (await api.readSignal(ApprovalSignal, APPROVAL_KEY, context)) as ApprovalState | undefined;
+	if (evaluated.verdict.action === "allow" && state === undefined) return { kind: "allow", evaluated };
 	// ask
 	if (origin === "unattended") {
 		return {
@@ -286,7 +288,6 @@ async function evaluatePolicy(
 			},
 		};
 	}
-	const state = (await api.readSignal(ApprovalSignal, APPROVAL_KEY, context)) as ApprovalState | undefined;
 	evaluated.run = run;
 	const settings = guard.settings?.() ?? defaultGuardSettings();
 	const privileged = evaluated.need?.identity === "privileged";	// A per-use vault call never rides on a standing grant, destructive calls are always asked one at a time, and a
@@ -356,7 +357,7 @@ async function awaitOwnerApproval(step: ApprovalStep): Promise<{ kind: "stop"; o
 	const settings = guard.settings?.() ?? defaultGuardSettings();
 	const privileged = evaluated.need?.identity === "privileged";
 	const perUse = evaluated.need?.perUse === true || evaluated.browserEval?.perUse === true;
-	const grantable = !perUse && first === undefined && evaluated.verdict.class !== "destructive";
+	const grantable = settings.grants.minutes > 0 && !perUse && first === undefined && evaluated.verdict.class !== "destructive";
 	const home = options.home?.({ tool: call.name, args: shown, verdict: evaluated.verdict, run });
 	const request: StoredApprovalRequest = {
 		conversationId: api.conversationId as number,

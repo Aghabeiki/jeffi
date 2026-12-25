@@ -29,9 +29,7 @@ export interface GuardInput {
 	household?: boolean;
 	/** The conversation is a user's pinned primary timeline (Main or a member's Home), where `episode_recall` is allowed. */
 	primary?: boolean;
-	/** The run is an Assist voice turn: member-mode tools and limits even for an admin (the speaker is not a signed-in session). */
-	voice?: boolean;
-	/** A physical voice satellite's room (no `userId`): the run is confined to that area's Home Assistant devices, never locks. */
+	/** A room speaker's run: confined to that area's Home Assistant devices, never locks, whatever else the input says. */
 	satelliteAreaId?: string;
 	/** Set for nested calls (code mode scripts, subagent tools). */
 	parentCallId?: string;
@@ -85,8 +83,8 @@ export interface Guard {
 	setHaEntityLookup?(fn: (entityId: string) => HaEntityGuardInfo | undefined): void;
 	/**
 	 * Whether a registered tool name belongs to an MCP server each person signs in to (OAuth). Admins and members who are
-	 * identified (`userId`) may call those tools, `mcp_output_read` and `tool_search` in personal chats, household chats and
-	 * by voice; `restricted` accounts never. Only the base guard has it.
+	 * identified (`userId`) may call those tools, `mcp_output_read` and `tool_search` in personal and household chats;
+	 * `restricted` accounts and room speakers never. Only the base guard has it.
 	 */
 	setOAuthMcpTool?(fn: (tool: string) => boolean): void;
 	/** Which tools belong to MCP servers opened to household chats: whole-home people may call them there. Only the base guard has it. */

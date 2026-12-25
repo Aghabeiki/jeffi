@@ -76,6 +76,10 @@ describe("actor sandbox", () => {
 		expect(run(7, "ha_trace", {}).rule).not.toMatch(/^actor\./);
 	});
 
+	it("refuses ha_trace by voice, whoever speaks", () => {
+		for (const userId of [undefined, 1, 7]) expect(guard.evaluate({ tool: "ha_trace", arguments: {}, origin: "interactive", conversationId: "c", callId: "k", userId, satelliteAreaId: "kitchen" }).rule).toBe("actor.tool");
+	});
+
 	it("refuses device-action locks, templates and core command domains in a member's ha_config", () => {
 		expect(run(8, "ha_config", { action: "automation_set", config: { action: [{ device_id: "abc", domain: "lock", type: "unlock" }] } }).rule).toBe("actor.config-system");
 		expect(run(8, "ha_config", { action: "automation_set", config: { action: [{ service: "homeassistant.turn_off", data: {} }] } }).rule).toBe("actor.locks-forbidden");
@@ -446,9 +450,9 @@ describe("an MCP server opened to household chats", () => {
 		for (const tool of ["mcp__other__find", "skill_read", "vault_list", "bash", "memory_search"]) expect([tool, rule(13, tool)]).toEqual([tool, "actor.tool"]);
 	});
 
-	it("is not callable by voice, in a private chat, or by restricted and room-limited accounts", () => {
-		expect(rule(13, "mcp__open__find", { voice: true })).toBe("actor.tool");
-		expect(rule(1, "mcp__open__find", { voice: true })).toBe("actor.tool");
+	it("is not callable by a room speaker, in a private chat, or by restricted and room-limited accounts", () => {
+		expect(rule(13, "mcp__open__find", { satelliteAreaId: "kitchen" })).toBe("actor.tool");
+		expect(rule(1, "mcp__open__find", { satelliteAreaId: "kitchen" })).toBe("actor.tool");
 		expect(rule(13, "mcp__open__find", { household: false })).toBe("actor.tool");
 		for (const id of [2, 3, 4]) expect(rule(id, "mcp__open__find")).toBe("actor.tool");
 	});

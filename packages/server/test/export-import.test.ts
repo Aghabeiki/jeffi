@@ -4,6 +4,7 @@
  * floors, unknown sections).
  */
 import { defaultPolicyDoc } from "../src/guard/policy.ts";
+import { HA_SECTION, VOICE_SECTION } from "../src/ha/settings.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PolicyDoc } from "@jeffi/shared/protocol";
 import type { App } from "../src/app.ts";
@@ -94,6 +95,7 @@ describe("export", () => {
 		expect(file.reenter.some((r) => /heartbeat URL/.test(r.what))).toBe(true);
 		expect(file.notIncluded).toContainEqual(expect.stringContaining("Applets with their code, stored data and runs"));
 		expect(file.notIncluded).toContainEqual(expect.stringMatching(/^Secret values:.*applet secrets/));
+		expect(file.notIncluded).toContain("Voice and applets in Home Assistant (MQTT): turn them on again");
 		void dir;
 	});
 });
@@ -152,14 +154,17 @@ describe("import", () => {
 		expect(trail).not.toContain("lab agent");
 	});
 
-	it("asks for the integration token whenever Home Assistant is on, with voice Assist off too (the integration uses it), and not when it is off", async () => {
+	it("takes a 1.x file: what it saved about voice is dropped, and only secrets this version knows are asked for", async () => {
 		const a = await start();
 		const { file } = await exportFile(a.app, a.cookie);
 		const b = await start();
-		const ha = (mode: string) => ({ ...file, sections: { ha: { mode, url: "", assistEnabled: false, satelliteMode: "room" } } });
-		const missing = async (mode: string) => ((await importFile(b.app, b.cookie, ha(mode), true)).body.missingSecrets as { name: string }[]).map((s) => s.name);
-		expect(await missing("auto")).toContain("ha/assist_token");
-		expect(await missing("off")).not.toContain("ha/assist_token");
+		const known = ["applets/weather_key", "mcp/cmdb/header/Authorization"];
+		const reenter = [...known, "gone/token"].map((name) => ({ name, what: "enter it again" }));
+		const old = { ...file, reenter, sections: { ha: { mode: "auto", url: "", assistEnabled: false, satelliteMode: "room" } } };
+		const done = await importFile(b.app, b.cookie, old, false);
+		expect((done.body.missingSecrets as { name: string }[]).map((s) => s.name)).toEqual(known);
+		expect(b.app.runtime.settings.value(HA_SECTION)).toEqual({ mode: "auto", url: "" });
+		expect(b.app.runtime.settings.value(VOICE_SECTION)).toEqual({ enabled: false });
 	});
 
 	it("applies all sections or none: one bad section leaves every other one, and every revision, untouched", async () => {

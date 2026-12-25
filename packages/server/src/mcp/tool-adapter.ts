@@ -7,10 +7,9 @@ import type { Context } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { defineTool, type ToolExecutionApi, type ToolRegistration } from "@earendil-works/pi-durable";
 import { limitMcpContent, normalizeMcpInputSchema, type Tool as McpTool, toMcpModelContent } from "@earendil-works/pi-mcp";
-import { CALL_MEMO } from "../approvals/call-context.ts";
+import { memoizedRun } from "../approvals/run-ref.ts";
 import type { McpFailure } from "../diagnostics/events.ts";
 import { wrapUntrusted } from "../guard/untrusted.ts";
-import type { RunRef } from "../harness/docs.ts";
 import { isSignInRequired, type OAuthTarget, signInRefusal } from "./oauth-tools.ts";
 import { MCP_OUTPUT_TOOL, outputSaver } from "./outputs.ts";
 
@@ -41,7 +40,7 @@ export function adaptTool(deps: ToolAdapterDeps, tool: McpTool, name: string, de
 		replay: "unsafe",
 		async execute(args: unknown, api, context) {
 			// A failed lookup fails the call: guessing "no person" would save a person's output where an unowned run reads it.
-			const run = await (api as Partial<ToolExecutionApi> | undefined)?.memo?.<RunRef>(CALL_MEMO.run, context);
+			const run = await memoizedRun(api as Partial<ToolExecutionApi> | undefined, context);
 			const failed = (how: Pick<McpFailure, "signIn" | "error">) => {
 				const call = api as ToolExecutionApi;
 				deps.report?.({ chatId: call.conversationId, toolCallId: call.callId, server, tool: tool.name, ...how });

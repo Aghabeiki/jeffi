@@ -104,7 +104,7 @@ describe("the data export over HTTP", () => {
 			});
 			get.end();
 		});
-		await vi.waitFor(() => expect(warned).toHaveBeenCalledWith(expect.stringContaining("did not complete")));
+		await vi.waitFor(() => expect(warned).toHaveBeenCalledWith(expect.stringContaining("did not complete"), expect.any(Error)));
 		expect((await fetch(file, { method: "HEAD", headers: { cookie } })).status).toBe(200);
 	});
 

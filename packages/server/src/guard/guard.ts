@@ -14,10 +14,12 @@ import { argvMatches, looseArgvMatches, patternApplies, policyAction, toolLabel,
 import { redactKeyShapes, redactText } from "./redact.ts";
 import { createAuditWriter } from "./audit.ts";
 import { DEFAULT_HINTS, type AuditRecord, type Guard, type GuardInput, type GuardSettings, type Origin } from "./types.ts";
-import { checkActor, haCallClass, type ActorLookups } from "./actor.ts";
+import { checkActor, haCallClass, isRoomSwitch, type ActorLookups } from "./actor.ts";
 
 /** Where messages say the owner changes the policy. */
 const POLICY_HOME = "Settings → Policy";
+
+const ROOM_SWITCH: GuardVerdict = { action: "allow", class: "write", rule: "actor.room-switch", reason: "A room speaker switches the devices of its own room without asking." };
 
 function failClosed(redact: (text: string) => string, text: string): string {
 	try {
@@ -247,7 +249,10 @@ export function createGuard(options: GuardOptions): Guard {
 				const actor = checkActor(input, lookups);
 				if (actor !== undefined && "deny" in actor) return actor.deny;
 				const verdict = decide(input, policy, rules, { floor, defaultClass, haEntity: lookups.entity });
-				return actor !== undefined && verdict.action !== "deny" ? actor.elevate : verdict;
+				if (actor !== undefined) return verdict.action === "deny" ? verdict : actor.elevate;
+				// While the saved rules are unreadable they may be stricter than this, so a speaker asks like everyone else.
+				const asksToWrite = verdict.action === "ask" && verdict.class === "write" && !policy.unreadable;
+				return asksToWrite && isRoomSwitch(input, lookups.entity) ? ROOM_SWITCH : verdict;
 			} catch (e) {
 				return { action: "deny", class: "unknown", rule: "guard.error", reason: `The guard failed while checking this call (${e instanceof Error ? e.message : String(e)}).`, hint: "Retry with a simpler call; report this to the owner if it persists." };
 			}

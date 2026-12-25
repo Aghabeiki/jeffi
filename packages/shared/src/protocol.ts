@@ -47,6 +47,8 @@ import type { ConversationVisibility, HaToolInfo } from "./ha-protocol.ts";
 import type { PackageClientFrame } from "./packages-protocol.ts";
 /** WebSocket close code for a missing or ended admin session. */
 export const CLOSE_UNAUTHORIZED = 4401;
+/** The `error` of Jeffi's 403 to an account that was turned off: an answer, unlike a refusal in front of Jeffi. */
+export const ACCOUNT_DISABLED = "this account is disabled";
 /** The fixed, non-secret WebSocket subprotocol the server selects; a ticket rides in a second `WS_TICKET_PREFIX` entry. */
 export const WS_PROTOCOL = "jeffi.v1";
 export const WS_TICKET_PREFIX = "jeffi.ticket.";

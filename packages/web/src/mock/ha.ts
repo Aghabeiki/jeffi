@@ -1,5 +1,5 @@
 /** Mock Settings → Home Assistant and Household: the in-browser agent's seeded home, people and save handlers. */
-import type { AgentHaSummary, ClientFrame, HaAreaSummary, HaSettingsMeta, HaSettingsValues, HouseholdMeta, HouseholdUserRecord, HouseholdValues, Json, SettingsView } from "@jeffi/shared/protocol";
+import type { AgentHaSummary, ClientFrame, HaAreaSummary, HaSettingsMeta, HaSettingsValues, HouseholdMeta, HouseholdUserRecord, HouseholdValues, Json, MqttSettingsMeta, MqttSettingsValues, SettingsView, VoiceSettingsMeta, VoiceSettingsValues } from "@jeffi/shared/protocol";
 
 type SaveFrame = Extract<ClientFrame, { type: "settings_save" }>;
 
@@ -15,9 +15,9 @@ const AREAS: HaAreaSummary[] = [
 /** The `ha` summary on the mock `hello`. */
 export const MOCK_AGENT_HA: AgentHaSummary = { connected: true, locationName: "Maple Home", entityCount: 148, areaCount: AREAS.length };
 
-const MOCK_HA_VALUES: HaSettingsValues = { mode: "auto", url: "", assistEnabled: false, satelliteMode: "room" };
+const MOCK_HA_VALUES: HaSettingsValues = { mode: "auto", url: "" };
 
-function haMeta(values: HaSettingsValues, hasToken: boolean, hasAssistToken: boolean): HaSettingsMeta {
+function haMeta(values: HaSettingsValues, hasToken: boolean): HaSettingsMeta {
 	const off = values.mode === "off";
 	return {
 		connected: !off,
@@ -28,12 +28,11 @@ function haMeta(values: HaSettingsValues, hasToken: boolean, hasAssistToken: boo
 		areas: off ? [] : AREAS,
 		mobileNotifyServices: off ? [] : ["mobile_app_alex_phone", "mobile_app_robin_iphone"],
 		hasToken,
-		hasAssistToken,
 	};
 }
 
 export function mockHaView(): SettingsView {
-	return { section: "ha", revision: 0, values: { ...MOCK_HA_VALUES } as unknown as Json, defaults: { ...MOCK_HA_VALUES } as unknown as Json, secrets: { token: { set: false }, assistToken: { set: false } }, meta: haMeta(MOCK_HA_VALUES, false, false) as unknown as Json };
+	return { section: "ha", revision: 0, values: { ...MOCK_HA_VALUES } as unknown as Json, defaults: { ...MOCK_HA_VALUES } as unknown as Json, secrets: { token: { set: false } }, meta: haMeta(MOCK_HA_VALUES, false) as unknown as Json };
 }
 
 /** The next `ha` view for a save, or the reason it is refused. */
@@ -44,16 +43,15 @@ export function saveHaMock(view: SettingsView, frame: SaveFrame): SettingsView |
 	const url = (v.url ?? "").trim();
 	if (url !== "" && !/^https?:\/\/\S+$/i.test(url)) return "the Home Assistant URL is not a valid URL";
 	if (mode === "external" && url === "") return "external mode needs the Home Assistant URL";
-	if (v.satelliteMode !== undefined && v.satelliteMode !== "room" && v.satelliteMode !== "off") return "voice satellites are room or off";
 	const secrets = { ...(view.secrets as Record<string, { set: boolean; last4?: string }>) };
 	for (const [key, value] of Object.entries(frame.secrets ?? {})) {
-		if (key !== "token" && key !== "assistToken") return `unknown secret ${key}`;
+		if (key !== "token") return `unknown secret ${key}`;
 		if (value === null) secrets[key] = { set: false };
 		else if (value !== "") secrets[key] = { set: true, last4: value.slice(-4) };
 	}
 	if (mode === "external" && !secrets.token?.set) return "external mode needs a long-lived access token";
-	const values: HaSettingsValues = { mode, url, assistEnabled: v.assistEnabled === true, satelliteMode: v.satelliteMode ?? "room" };
-	return { ...view, revision: view.revision + 1, values: values as unknown as Json, secrets, meta: haMeta(values, secrets.token?.set === true, secrets.assistToken?.set === true) as unknown as Json };
+	const values: HaSettingsValues = { mode, url };
+	return { ...view, revision: view.revision + 1, values: values as unknown as Json, secrets, meta: haMeta(values, secrets.token?.set === true) as unknown as Json };
 }
 
 function user(userId: number, username: string, displayName: string, patch: Partial<HouseholdUserRecord>): HouseholdUserRecord {
@@ -71,6 +69,28 @@ export function mockHouseholdView(): SettingsView {
 	};
 	const values: HouseholdValues = { defaultMemberAreas: ["living_room", "kitchen"] };
 	return { section: "household", revision: 0, values: values as unknown as Json, defaults: { defaultMemberAreas: [] } as unknown as Json, meta: meta as unknown as Json };
+}
+
+/** `voice`: off until the owner turns it on; `meta` is how far Home Assistant is. */
+export function mockVoiceView(values: VoiceSettingsValues = { enabled: false }, meta: VoiceSettingsMeta = { added: false }): SettingsView {
+	return { section: "voice", revision: 0, values: values as unknown as Json, defaults: { enabled: false } as unknown as Json, meta: meta as unknown as Json };
+}
+
+export function saveVoiceMock(view: SettingsView, frame: SaveFrame): SettingsView | string {
+	const { enabled } = (frame.values ?? {}) as Partial<VoiceSettingsValues>;
+	if (typeof enabled !== "boolean") return "voice is on or off";
+	return { ...view, revision: view.revision + 1, values: { enabled } as unknown as Json };
+}
+
+/** `mqtt`: off until the owner turns it on. */
+export function mockMqttView(values: MqttSettingsValues = { enabled: false }, meta: MqttSettingsMeta = { topic: "jeffi/3f9a1c0b7d24", held: [], controls: 3, calls: 1 }): SettingsView {
+	return { section: "mqtt", revision: 0, values: values as unknown as Json, defaults: { enabled: false } as unknown as Json, meta: meta as unknown as Json };
+}
+
+export function saveMqttMock(view: SettingsView, frame: SaveFrame): SettingsView | string {
+	const { enabled } = (frame.values ?? {}) as Partial<MqttSettingsValues>;
+	if (typeof enabled !== "boolean") return "applets in Home Assistant is on or off";
+	return { ...view, revision: view.revision + 1, values: { enabled } as unknown as Json };
 }
 
 /** The next `household` view for a save (per-person patches are applied to the users), or the reason it is refused. */

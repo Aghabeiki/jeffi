@@ -1,12 +1,12 @@
 /** A chat shared with the household: two people talk to the agent, everyone sees who said what, and the agent hears the names. */
+import { newChat } from "../lib/chats.ts";
 import { assistant, expect, send, test } from "../lib/fixtures.ts";
 import { SESSION_COOKIE } from "../lib/daemon.ts";
 import { addMember } from "../lib/members.ts";
 
 test("two people in one household chat: both names show above every message, on both screens, and the model hears them", async ({ app, daemon, browser }) => {
 	// The owner starts a household chat (the toggle is there while it is empty) and speaks first.
-	await app.locator("aside.sidebar").getByRole("button", { name: "New chat" }).click();
-	await expect(app.locator(".transcript-empty")).toBeVisible();
+	await newChat(app);
 	await app.getByTestId("visibility-household").click();
 	await expect(app.getByTestId("visibility-household")).toHaveAttribute("aria-checked", "true");
 	await send(app, "turn off the kitchen lights");

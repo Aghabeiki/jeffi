@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { POLICY_SECTION } from "../src/config/policy.ts";
+import { SettingsDb } from "../src/store/db.ts";
+import { MIGRATIONS } from "../src/store/migrations.ts";
 import { defineSection, SettingsConflict, SettingsError, SettingsStore } from "../src/store/settings.ts";
 import { removeDir, tempDir } from "./helpers.ts";
 import { databaseBytes, tablesTextWithoutSecrets } from "./secret-leaks.ts";
@@ -81,5 +84,127 @@ describe("SettingsStore", () => {
 		} finally {
 			store.close();
 		}
+	});
+});
+
+describe("a stored row that no longer parses", () => {
+	const broken = (): void => {
+		const store = SettingsStore.open(dir);
+		store.db.prepare("INSERT INTO settings (section, value, revision, updated_at) VALUES ('demo', '{\"days\":0}', 4, 1)").run();
+		store.close();
+	};
+
+	it("is a state: told once, kept from update, cleared by an explicit save", () => {
+		broken();
+		const store = SettingsStore.open(dir);
+		try {
+			const told: (string | undefined)[] = [];
+			store.onUnreadable((found) => told.push(found?.reason));
+			expect(store.get(DEMO)).toMatchObject({ value: { days: 30 }, revision: 4, unreadable: { section: "demo", reason: "days must be at least 1" } });
+			store.value(DEMO);
+			expect(() => store.update(DEMO, (v) => ({ ...v, name: "ops" }))).toThrow("The saved demo settings can't be read, so nothing was changed.");
+			expect(store.revision(DEMO)).toBe(4);
+			expect(told).toEqual(["days must be at least 1"]);
+			// Someone who listens later hears what is already known.
+			const late: (string | undefined)[] = [];
+			store.onUnreadable((found) => late.push(found?.section))();
+			expect(late).toEqual(["demo"]);
+
+			store.save(DEMO, { days: 5, name: "ops" }, { expectRevision: 4 });
+			expect(told).toEqual(["days must be at least 1", undefined]);
+			expect(store.unreadable()).toEqual([]);
+			expect(store.update(DEMO, (v) => ({ ...v, days: 6 })).value.days).toBe(6);
+		} finally {
+			store.close();
+		}
+	});
+
+	it("uses the section's own value for that state, and never quotes a row that is not JSON", () => {
+		const store = SettingsStore.open(dir);
+		try {
+			store.db.prepare("INSERT INTO settings (section, value, revision, updated_at) VALUES ('demo', 'private words', 1, 1)").run();
+			const found = store.get({ ...DEMO, unreadableValue: () => ({ days: 1, name: "careful" }) });
+			expect(found.value).toEqual({ days: 1, name: "careful" });
+			expect(found.unreadable).toEqual({ section: "demo", reason: "the saved value is not valid JSON", keys: [] });
+		} finally {
+			store.close();
+		}
+	});
+});
+
+describe("0004: the stored token of the removed integration", () => {
+	it("goes from a database as 1.1.0 left it; every other secret stays", () => {
+		const first = SettingsDb.open(dir, MIGRATIONS.slice(0, 1));
+		const insert = first.db.prepare("INSERT INTO secrets (name, value, updated_at) VALUES (?, ?, 1)");
+		const kept = ["applets/assist_token", "ha/token", "mcp/cmdb/header/Authorization", "notify/token"];
+		for (const name of ["ha/assist_token", ...kept]) insert.run(name, `value-of-${name}`);
+		first.close();
+		const store = SettingsStore.open(dir);
+		try {
+			expect(store.secrets.names()).toEqual(kept);
+			for (const name of kept) expect(store.secrets.get(name)).toBe(`value-of-${name}`);
+		} finally {
+			store.close();
+		}
+	});
+});
+
+describe("0002: the removed class `forbidden` leaves a stored policy", () => {
+	const ask = { prod: "ask", staging: "ask", lab: "ask" };
+	/** A database as 1.1.0 left it, holding `value` as its policy row. */
+	function before(value: string): void {
+		const first = SettingsDb.open(dir, MIGRATIONS.slice(0, 1));
+		first.db.prepare("INSERT INTO settings (section, value, revision, updated_at) VALUES ('policy', ?, 7, 11)").run(value);
+		first.db.prepare("INSERT INTO settings (section, value, revision, updated_at) VALUES ('general', '{\"forbidden\":1}', 2, 3)").run();
+		first.close();
+	}
+	const rows = () => {
+		const db = SettingsDb.open(dir);
+		try {
+			return Object.fromEntries(db.db.prepare("SELECT section, value, revision, updated_at FROM settings").all().map((r) => [r.section, { value: r.value as string, revision: r.revision, at: r.updated_at }]));
+		} finally {
+			db.close();
+		}
+	};
+
+	it("from both matrices, every override and the tools table, and nothing else", () => {
+		before(
+			JSON.stringify({
+				interactive: { write: ask, forbidden: ask },
+				unattended: { forbidden: "deny" },
+				overrides: [
+					{ match: { tier: "lab" }, interactive: { forbidden: "deny" } },
+					{ match: { host: "a" }, interactive: { forbidden: "deny" }, unattended: { read: "deny" } },
+					{ match: { host: "b" }, unattended: { forbidden: "deny" } },
+					{ match: { host: "c" }, interactive: { write: "deny" } },
+				],
+				tools: { mcp__a__b: "forbidden", mcp__a__c: "read" },
+				grants: { minutes: 5, idleMinutes: 5 },
+			}),
+		);
+		const after = rows();
+		expect(after.policy).toMatchObject({ revision: 7, at: 11 });
+		expect(JSON.parse(after.policy!.value)).toEqual({
+			interactive: { write: ask },
+			unattended: {},
+			overrides: [
+				{ match: { host: "a" }, interactive: {}, unattended: { read: "deny" } },
+				{ match: { host: "c" }, interactive: { write: "deny" } },
+			],
+			tools: { mcp__a__b: "unknown", mcp__a__c: "read" },
+			grants: { minutes: 5, idleMinutes: 5 },
+		});
+		expect(after.general).toEqual({ value: '{"forbidden":1}', revision: 2, at: 3 });
+		const store = SettingsStore.open(dir);
+		try {
+			expect(store.get(POLICY_SECTION).unreadable).toBeUndefined();
+		} finally {
+			store.close();
+		}
+	});
+
+	it.each(["not json {", "[1]", "null", '{"overrides":["x",null],"tools":[]}'])("leaves the row %s as it is and lets the server start", (value) => {
+		before(value);
+		expect(rows().policy!.value).toBe(value);
 	});
 });

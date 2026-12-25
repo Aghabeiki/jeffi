@@ -345,7 +345,7 @@ describe("episode_recall", () => {
 		expect(other.isError).toBe(true);
 		expect(other.text).toMatch(/another user's episodes/);
 		expect((await setup({ isPrimary: true, ownerUserId: 2 }, null).call({ last_session: true })).text).toMatch(/active conversation run/);
-		expect((await setup({ isPrimary: true, ownerUserId: 2 }, { entry: 1, userId: 2, voice: true }).call({ last_session: true })).text).toMatch(/voice/);
+		expect((await setup({ isPrimary: true, ownerUserId: 2 }, { entry: 1, satelliteAreaId: "kitchen", userId: 2 }).call({ last_session: true })).text).toMatch(/voice/);
 		expect((await setup({ isPrimary: true, ownerUserId: undefined }, { entry: 1, satelliteAreaId: "kitchen" }).call({ last_session: true })).text).toMatch(/voice/);
 		const disabledAdmin = setup({ isPrimary: true, ownerUserId: undefined }, { entry: 1, userId: 1 });
 		disabledAdmin.db.prepare("UPDATE users SET disabled = 1 WHERE id = 1").run();
@@ -372,7 +372,6 @@ describe("actor sandbox: episode_recall", () => {
 		}
 		for (const userId of [1, 2]) {
 			expect(checkActor(input({ userId, primary: true, household: true }), lookups)).toMatchObject({ deny: { action: "deny", rule: "actor.tool" } });
-			expect(checkActor(input({ userId, primary: true, voice: true }), lookups)).toMatchObject({ deny: { action: "deny", rule: "actor.tool" } });
 			expect(checkActor(input({ userId, primary: true, satelliteAreaId: "kitchen" }), lookups)).toMatchObject({ deny: { action: "deny" } });
 		}
 		expect(checkActor(input({ primary: true, satelliteAreaId: "kitchen" }), lookups)).toMatchObject({ deny: { action: "deny" } });
@@ -381,7 +380,7 @@ describe("actor sandbox: episode_recall", () => {
 		expect(checkActor(input({ userId: 2, primary: true, tool: "memory_search" }), lookups)).toMatchObject({ deny: { rule: "actor.tool" } });
 	});
 
-	it("refuses unattended runs, sub-agents and userless voice turns even without userId, and forwards voice: true unconditionally", () => {
+	it("refuses unattended runs and sub-agents even without userId", () => {
 		const guard = createGuard({ auditDir: join(mkdtempSync(join(tmpdir(), "ep-guard-")), "audit"), policy: { tools: DEFAULT_TOOL_LABELS } });
 		guard.setActorPolicy?.((id) => policies.get(id));
 
@@ -392,11 +391,6 @@ describe("actor sandbox: episode_recall", () => {
 		// Sub-agents run in child conversations (`primary` absent/false, `userId` undefined): must be denied.
 		expect(guard.evaluate(input({ parentCallId: "sub-call-1" }))).toMatchObject({ action: "deny", rule: "actor.tool" });
 		expect(guard.evaluate(input({ primary: false, parentCallId: "sub-call-1" }))).toMatchObject({ action: "deny", rule: "actor.tool" });
-
-		// Userless, satellite-less voice turns carry `voice: true` with no userId and no satelliteAreaId.
-		const voiceFields = runActorFields({ entry: 7, voice: true });
-		expect(voiceFields).toEqual({ voice: true });
-		expect(guard.evaluate(input({ primary: true, ...voiceFields }))).toMatchObject({ action: "deny", rule: "actor.tool" });
 
 		// An admin run on Main (`origin: "interactive"`, `primary: true`, admin `userId`) is allowed.
 		const adminFields = runActorFields({ entry: 9, userId: 1 });

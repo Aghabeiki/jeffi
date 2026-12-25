@@ -55,6 +55,14 @@ describe("PlainShellEnv", () => {
 		expect(lost).toEqual([]);
 	});
 
+	it("keeps the end of its own watchdog out of the command's stderr, also on a slow machine", async () => {
+		// The slow `kill` gives the runner's shell the time to notice that the watchdog died.
+		const slow = await script("ssh-slow", `${REMOTE}\nkill() { builtin kill "$@"; sleep 0.05; }\nexport -f kill\nexec bash -c "$last"`);
+		const got = await run(env(slow), "printf 'bad\\n' >&2");
+		expect(got.result).toEqual({ ok: true, value: { exitCode: 0 } });
+		expect(got.stderr).toBe("bad\n");
+	});
+
 	it("sends env and the command over stdin, never in ssh's arguments", async () => {
 		const got = await run(env(ssh), 'echo "$TOKEN"', { env: { TOKEN: "s3cret'$(id)" } });
 		expect(got.stdout).toBe("s3cret'$(id)\n");

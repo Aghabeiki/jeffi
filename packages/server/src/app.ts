@@ -2,9 +2,11 @@
 import type { AddressInfo } from "node:net";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { ApiServer } from "./api/server.ts";
+import { SETTINGS_SPECS } from "./api/settings-sections.ts";
 import { AgentRuntime, type RuntimeOptions } from "./harness/runtime.ts";
 import { SettingsStore } from "./store/settings.ts";
 import { Diagnostics } from "./diagnostics/index.ts";
+import { reportProblem } from "./diagnostics/problem.ts";
 import { NotifyService, type NotifyServiceOptions } from "./notify/index.ts";
 
 export interface AppOptions extends RuntimeOptions {
@@ -15,6 +17,9 @@ export interface AppOptions extends RuntimeOptions {
 	ingressPort?: number;
 	ingressBind?: string;
 	ingressPeer?: string;
+	/** The Wyoming listener for voice (default: config.server.voicePort / voicePeer); tests pass port 0 and their own peer. */
+	voicePort?: number;
+	voicePeer?: string;
 	webDist?: string;
 	heartbeatMs?: number;
 	/** The JEFFI_ORIGINS value (default: the process env); tests pass their own. */
@@ -41,18 +46,28 @@ export async function startApp(options: AppOptions): Promise<App> {
 	const settings = options.settings ?? SettingsStore.open(options.config.dataDir);
 	// A store the caller passed in stays open: it belongs to the caller, who may share it (the guard reads its policy).
 	const closeSettings = () => {
+		offReport();
 		if (options.settings === undefined) settings.close();
 	};
 	const diagnostics = options.diagnostics ?? new Diagnostics(options.config.dataDir);
+	// The one report of settings that cannot be read: those met so far (the guard read its policy already), then each new one.
+	const offReport = settings.onUnreadable((found) => {
+		if (found === undefined) return;
+		const meanwhile = found.section === "policy" ? "Jeffi asks before every change" : "Jeffi uses the defaults";
+		reportProblem("warn", "settings_unreadable", { section: found.section, keys: found.keys }, `[settings] the saved ${found.section} settings can't be read (${found.reason}); ${meanwhile} until they are saved again`);
+	});
 	let runtime: AgentRuntime;
 	try {
 		runtime = await AgentRuntime.open({ ...options, settings, diagnostics });
+		// Every section once, so one that nothing has asked for yet cannot stay unseen.
+		for (const spec of Object.values(SETTINGS_SPECS)) settings.get(spec.sectionDef);
 	} catch (error) {
 		closeSettings();
 		await options.guard.close?.();
 		throw error;
 	}
 	const ingressPort = options.ingressPort ?? options.config.server.ingressPort;
+	const voicePort = options.voicePort ?? options.config.server.voicePort;
 	let notify: NotifyService | undefined;
 	let api: ApiServer;
 	try {
@@ -67,6 +82,8 @@ export async function startApp(options: AppOptions): Promise<App> {
 			...(ingressPort === undefined ? {} : { ingressPort }),
 			...(options.ingressBind === undefined ? {} : { ingressBind: options.ingressBind }),
 			ingressPeer: options.ingressPeer ?? options.config.server.ingressPeer,
+			...(voicePort === undefined ? {} : { voicePort }),
+			voicePeer: options.voicePeer ?? options.config.server.voicePeer,
 		});
 	} catch (error) {
 		notify?.close();

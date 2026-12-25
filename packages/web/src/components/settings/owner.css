@@ -65,3 +65,4 @@
 		min-height: 44px;
 	}
 }
+.mqtt-held { margin: 0 0 8px; padding-left: 18px; overflow-wrap: anywhere; }

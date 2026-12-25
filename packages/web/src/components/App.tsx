@@ -20,11 +20,13 @@ import { markTourSeen, shouldAutoStartTour } from "../tour/tour-lib.ts";
 import { VaultDialogHost } from "./Vault.tsx";
 import { BrowserLivePanel } from "./browser/BrowserViews.tsx";
 import { SettingsDialogHost } from "./settings/SettingsDialog.tsx";
+import { UnreadableBanner } from "./settings/Unreadable.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { StatusLine } from "./StatusLine.tsx";
-import { CreateAdminScreen, LoginScreen, UnreachableScreen } from "./AuthScreens.tsx";
-import { type AuthApi, type AuthState, AuthContext, authPost, fetchAuthState, forgetIfNoUser, useAuth } from "../state/auth.ts";
+import { ConnectingScreen, CreateAdminScreen, LoginScreen, UnreachableScreen } from "./AuthScreens.tsx";
+import { type AuthApi, type AuthState, AuthContext, authPost, fetchAuthStatePatiently, forgetIfNoUser, useAuth } from "../state/auth.ts";
 import { createRefreshTracker } from "../lib/live-socket.ts";
+import { isIngressPage } from "../lib/base-url.ts";
 import { Transcript } from "./Transcript.tsx";
 import { ErrorBoundary } from "./ErrorBoundary.tsx";
 import { buildCrashDetails, type CaughtError, chatFacts, readEnvironment } from "../lib/transcript-diag.ts";
@@ -35,7 +37,7 @@ export interface AppProps {
 	createSocket: () => SocketFactory;
 }
 
-type Gate = { kind: "checking" } | { kind: "unreachable"; error: string } | { kind: "setup" } | { kind: "login"; notice?: string; username?: string; haAuthAvailable?: boolean; ingress?: boolean } | { kind: "in"; username: string; user?: AuthState["user"]; haAuthAvailable?: boolean; ingress?: boolean };
+type Gate = { kind: "checking" } | { kind: "unreachable"; status: number; error: string } | { kind: "setup" } | { kind: "login"; notice?: string; username?: string; haAuthAvailable?: boolean; ingress?: boolean } | { kind: "in"; username: string; user?: AuthState["user"]; haAuthAvailable?: boolean; ingress?: boolean };
 
 function mockGate(): Gate {
 	if (typeof location === "undefined") return { kind: "in", username: "admin" };
@@ -65,17 +67,27 @@ export function App(props: AppProps) {
 	const [gate, setGate] = useState<Gate>(() => (props.mock ? mockGate() : { kind: "checking" }));
 	// Signing out closes this page's socket too (4401): that must not turn "Signed out." into "session ended".
 	const signingOut = useRef(false);
-	const check = useCallback(async (notice?: string) => {
-		const r = await fetchAuthState();
-		if (signingOut.current && notice !== undefined) return;
-		if (!r.ok) return setGate({ kind: "unreachable", error: r.error });
-		forgetIfNoUser(r); // also with no notice: the session may have ended while no tab was open, and this is the next person
-		if (r.data.needsSetup) return setGate({ kind: "setup" });
-		if (r.data.user) {
-			signingOut.current = false;
-			return setGate({ kind: "in", username: r.data.user.username, user: r.data.user, haAuthAvailable: r.data.haAuthAvailable, ingress: r.data.ingress });
-		}
-		setGate({ kind: "login", notice, haAuthAvailable: r.data.haAuthAvailable, ingress: r.data.ingress });
+	// One check at a time: a refused socket asks again on every change of the chat's state.
+	const checking = useRef<Promise<boolean> | null>(null);
+	const check = useCallback((notice?: string) => {
+		const run = async () => {
+			const r = await fetchAuthStatePatiently(isIngressPage());
+			if (signingOut.current && notice !== undefined) return false;
+			if (!r.ok) {
+				setGate({ kind: "unreachable", status: r.status, error: r.error });
+				return false;
+			}
+			forgetIfNoUser(r); // also with no notice: the session may have ended while no tab was open, and this is the next person
+			if (r.data.needsSetup) setGate({ kind: "setup" });
+			else if (r.data.user) {
+				signingOut.current = false;
+				setGate({ kind: "in", username: r.data.user.username, user: r.data.user, haAuthAvailable: r.data.haAuthAvailable, ingress: r.data.ingress });
+				return true;
+			} else setGate({ kind: "login", notice, haAuthAvailable: r.data.haAuthAvailable, ingress: r.data.ingress });
+			return false;
+		};
+		checking.current ??= run().finally(() => (checking.current = null));
+		return checking.current;
 	}, []);
 	useEffect(() => {
 		if (!props.mock) void check();
@@ -97,15 +109,15 @@ export function App(props: AppProps) {
 				await authPost("logout");
 				setGate({ kind: "login", notice: "Signed out.", haAuthAvailable: gate.kind === "in" ? gate.haAuthAvailable : undefined });
 			},
-			recheck: () => void check("Your session ended: log in again."),
+			recheck: () => check("Your session ended: log in again."),
 		}),
 		[gate, check, props.mock],
 	);
 	switch (gate.kind) {
 		case "checking":
-			return <main className="auth-screen" aria-busy="true" />;
+			return <ConnectingScreen />;
 		case "unreachable":
-			return <UnreachableScreen error={gate.error} onRetry={() => void check()} />;
+			return <UnreachableScreen failure={gate} ingress={isIngressPage()} onRetry={() => (setGate({ kind: "checking" }), void check())} />;
 		case "setup":
 			return <CreateAdminScreen onCreated={(username) => setGate({ kind: "login", notice: `Admin account “${username}” created: log in with it.`, username })} onExists={() => void check()} />;
 		case "login":
@@ -152,12 +164,13 @@ function Connected(props: AppProps) {
 		};
 	}, [ctl]);
 
-	// The server closed with CLOSE_UNAUTHORIZED (session expired, signed out elsewhere, admin reset): show login.
+	// Refused as not signed in (session expired, signed out elsewhere, or Home Assistant still renewing it): ask. A session
+	// that is still good connects again; an ended one shows the login.
 	const recheck = auth.recheck;
 	useEffect(
 		() =>
 			ctl.store.subscribe(() => {
-				if (ctl.state.conn.authRejected) recheck();
+				if (ctl.state.conn.authRejected) void recheck().then((signedIn) => signedIn && ctl.client.resume());
 			}),
 		[ctl, recheck],
 	);
@@ -196,9 +209,11 @@ function ConnectionBanner({ mock }: { mock: boolean }) {
 				{conn.authSuspect && !mock && <span className="amber"> · the session may have ended</span>}
 			</span>
 			<span className="conn-actions">
-				<button type="button" className="btn btn-small" onClick={() => ctl.client.reconnectNow()}>
-					Retry now
-				</button>
+				{!conn.authRejected && (
+					<button type="button" className="btn btn-small" onClick={() => ctl.client.reconnectNow()}>
+						Retry now
+					</button>
+				)}
 				{!mock && (conn.authSuspect || down) && (
 					<button type="button" className="btn btn-small btn-ghost" onClick={() => auth.recheck()}>
 						Check login
@@ -574,6 +589,7 @@ function Shell({ mock }: { mock: boolean }) {
 			<div className="main" inert={tour}>
 				<TopBar onMenu={() => (wide ? setSideWide((s) => !s) : setDrawer((d) => !d))} sidebarOpen={sidebarOpen} liveMark={!markInSidebar} onApprovals={() => openApprovals()} onStanding={() => setDialog("approvals")} />
 				<ConnectionBanner mock={mock} />
+				<UnreadableBanner />
 				<ElsewhereApprovals onOpenAll={() => setDialog("approvals")} />
 				<div className="pane-stack">
 				{!inChat && (

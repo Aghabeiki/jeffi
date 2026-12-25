@@ -7,10 +7,43 @@ export interface HaSettingsValues {
 	mode: HaConnectionMode;
 	/** External mode only: the Home Assistant base URL. */
 	url: string;
-	/** Whether the Assist conversation endpoint (jeffi integration) is on. */
-	assistEnabled: boolean;
-	/** Physical voice satellites (no Home Assistant user): `room` runs them scoped to their own area; `off` refuses them. Default `room`. */
-	satelliteMode?: "room" | "off";
+}
+
+/** Settings → Home Assistant: whether applets are shown there, over MQTT. */
+export interface MqttSettingsValues {
+	enabled: boolean;
+}
+
+export interface MqttSettingsMeta {
+	/** Jeffi is not connected to Home Assistant, or that Home Assistant has no MQTT. */
+	blocker?: "not-connected" | "no-mqtt";
+	/** A publish failed and none got through since. */
+	failing?: boolean;
+	/** This install's topic, above all of its topics. */
+	topic: string;
+	/** Entities of others that have an id of an applet; the switch cannot be turned on while there is one. */
+	held: string[];
+	/** The buttons and inputs that everyone on the broker can use, and the applets they can call. */
+	controls: number;
+	calls: number;
+}
+
+/** Settings → Voice: whether room speakers are answered. */
+export interface VoiceSettingsValues {
+	enabled: boolean;
+}
+
+/** Why voice cannot be set up here: not the Home Assistant app, no connection through it yet, or a Home Assistant before 2026.6. */
+export type VoiceBlocker = "no-app" | "not-connected" | "old-home-assistant";
+
+export interface VoiceSettingsMeta {
+	blocker?: VoiceBlocker;
+	/** Home Assistant has added Jeffi (Wyoming Protocol). */
+	added: boolean;
+	/** The last try to tell Home Assistant where Jeffi listens failed, and it has not added Jeffi. */
+	announceFailed?: boolean;
+	/** The last sentence a room speaker said, since Jeffi started. */
+	last?: { text: string; room: string; at: number };
 }
 
 export interface HaAreaSummary {
@@ -32,7 +65,6 @@ export interface HaSettingsMeta {
 	areas: HaAreaSummary[];
 	mobileNotifyServices: string[];
 	hasToken: boolean;
-	hasAssistToken: boolean;
 	error?: string;
 }
 

@@ -1,5 +1,5 @@
 import { CLOSE_UNAUTHORIZED, VNC_CLOSE } from "@jeffi/shared/protocol";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	type Size,
 	type View,
@@ -45,6 +45,7 @@ import {
 	backoffMs,
 	closeAction,
 	createRefreshTracker,
+	goOnIfSignedIn,
 	vncUrl,
 } from "./live-socket.ts";
 
@@ -382,5 +383,16 @@ describe("live view: the VNC socket", () => {
 		expect(isPhoneLike({ coarsePointer: true, width: 1200 })).toBe(true);
 		expect(isPhoneLike({ coarsePointer: false, width: 390 })).toBe(true);
 		expect(isPhoneLike({ coarsePointer: false, width: 1440 })).toBe(false);
+	});
+});
+
+describe("a refused live view", () => {
+	it("goes on once the sign-in check says the person is still signed in, and only then", async () => {
+		const goOn = vi.fn();
+		goOnIfSignedIn(async () => false, goOn);
+		await Promise.resolve();
+		expect(goOn).not.toHaveBeenCalled();
+		goOnIfSignedIn(async () => true, goOn);
+		await vi.waitFor(() => expect(goOn).toHaveBeenCalledTimes(1));
 	});
 });

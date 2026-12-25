@@ -12,7 +12,7 @@ architecture. To publish your own build, from a checkout of this repository:
 ```sh
 docker login ghcr.io
 docker buildx build --platform linux/amd64,linux/arm64 \
-  -t ghcr.io/aghabeiki/jeffi:1.1.0 --push .
+  -t ghcr.io/aghabeiki/jeffi:2.0.0 --push .
 ```
 
 Use your own registry path here and in `image:` of `jeffi/config.yaml`.
@@ -35,14 +35,8 @@ It copies the add-on definition, its docs and its two pictures from `jeffi/` to 
 1. In a pull request, set the new version in `jeffi/config.yaml`, `package.json`, `package-lock.json`, `VERSION` in
    `packages/server/src/api/server.ts` and the build command above, and put it at the top of `CHANGELOG.md`. A unit test
    compares them. If a dependency or a pinned program changed, run `npm run notices`.
-2. A new minor version also raises the Home Assistant integration: `MIN_SERVER_VERSION` in `const.py`, the version in
-   `manifest.json` and the two texts that name it, in `deploy/ha-custom-component` and in the identical copy under
-   `packages/server/skills/jeffi-setup/custom_components`, and the version that `jeffi-setup/SKILL.md` names beside
-   `version_mismatch`. The same test checks that. Also raise the versions that
-   `deploy/ha-custom-component/tests/test_config_flow.py` reports as new enough and as too old. A patch leaves the
-   integration alone unless its files changed.
-3. Run what GitHub does not: `npm run test:ha-component`, `npm run e2e` and `npm run test:integration`.
-4. Merge the pull request, then push a tag on `main` that is exactly the version, without a `v`. Only the maintainer can.
+2. Run what GitHub does not: `npm run e2e` and `npm run test:integration`.
+3. Merge the pull request, then push a tag on `main` that is exactly the version, without a `v`. Only the maintainer can.
 
 `.github/workflows/release.yml` checks that the tag is on `main` and equals the add-on version, runs the checks, builds
 the four images on an amd64 and an arm64 runner, and then joins them into `ghcr.io/aghabeiki/jeffi` (`<version>`, `latest`),
@@ -81,15 +75,6 @@ With Docker and the browser image present, the server suite also runs the browse
 and the gatekeeper against the real Docker (`test/gatekeeper.test.ts`; it builds the gatekeeper with cargo), including
 the VNC live view against the real x11vnc (`test/browser-docker.test.ts`); `test/browser-vnc.test.ts` covers the VNC
 endpoint and bridge without Docker (a fake x11vnc).
-
-The Home Assistant component (`deploy/ha-custom-component`) is tested inside real Home Assistant code with the
-official harness, `pytest-homeassistant-custom-component`, pinned in `deploy/ha-custom-component/tests/requirements-test.txt`
-(Home Assistant 2026.2.3, Python 3.13). It is part of the release checks, next to integration and e2e, and is not in
-`npm run check` because it needs Docker and network:
-
-```bash
-npm run test:ha-component   # a throwaway python:3.13 container; the repo is mounted read-only; nothing is installed on the host
-```
 
 Tests never use a real Bitwarden account (`packages/server/test/fixtures/fake-bw.mjs`), a real model provider, a
 real push service or the public web.

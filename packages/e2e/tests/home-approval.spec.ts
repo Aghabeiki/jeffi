@@ -48,7 +48,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
 		const client = await daemon.ws();
 		try {
 			const view = (await client.request({ type: "settings_get", section: "ha" })) as unknown as { data: { revision: number; values: Record<string, unknown> } };
-			const saved = await client.request({ type: "settings_save", section: "ha", revision: view.data.revision, values: { ...view.data.values, mode: "external", url: ha.url }, secrets: { token: "e2e-home-assistant-token", assistToken: "e2e-integration-token-0123456789" } });
+			const saved = await client.request({ type: "settings_save", section: "ha", revision: view.data.revision, values: { ...view.data.values, mode: "external", url: ha.url }, secrets: { token: "e2e-home-assistant-token" } });
 			expect(saved.ok, JSON.stringify(saved)).toBe(true);
 			await app.setViewportSize(viewport);
 			await send(app, 'call ha_control {"domain":"lock","service":"unlock","entity_id":"lock.front_door"}');

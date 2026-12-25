@@ -65,7 +65,7 @@ export async function followDefaultModel(harness: Harness, manager: ModelManager
 				await configure(tx, record.id, change(manager, meta));
 			}, context);
 		} catch (error) {
-			console.warn(`[models] conversation ${String(record.id)} keeps its model: ${(error as Error).message}`);
+			console.warn(`[models] conversation ${String(record.id)} keeps its model:`, error);
 		}
 	}
 }

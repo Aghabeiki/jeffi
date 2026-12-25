@@ -140,8 +140,9 @@ export const MCP_SECTION = defineSection<McpSettings>({
 /** Drop the policy tools-table rows of a server (exact names and patterns under `mcp__<server>__`), inside a transaction. */
 function dropPolicyRows(store: SettingsStore, server: string): void {
 	const prefix = `mcp__${server}__`;
-	const tools = store.value(POLICY_SECTION).tools;
-	if (!Object.keys(tools).some((t) => t.startsWith(prefix))) return;
+	const policy = store.get(POLICY_SECTION);
+	// Unreadable rules may hold rows of this server: `update` refuses, and with it the whole change.
+	if (policy.unreadable === undefined && !Object.keys(policy.value.tools).some((t) => t.startsWith(prefix))) return;
 	store.update(POLICY_SECTION, (p) => {
 		p.tools = Object.fromEntries(Object.entries(p.tools).filter(([tool]) => !tool.startsWith(prefix)));
 	});
@@ -374,9 +375,9 @@ export class McpUiStore {
 		const { server, headers, env, oauthSecret } = this.resolve(draft, reserved, install);
 		const previous = draft.previousName !== undefined && draft.previousName !== server.name ? draft.previousName : undefined;
 		this.#store.transaction(() => {
-			this.#store.update(MCP_SECTION, (s) => {
-				s.servers = [...s.servers.filter((x) => x.name !== server.name && x.name !== previous), server].sort((a, b) => a.name.localeCompare(b.name));
-			});
+			// `save`, not `update`: this is the page's own save, so it may replace a list that cannot be read.
+			const others = this.#store.value(MCP_SECTION).servers.filter((x) => x.name !== server.name && x.name !== previous);
+			this.#store.save(MCP_SECTION, { servers: [...others, server].sort((a, b) => a.name.localeCompare(b.name)) });
 			// A renamed server's tool classes do not carry over (a later server of the old name must not inherit them).
 			if (previous !== undefined) dropPolicyRows(this.#store, previous);
 			if (previous !== undefined) this.#store.secrets.deletePrefix(`${MCP_SECRET_PREFIX}${previous}/`);

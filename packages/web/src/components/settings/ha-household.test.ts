@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MockServer } from "../../mock/server.ts";
 import { Controller } from "../../state/controller.ts";
 import type { HouseholdUserRecord } from "@jeffi/shared/protocol";
-import { ASSIST_TOKEN_MIN, generateAssistToken, haDirty, haDraft, haProblem, haSecrets, haValues, type HaView, householdDirty, householdDraft, householdProblem, householdValues, type HouseholdView, isSoleAdmin, patchUserDraft, roomsHint, userOf } from "./ha-household-lib.ts";
+import { haDirty, haDraft, haProblem, haSecrets, haValues, type HaView, householdDirty, householdDraft, householdProblem, householdValues, type HouseholdView, isSoleAdmin, patchUserDraft, roomsHint, userOf } from "./ha-household-lib.ts";
 
 async function settle<T>(p: Promise<T>): Promise<T> {
 	await vi.advanceTimersByTimeAsync(200);
@@ -22,20 +22,13 @@ describe("Home Assistant and Household against the in-browser mock", () => {
 		return ctl;
 	}
 
-	it("seeds a connected home and saves mode, Assist and secrets", async () => {
+	it("seeds a connected home and saves the mode and secrets", async () => {
 		const ctl = await open();
 		const ha = () => ctl.state.settingsViews.ha as HaView | undefined as HaView;
 		expect(ha().meta).toMatchObject({ connected: true, source: "supervisor", haVersion: "2026.12.1", locationName: "Maple Home", entityCount: 148, areaCount: 6 });
 		expect(ha().meta!.areas).toHaveLength(6);
 		const d = haDraft(ha());
 		expect(haDirty(ha(), d)).toBe(false);
-		d.assistEnabled = true;
-		d.assistToken = generateAssistToken();
-		expect(d.assistToken).toMatch(/^[0-9a-f]{64}$/);
-		expect(haDirty(ha(), d)).toBe(true);
-		expect(await settle(ctl.saveSettings("ha", ha().revision, { values: haValues(d), secrets: haSecrets(d) }))).toMatchObject({ ok: true });
-		expect(ha().values.assistEnabled).toBe(true);
-		expect(ha().meta!.hasAssistToken).toBe(true);
 		const ext = { ...haDraft(ha()), mode: "external" as const, url: "http://ha.local:8123" };
 		expect(haProblem(ha(), ext)).toMatch(/token/);
 		expect(await settle(ctl.saveSettings("ha", ha().revision, { values: haValues(ext) }))).toMatchObject({ ok: false });
@@ -133,31 +126,5 @@ describe("Household draft with people who appear while it is dirty", () => {
 	it("explains an empty room list the way the Guard reads it", () => {
 		expect(roomsHint("restricted")).toMatch(/empty means no rooms/);
 		expect(roomsHint("member")).toMatch(/all rooms/);
-	});
-});
-
-describe("Integration token check", () => {
-	const ha = (hasAssistToken: boolean, mode: "auto" | "off" = "auto"): HaView => ({ revision: 1, values: { mode, url: "", assistEnabled: false, satelliteMode: "room" }, meta: { hasAssistToken } }) as unknown as HaView;
-	it("needs a saved or typed token of at least 24 characters when Assist is on", () => {
-		const off = haDraft(ha(false));
-		expect(haProblem(ha(false), off)).toBeUndefined();
-		const on = { ...off, assistEnabled: true };
-		expect(haProblem(ha(false), on)).toMatch(/Assist needs the integration token/);
-		expect(haProblem(ha(true), on)).toBeUndefined();
-		expect(haProblem(ha(true), { ...on, assistToken: "short" })).toMatch(new RegExp(`${ASSIST_TOKEN_MIN} characters`));
-		expect(haProblem(ha(false), { ...on, assistToken: "x".repeat(ASSIST_TOKEN_MIN) })).toBeUndefined();
-		expect(haProblem(ha(false), { ...on, assistToken: generateAssistToken() })).toBeUndefined();
-	});
-
-	it("is checked and sent with Assist off, because the integration uses it too; with Home Assistant off it is neither", () => {
-		const view = ha(false);
-		const draft = haDraft(view);
-		expect(haProblem(view, { ...draft, assistToken: "short" })).toMatch(new RegExp(`${ASSIST_TOKEN_MIN} characters`));
-		const typed = generateAssistToken();
-		expect(haProblem(view, { ...draft, assistToken: typed })).toBeUndefined();
-		expect(haSecrets({ ...draft, assistToken: typed })).toEqual({ assistToken: typed });
-		const off = { ...draft, mode: "off" as const, assistToken: "short" };
-		expect(haProblem(ha(false, "off"), off)).toBeUndefined();
-		expect(haSecrets(off)).toEqual({});
 	});
 });

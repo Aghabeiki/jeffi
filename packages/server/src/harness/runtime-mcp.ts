@@ -183,7 +183,7 @@ export function watchRuntimeChanges(deps: {
 			appliedMaxTurns = next;
 			if (next !== previous) {
 				void followMaxTurns(deps.harness, previous, next, BACKGROUND_CONTEXT, deps.isConversationDeleted).catch((error) =>
-					console.warn(`[jeffi] could not apply the new step limit to open chats: ${(error as Error).message}`),
+					console.warn(`[jeffi] could not apply the new step limit to open chats:`, error),
 				);
 			}
 		}),

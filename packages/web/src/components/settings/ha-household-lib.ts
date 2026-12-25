@@ -5,26 +5,17 @@ export type HaView = SettingsView<HaSettingsValues> & { meta?: HaSettingsMeta };
 export type HouseholdView = SettingsView<HouseholdValues> & { meta?: HouseholdMeta };
 
 export interface HaDraft extends HaSettingsValues {
-	satelliteMode: "room" | "off";
 	token: string;
-	assistToken: string;
 }
 
-export const haDraft = (view: HaView): HaDraft => ({ ...view.values, satelliteMode: view.values.satelliteMode ?? "room", token: "", assistToken: "" });
+export const haDraft = (view: HaView): HaDraft => ({ ...view.values, token: "" });
 
 export const haDirty = (view: HaView, d: HaDraft): boolean => {
 	const v = haDraft(view);
-	return v.mode !== d.mode || v.url !== d.url || v.assistEnabled !== d.assistEnabled || v.satelliteMode !== d.satelliteMode || d.token !== "" || d.assistToken !== "";
+	return v.mode !== d.mode || v.url !== d.url || d.token !== "";
 };
 
-/** The shortest integration token accepted (a generated one is 64 hex characters). */
-export const ASSIST_TOKEN_MIN = 24;
-
 export function haProblem(view: HaView, d: HaDraft): string | undefined {
-	// The token is used by voice Assist and by the integration, so it is checked whenever Home Assistant is on.
-	const typed = d.assistToken.trim();
-	if (d.mode !== "off" && typed !== "" && typed.length < ASSIST_TOKEN_MIN) return `The integration token needs at least ${ASSIST_TOKEN_MIN} characters: generate one.`;
-	if (d.assistEnabled && typed === "" && view.meta?.hasAssistToken !== true) return "Assist needs the integration token: generate one and paste it into Home Assistant.";
 	if (d.mode !== "external") return undefined;
 	if (d.url.trim() === "") return "External mode needs the Home Assistant URL.";
 	if (!/^https?:\/\/\S+$/i.test(d.url.trim())) return "The URL must start with http:// or https://.";
@@ -32,16 +23,11 @@ export function haProblem(view: HaView, d: HaDraft): string | undefined {
 	return undefined;
 }
 
-export const haValues = (d: HaDraft): HaSettingsValues => ({ mode: d.mode, url: d.mode === "external" ? d.url.trim() : "", assistEnabled: d.assistEnabled, satelliteMode: d.satelliteMode });
+export const haValues = (d: HaDraft): HaSettingsValues => ({ mode: d.mode, url: d.mode === "external" ? d.url.trim() : "" });
 
-/** Only typed secrets are sent; `""`/absent keeps the saved one. */
+/** Only a typed secret is sent; absent keeps the saved one. */
 export function haSecrets(d: HaDraft): Record<string, string> {
-	return { ...(d.mode === "external" && d.token.trim() !== "" ? { token: d.token.trim() } : {}), ...(d.mode !== "off" && d.assistToken.trim() !== "" ? { assistToken: d.assistToken.trim() } : {}) };
-}
-
-/** 32 random bytes as hex: what the owner pastes into Home Assistant's Jeffi integration (voice Assist uses it). */
-export function generateAssistToken(): string {
-	return Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
+	return d.mode === "external" && d.token.trim() !== "" ? { token: d.token.trim() } : {};
 }
 
 export interface UserDraft {

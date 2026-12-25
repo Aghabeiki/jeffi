@@ -5,11 +5,14 @@ export interface SettingRow {
 	label: string;
 	value: string;
 	note?: string;
+	/** The value is one to paste elsewhere. */
+	copy?: true;
 }
 
 const entity = (domain: string, slug: string, key: string) => `${domain}.applet_${slug}_${key}`;
 
-function triggerRow(t: AppletTrigger, slug: string): SettingRow {
+/** `topic`: this install's own, once it is known. */
+function triggerRow(t: AppletTrigger, slug: string, topic?: string): SettingRow {
 	switch (t.kind) {
 		case "schedule":
 			return { label: "Schedule", value: t.at ? `daily ${t.at}` : `every ${t.every ?? ""}` };
@@ -32,13 +35,13 @@ function triggerRow(t: AppletTrigger, slug: string): SettingRow {
 			return { label: "Input", value: t.key, note: "when it changes" };
 		case "call": {
 			const takes = [t.input && "takes input", t.output && "gives output"].filter(Boolean);
-			return { label: "Automation", value: "jeffi.run_applet", note: takes.join(" · ") || undefined };
+			return { label: "Automation", value: `${topic ?? "jeffi/<id>"}/${slug}/run`, note: ["MQTT", ...takes].join(" · "), ...(topic === undefined ? {} : { copy: true as const }) };
 		}
 	}
 }
 
-export const triggerRows = (settings: AppletSettings, slug: string): SettingRow[] => [
-	...settings.triggers.map((t) => triggerRow(t, slug)),
+export const triggerRows = (settings: AppletSettings, slug: string, topic?: string): SettingRow[] => [
+	...settings.triggers.map((t) => triggerRow(t, slug, topic)),
 	...settings.followUps.map((f) => ({ label: "Follow-up", value: f.name })),
 ];
 

@@ -1,6 +1,6 @@
 /**
  * Which connection an OAuth MCP server's tool call runs on: the one of the person whose run it is, never another's. A call
- * with no person (an unattended run nobody owns, a room satellite no one is linked to), from a person who may not use
+ * with no person (an unattended run nobody owns, a room speaker), from a person who may not use
  * OAuth servers, or from one who has not signed in is refused with words the model passes on; nothing falls back to
  * anybody else's sign-in.
  */
@@ -36,7 +36,7 @@ export async function oauthTarget(
 	signal?: AbortSignal,
 ): Promise<OAuthTarget> {
 	if (oauth === undefined) return { refusal: `"${server.name}" needs OAuth sign-in, which is not available here.` };
-	if (userId === undefined) return { refusal: `"${server.name}" signs in per person, and this run has no signed-in person (a room satellite needs a person linked to it).` };
+	if (userId === undefined) return { refusal: `"${server.name}" signs in per person, and this run has no signed-in person (a room speaker is nobody's account).` };
 	if (!oauth.mayUse(userId)) return { refusal: `"${server.name}" is not available to this account.` };
 	try {
 		return { client: await oauth.clientFor(server, userId, signal) };

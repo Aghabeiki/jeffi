@@ -30,7 +30,7 @@ import {
 import { ROLE_NAME, RUNBOOK_NAME } from "../components/settings/agents-lib.ts";
 import { browserDraft, browserProblems, generalDraft, generalProblems, notifyDraft, notifyProblems } from "../components/settings/owner-lib.ts";
 import { policyDraft, policyProblems } from "../components/settings/policy-lib.ts";
-import { mockHaView, mockHouseholdView, saveHaMock, saveHouseholdMock } from "./ha.ts";
+import { mockHaView, mockHouseholdView, mockMqttView, mockVoiceView, saveHaMock, saveHouseholdMock, saveMqttMock, saveVoiceMock } from "./ha.ts";
 import { MockPackages } from "./packages.ts";
 import { MockSearch } from "./search.ts";
 import { MOCK_POLICY_LIMITS, MOCK_POLICY_LOCKED, mockPolicyDefaults } from "./policy.ts";
@@ -80,7 +80,7 @@ const BUILTIN_RUNBOOKS = [
 	},
 	{
 		name: "jeffi-setup",
-		description: "How to configure and extend Jeffi itself: Assist voice, Household roles, notifications, sign-in, Models, SSH hosts, Vault, MCP, Observability and Remote Browser.",
+		description: "How to configure and extend Jeffi itself: voice for room speakers, Household roles, notifications, sign-in, Models, SSH hosts, Vault, MCP, Observability and Remote Browser.",
 		text: "---\nname: jeffi-setup\ndescription: How to configure and extend Jeffi itself.\n---\n\nOpen Settings and follow the section for what you want to set up.\n",
 	},
 	{
@@ -197,6 +197,8 @@ export class MockSettings {
 		this.views.set("diagnostics", { section: "diagnostics", revision: 0, values: json({}), secrets: { token: { set: false }, password: { set: false } } });
 		this.views.set("ha", mockHaView());
 		this.views.set("household", mockHouseholdView());
+		this.views.set("voice", mockVoiceView());
+		this.views.set("mqtt", mockMqttView());
 	}
 
 	get(section: RpcSettingsSectionId): SettingsView | undefined {
@@ -353,8 +355,11 @@ export class MockSettings {
 				break;
 			}
 			case "ha":
-			case "household": {
-				const next = id === "ha" ? saveHaMock(view, frame) : saveHouseholdMock(view, frame);
+			case "household":
+			case "voice":
+			case "mqtt": {
+				const save = { ha: saveHaMock, household: saveHouseholdMock, voice: saveVoiceMock, mqtt: saveMqttMock }[id];
+				const next = save(view, frame);
 				if (typeof next === "string") return void nack(next);
 				this.views.set(id, next);
 				break;

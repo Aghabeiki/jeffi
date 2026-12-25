@@ -7,6 +7,10 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { TargetTier } from "@jeffi/shared/protocol";
 
+/** Where room speakers' sentences arrive inside the app. Fixed for good: Home Assistant never follows a new address. */
+const VOICE_PORT = 7423;
+/** The address Home Assistant's own connections come from on the app network. */
+const VOICE_PEER = "172.30.32.1";
 
 export interface HostConfig {
 	name: string;
@@ -50,6 +54,10 @@ export interface LoadedConfig {
 		ingressPort?: number;
 		/** The only address the Ingress listener believes: the Supervisor ($INGRESS_PEER, default 172.30.32.2). */
 		ingressPeer: string;
+		/** The Wyoming listener for voice (src/ha/wyoming.ts): 7423 inside an add-on; absent elsewhere. */
+		voicePort?: number;
+		/** The only address it answers: Home Assistant. */
+		voicePeer: string;
 	};
 	/** $SUPERVISOR_TOKEN: set inside a Home Assistant add-on. */
 	supervisorToken?: string;
@@ -86,7 +94,7 @@ export function loadConfig(dirs: { dataDir: string } = resolveDirs(), env: NodeJ
 	const ingressPort = env.INGRESS_PORT?.trim() ? parsePort(env.INGRESS_PORT.trim(), "INGRESS_PORT") : supervisorToken === undefined ? undefined : 7422;
 	return {
 		dataDir: dirs.dataDir,
-		server: { bind, port, ...(ingressPort === undefined ? {} : { ingressPort }), ingressPeer: env.INGRESS_PEER?.trim() || "172.30.32.2" },
+		server: { bind, port, ...(ingressPort === undefined ? {} : { ingressPort }), ingressPeer: env.INGRESS_PEER?.trim() || "172.30.32.2", ...(supervisorToken === undefined ? {} : { voicePort: VOICE_PORT }), voicePeer: VOICE_PEER },
 		...(supervisorToken === undefined ? {} : { supervisorToken }),
 		hosts,
 	};
