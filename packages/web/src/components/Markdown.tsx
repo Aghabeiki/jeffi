@@ -3,10 +3,11 @@
  * is deliberately not used, and HTML in the source is shown as literal text). Links open in
  * a new tab without referrer; only http(s)/mailto URLs survive.
  */
-import { isValidElement, memo, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { isValidElement, memo, type ReactNode, useEffect, useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { copyText } from "../lib/clipboard.ts";
+import { markdownTable } from "../lib/format.ts";
 
 interface MdNode {
 	type: string;
@@ -52,38 +53,56 @@ function extractLang(node: ReactNode): string {
 	return "";
 }
 
-function CodeBlock({ children }: { children?: ReactNode }) {
+/** A block of an answer with a bar on top: what it is, and a button that copies it. */
+function CopyFrame({ what, label, className = "", copy, children }: { what: string; label: string; className?: string; copy: () => Promise<boolean>; children: ReactNode }) {
 	const [copied, setCopied] = useState(false);
 	const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	useEffect(() => () => {
 		if (timerRef.current) clearTimeout(timerRef.current);
 	}, []);
-	const raw = extractText(children).replace(/\n$/, "");
-	const lang = extractLang(children);
-	const onCopy = useCallback(() => {
-		void copyText(raw).then((ok) => {
+	const onCopy = () => {
+		void copy().then((ok) => {
 			if (!ok) return;
 			setCopied(true);
 			if (timerRef.current) clearTimeout(timerRef.current);
 			timerRef.current = setTimeout(() => setCopied(false), 1800);
 		});
-	}, [raw]);
+	};
 	return (
-		<div className="md-codeblock">
-			<div className="md-codebar">
-				<span className="md-codelang">{lang}</span>
-				<button
-					type="button"
-					className={`md-copy${copied ? " copied" : ""}`}
-					onClick={onCopy}
-					aria-label={copied ? "Copied code" : "Copy code"}
-					data-testid="code-copy"
-				>
+		<div className={`md-frame ${className}`}>
+			<div className="md-bar">
+				<span className="md-label">{label}</span>
+				<button type="button" className={`md-copy${copied ? " copied" : ""}`} onClick={onCopy} aria-label={copied ? `Copied ${what}` : `Copy ${what}`} data-testid={`${what}-copy`}>
 					{copied ? "✓ Copied" : "Copy"}
 				</button>
 			</div>
-			<pre className="md-pre">{children}</pre>
+			{children}
 		</div>
+	);
+}
+
+function CodeBlock({ children }: { children?: ReactNode }) {
+	return (
+		<CopyFrame what="code" label={extractLang(children)} copy={() => copyText(extractText(children).replace(/\n$/, ""))}>
+			<pre className="md-pre">{children}</pre>
+		</CopyFrame>
+	);
+}
+
+/** Copies as a Markdown table, and as a real one for a document or a spreadsheet. */
+function Table({ children }: { children?: ReactNode }) {
+	const ref = useRef<HTMLTableElement>(null);
+	const copy = async () => {
+		const table = ref.current;
+		if (!table) return false;
+		return copyText(markdownTable([...table.rows].map((r) => [...r.cells].map((c) => c.textContent))), table.outerHTML);
+	};
+	return (
+		<CopyFrame what="table" label="table" className="md-frame-table" copy={copy}>
+			<div className="md-table-wrap">
+				<table ref={ref}>{children}</table>
+			</div>
+		</CopyFrame>
 	);
 }
 
@@ -97,11 +116,7 @@ const components: Components = {
 			<span>{children}</span>
 		),
 	img: ({ alt }) => <span>[image{alt ? `: ${alt}` : ""}]</span>,
-	table: ({ children }) => (
-		<div className="md-table-wrap">
-			<table>{children}</table>
-		</div>
-	),
+	table: ({ children }) => <Table>{children}</Table>,
 	pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
 	input: ({ checked }) => <span>{checked ? "[x]" : "[ ]"}</span>,
 };

@@ -4,9 +4,14 @@
  * reading has no fallback, so `readClipboardText` answers "" and the caller shows a paste box.
  */
 
-/** Copy `text`; true when the browser allowed it. */
-export async function copyText(text: string): Promise<boolean> {
+/** Copy `text`, with `html` as its rich form for programs that take one; true when the browser allowed it. */
+export async function copyText(text: string, html?: string): Promise<boolean> {
 	try {
+		if (html !== undefined && typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+			const blob = (type: string, data: string) => ({ [type]: new Blob([data], { type }) });
+			await navigator.clipboard.write([new ClipboardItem({ ...blob("text/plain", text), ...blob("text/html", html) })]);
+			return true;
+		}
 		if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
 			await navigator.clipboard.writeText(text);
 			return true;
@@ -24,6 +29,12 @@ export async function copyText(text: string): Promise<boolean> {
 	document.body.appendChild(area);
 	area.select();
 	area.setSelectionRange(0, text.length);
+	const both = (e: ClipboardEvent) => {
+		e.clipboardData?.setData("text/plain", text);
+		e.clipboardData?.setData("text/html", html ?? "");
+		e.preventDefault();
+	};
+	if (html !== undefined) area.addEventListener("copy", both);
 	let ok = false;
 	try {
 		ok = document.execCommand("copy");

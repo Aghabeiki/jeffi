@@ -6,7 +6,7 @@ import { HostKeyChangedError } from "@earendil-works/pi-env";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PlainShellEnv } from "../src/hosts/plain-shell.ts";
 import { basicShell } from "../src/hosts/platform.ts";
-import { removeDir, tempDir } from "./helpers.ts";
+import { removeDir, tempDir, waitFor } from "./helpers.ts";
 
 /** The "remote" command line, run with bash: the runner needs `read -t`, which a `/bin/sh` here may not have. */
 const REMOTE = "for last; do :; done\nlast=${last//\\/bin\\/sh/bash}";
@@ -81,7 +81,8 @@ describe("PlainShellEnv", () => {
 			const { result } = await running;
 			expect(result.ok ? "ok" : result.error.code).toBe(how);
 			const pid = Number(await readFile(pidFile, "utf8"));
-			expect(await runs(pid)).toBe(false);
+			// Killed is not yet gone: the kernel takes a moment, longer on a busy machine.
+			await waitFor(async () => !(await runs(pid)), 500, "the killed child to be gone");
 		}
 	});
 

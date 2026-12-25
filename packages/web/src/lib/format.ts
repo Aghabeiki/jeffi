@@ -101,3 +101,10 @@ export function countLines(text: string): number {
 	if (text.endsWith("\n")) n--;
 	return n;
 }
+
+/** Rows of cells (the first is the head) as a Markdown table. */
+export function markdownTable(rows: string[][]): string {
+	const row = (cells: string[]) => `| ${cells.map((c) => c.trim().replace(/\s+/g, " ").replaceAll("|", "\\|")).join(" | ")} |`;
+	const [head = [], ...body] = rows;
+	return [row(head), `|${" --- |".repeat(head.length)}`, ...body.map(row)].join("\n");
+}
