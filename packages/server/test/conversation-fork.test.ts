@@ -6,13 +6,14 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ServerFrame } from "@jeffi/shared/protocol";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import type { UserMessage } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { AgentDoc, type ConversationId, type EntryDraft, type EntryId, InboxDoc, LiveDoc } from "@earendil-works/pi-durable";
 import { afterEach, describe, expect, it } from "vitest";
 import type { App } from "../src/app.ts";
-import { AttachmentStaging } from "../src/api/attachments.ts";
+import { AttachmentStaging, fileAt } from "../src/api/attachments.ts";
 import { copyConversation } from "../src/api/conversation-fork.ts";
-import { USER_ENTRY_KIND } from "../src/api/mapping.ts";
+import { CallIndex, entriesToItems, textOf, USER_ENTRY_KIND } from "../src/api/mapping.ts";
 import { ConversationMetaDoc } from "../src/harness/docs.ts";
 import { bootBrain, itemsOf, realGuard } from "./brain-helpers.ts";
 import { removeDir, sessionCookie, TestClient, tempDir, waitFor } from "./helpers.ts";
@@ -199,6 +200,54 @@ describe("fork", () => {
 		const copy = await fork(robin.client, family);
 		expect(await metaOf(copy)).toMatchObject({ ownerUserId: robin.userId, visibility: "household" });
 		expect(await refusal(robin.client, { type: "continue", conversationId: copy })).toBe("someone else's turn is currently running in this shared chat");
+	});
+
+	it("continues a household chat in private: the person's own chat, with other people's messages as background", async () => {
+		const a = await start();
+		const robin = await member("robin");
+		const ben = await member("ben");
+		const family = await newChat(a, "household");
+		await say(a, family, "say porch");
+		await say(robin.client, family, "say kitchen");
+		await append(family, { kind: "pi.compaction", head: "self", data: { reason: "manual" }, model: [{ role: "user", content: "summary so far", timestamp: 4 }] });
+		await append(family, { kind: "pi.reset", head: "self", model: [{ role: "user", content: "go on with the porch", timestamp: 5 }] });
+		const file = { kind: "text", name: "n.txt", size: 5, block: 1 };
+		await append(family, { kind: USER_ENTRY_KIND, data: { source: "owner", userId: robin.userId, attachments: [file] }, model: [{ role: "user", content: [{ type: "text", text: "read this" }, { type: "text", text: "<f>\nhello\n</f>" }], timestamp: 5 }] });
+		const before = await entriesOf(family);
+
+		const { conversationId: copy } = await ok(a, { type: "conversation_fork", conversationId: family, private: true });
+		const admin = (await metaOf(family))!.ownerUserId;
+		expect(await metaOf(copy)).toMatchObject({ ownerUserId: admin, visibility: "private", title: "Plans (private)" });
+		expect(await entriesOf(family)).toEqual(before);
+		for (const other of [robin, ben]) expect(await refusal(other.client, { type: "subscribe", conversationId: copy })).toBe(`unknown conversation ${copy}`);
+
+		// The model reads a note before what is not the owner's, and nothing before the owner's own.
+		const heard = (await entriesOf(copy)).flatMap((e) => (e.model?.[0]?.role === "user" ? [textOf(e.model[0].content)] : []));
+		expect(heard[0]).toBe("say porch");
+		expect(heard[1]).toMatch(/^\[Background: "robin" wrote this whole message .*\]\n\nsay kitchen$/);
+		expect(heard[2]).toMatch(/^\[Background: this whole message comes from .*\]\n\nsummary so far$/);
+		expect(heard[3]).toMatch(/^\[Background: this whole message comes from .*\]\n\ngo on with the porch$/);
+		expect(heard[4]).toMatch(/^\[Background: "robin" .*\]\n\nread this<f>/);
+		// The screen shows what was typed, by whom, and the file still opens; a copy of the copy keeps all of it.
+		for (const id of [copy, await fork(a, copy)]) {
+			const entries = await entriesOf(id);
+			const all = entriesToItems(entries, new CallIndex(), app!.runtime.guard);
+			expect(all.find((i) => i.type === "notice" && i.code === "reset")).toMatchObject({ text: "Context reset. Handoff: go on with the porch" });
+			const items = all.filter((i) => i.type === "user");
+			expect(items.map((i) => [i.text, i.author?.name])).toEqual([["say porch", undefined], ["say kitchen", "robin"], ["read this", "robin"]]);
+			const withFile = entries.at(-1)!;
+			expect(fileAt((withFile.model![0] as UserMessage).content, withFile.data, 0)!.bytes.toString()).toBe("hello");
+		}
+
+		// A member's private copy stays in member mode; a private chat has no private copy.
+		const { conversationId: theirs } = await ok(robin.client, { type: "conversation_fork", conversationId: family, private: true });
+		expect(await metaOf(theirs)).toMatchObject({ ownerUserId: robin.userId, visibility: "private" });
+		const tools = async (id: string) => (await app!.runtime.harness.snapshot(AgentDoc, Number(id) as ConversationId, BACKGROUND_CONTEXT))!.tools;
+		expect(await tools(copy)).toBeUndefined();
+		expect(await tools(theirs)).not.toContain("bash");
+		expect(await refusal(a, { type: "conversation_fork", conversationId: copy, private: true })).toBe("This chat is private already.");
+		// Robin's message is the newest in the copy: the admin can't have it answered as if it were their own.
+		expect(await refusal(a, { type: "continue", conversationId: copy })).toMatch(/someone else's turn/);
 	});
 
 	it("keeps the source's own model, also after a restart", async () => {

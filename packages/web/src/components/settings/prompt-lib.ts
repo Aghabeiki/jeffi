@@ -72,6 +72,12 @@ export function copyBlocked(status: ConversationSummary["status"]): string | und
 	return undefined;
 }
 
+/** What "Continue in private" does, said in the menu before it happens. */
+export const privateCopyHint = (role: string | null | undefined): string =>
+	role === "admin"
+		? "Makes a copy that only you and other admins can open. The agent has all its admin tools there."
+		: "Makes a copy that only you and the admins can open. MCP servers shared with the household don't work there.";
+
 /** Rewind is offered on one's own typed messages: a household message names its author, any other chat belongs to one person. */
 export function mayRewind(c: ConversationSummary, item: UserItem, userId: number | undefined): boolean {
 	if (item.source !== "owner" || !mayCopy(c)) return false;
@@ -87,7 +93,7 @@ export function convRowMenu(
 	rootId: string | undefined,
 	actor: { role?: string | null; userId?: number; allowedAreas?: readonly string[] },
 	pinnedPrimary = false,
-): { rename: boolean; fork: boolean; archive: boolean; restore: boolean; remove: boolean; mayShare: boolean; lock: boolean } {
+): { rename: boolean; fork: boolean; goPrivate: boolean; archive: boolean; restore: boolean; remove: boolean; mayShare: boolean; lock: boolean } {
 	const fork = mayCopy(c);
 	const actions = conversationActions(c, rootId);
 	const isPrimaryChat = pinnedPrimary || c.isPrimary === true || c.id === rootId;
@@ -95,12 +101,13 @@ export function convRowMenu(
 	const owns = actor.userId !== undefined && c.ownerUserId === actor.userId;
 	const mayHousehold = isAdmin || (actor.role === "member" && (actor.allowedAreas?.length ?? 0) === 0);
 	if (isPrimaryChat) {
-		return { rename: actions.rename && isAdmin, fork, archive: false, restore: false, remove: false, mayShare: false, lock: false };
+		return { rename: actions.rename && isAdmin, fork, goPrivate: false, archive: false, restore: false, remove: false, mayShare: false, lock: false };
 	}
 	const household = c.visibility === "household";
 	return {
 		rename: actions.rename && (isAdmin || owns),
 		fork,
+		goPrivate: fork && household,
 		archive: actions.archive && (isAdmin || owns),
 		restore: actions.restore && (isAdmin || owns),
 		remove: actions.remove && c.locked !== true && (isAdmin || (owns && !household)),

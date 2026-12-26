@@ -1,7 +1,7 @@
 import type { ConversationSummary, UserItem } from "@jeffi/shared/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { Controller } from "../state/controller.ts";
-import { convRowMenu, copyBlocked, mayRewind, rewindFailed } from "./settings/prompt-lib.ts";
+import { convRowMenu, copyBlocked, mayRewind, privateCopyHint, rewindFailed } from "./settings/prompt-lib.ts";
 
 const chat = (more: Partial<ConversationSummary> = {}): ConversationSummary => ({ id: "7", kind: "chat", title: "Evening lights", status: "idle", updatedAt: 1, ownerUserId: 2, ...more });
 const typed: UserItem = { type: "user", id: "40", at: 1, text: "turn off the kitchen", source: "owner" };
@@ -20,6 +20,15 @@ describe("Fork in the row menu", () => {
 	it("is not offered for a voice or a sub-agent chat", () => {
 		expect(fork(chat({ voice: true }), "admin")).toBe(false);
 		expect(fork(chat({ kind: "subagent", parentId: "1" }), "admin")).toBe(false);
+	});
+
+	it("continues only a household chat in private, and says before it what changes", () => {
+		const goPrivate = (c: ConversationSummary, role = "member") => convRowMenu(c, "1", { role, userId: 2 }).goPrivate;
+		expect(goPrivate(chat({ ownerUserId: 1, visibility: "household" }))).toBe(true);
+		expect(goPrivate(chat())).toBe(false);
+		expect(goPrivate(chat({ id: "1" }), "admin")).toBe(false);
+		expect(privateCopyHint("admin")).toContain("admin tools");
+		expect(privateCopyHint("member")).toContain("MCP servers shared with the household don't work");
 	});
 
 	it("waits, with its reason, while the chat runs or waits for an approval", () => {
@@ -72,9 +81,15 @@ describe("Controller.conversationCopy", () => {
 		expect(ctl.state.applets.prefill).toBeUndefined();
 	});
 
+	it("asks for the private copy", async () => {
+		const { ctl, request } = answering({ ok: true, data: { conversationId: "9" } });
+		await ctl.conversationCopy("7", { private: true });
+		expect(request).toHaveBeenCalledWith({ type: "conversation_fork", conversationId: "7", private: true }, 60_000);
+	});
+
 	it("rewinds, and puts the message into the copy's input", async () => {
 		const { ctl, request } = answering({ ok: true, data: { conversationId: "9", text: "turn off the kitchen" } });
-		await ctl.conversationCopy("7", "40");
+		await ctl.conversationCopy("7", { entryId: "40" });
 		expect(request).toHaveBeenCalledWith({ type: "conversation_rewind", conversationId: "7", entryId: "40" }, 60_000);
 		expect(ctl.state.currentId).toBe("9");
 		expect(ctl.state.applets.prefill).toEqual({ conversationId: "9", text: "turn off the kitchen" });
@@ -84,13 +99,13 @@ describe("Controller.conversationCopy", () => {
 		const picture = { id: "u1", kind: "image", name: "p.png", size: 1 };
 		const notes = { id: "u2", kind: "text", name: "n.txt", size: 1 };
 		const { ctl } = answering({ ok: true, data: { conversationId: "9", text: "look", attachments: [picture, notes] } });
-		await ctl.conversationCopy("7", "40");
+		await ctl.conversationCopy("7", { entryId: "40" });
 		expect(ctl.state.applets.prefill?.attachments).toEqual([{ ...picture, preview: "/api/attachments/7/40/0" }, notes]);
 	});
 
 	it("stays where it is when the server refuses", async () => {
 		const { ctl } = answering({ ok: false, error: "no" });
-		expect(await ctl.conversationCopy("7", "40")).toEqual({ ok: false, error: "no" });
+		expect(await ctl.conversationCopy("7", { entryId: "40" })).toEqual({ ok: false, error: "no" });
 		expect(ctl.state.currentId).toBe("7");
 	});
 });

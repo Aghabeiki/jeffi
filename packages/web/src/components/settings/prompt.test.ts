@@ -107,6 +107,7 @@ describe("archive and rename in the sidebar", () => {
 		expect(convRowMenu(memberHome, "1", { role: "admin", userId: 1 }, false)).toEqual({
 			rename: true,
 			fork: true,
+			goPrivate: false,
 			archive: false,
 			restore: false,
 			remove: false,
@@ -116,6 +117,7 @@ describe("archive and rename in the sidebar", () => {
 		expect(convRowMenu(memberHome, "12", { role: "member", userId: 2 }, true)).toEqual({
 			rename: false,
 			fork: true,
+			goPrivate: false,
 			archive: false,
 			restore: false,
 			remove: false,
@@ -126,6 +128,7 @@ describe("archive and rename in the sidebar", () => {
 		expect(convRowMenu(conv("14", { ownerUserId: 2, visibility: "private" }), "1", { role: "admin", userId: 1 }, false)).toEqual({
 			rename: true,
 			fork: true,
+			goPrivate: false,
 			archive: true,
 			restore: false,
 			remove: true,

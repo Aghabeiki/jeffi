@@ -23,7 +23,7 @@ import type { AssistantMessage, Message, ToolResultMessage, UserMessage } from "
 import type { ConversationView, EntryRecord, InboxState, LiveState, UsageState } from "@earendil-works/pi-durable";
 import { calculateContextTokens, estimateMessageTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { speakerName } from "../auth/household.ts";
-import { attachmentsOf, typedContent } from "./attachments.ts";
+import { attachmentsOf, backgroundOf, typedContent } from "./attachments.ts";
 import { redactJson } from "../guard/redact.ts";
 import { maskVaultArguments } from "../vault/mask.ts";
 import type { Guard } from "../guard/types.ts";
@@ -102,6 +102,9 @@ export function entryToItem(entry: EntryRecord, calls: CallIndex, guard: Guard, 
 			if (typeof data?.requestId === "string") item.requestId = data.requestId;
 			// A person's own message in a household chat (not Assist or a sub-agent: they carry another `source`).
 			if (authors !== undefined && item.source === "owner" && typeof data?.userId === "number") item.author = authors(data.userId);
+			// Someone else's message in a private copy of a household chat keeps its name.
+			const from = backgroundOf(data)?.from;
+			if (from !== undefined && typeof data?.userId === "number") item.author = { userId: data.userId, name: from };
 			return item;
 		}
 		case "pi.assistant": {
@@ -121,7 +124,7 @@ export function entryToItem(entry: EntryRecord, calls: CallIndex, guard: Guard, 
 		case "pi.reset": {
 			const fold = episodeFoldItem(id, entry.data, guard);
 			if (fold !== undefined) return fold;
-			const handoff = message?.role === "user" ? textOf(message.content) : undefined;
+			const handoff = message?.role === "user" ? textOf(typedContent(message.content, entry.data)) : undefined;
 			return { type: "notice", id, at, level: "info", code: "reset", text: handoff ? `Context reset. Handoff: ${handoff}` : "Context reset." };
 		}
 		case "pi.compaction":

@@ -15,7 +15,7 @@ import { DeleteChatDialog } from "./DeleteChats.tsx";
 import { FingerprintList, Mark, StatusDot, TierBadge } from "./bits.tsx";
 import { LiveMark } from "./LiveMark.tsx";
 import { useChecklist } from "./GetStarted.tsx";
-import { convRowMenu, copyBlocked, splitConversations } from "./settings/prompt-lib.ts";
+import { convRowMenu, copyBlocked, privateCopyHint, splitConversations } from "./settings/prompt-lib.ts";
 import { useShell } from "./shell-context.ts";
 
 const STATUS_LABEL: Record<ConversationSummary["status"], string> = {
@@ -96,14 +96,14 @@ function ConvLink({ c, current, depth, now, onPick, onNavigate, rootId, primary 
 		return r.ok;
 	};
 
-	const fork = async () => {
+	const fork = async (options?: { private: true }) => {
 		setMenu(false);
 		setError(null);
 		// The item goes with the menu: the row's menu button keeps the keyboard's place.
 		rowRef.current?.querySelector<HTMLElement>(".conv-menu-btn")?.focus();
-		const r = await ctl.conversationCopy(c.id);
+		const r = await ctl.conversationCopy(c.id, options);
 		if (r.ok) onNavigate();
-		else setError(`Could not fork this chat: ${r.error}`);
+		else setError(`Could not copy this chat: ${r.error}`);
 	};
 
 	return (
@@ -206,6 +206,12 @@ function ConvLink({ c, current, depth, now, onPick, onNavigate, rootId, primary 
 							<button type="button" role="menuitem" aria-disabled={blocked !== undefined} onClick={() => blocked === undefined && void fork()} data-testid={`conv-fork-${c.id}`}>
 								Fork
 								{blocked !== undefined && <span className="conv-menu-why">{blocked}</span>}
+							</button>
+						)}
+						{menuActions.goPrivate && !emptyCurrent && (
+							<button type="button" role="menuitem" aria-disabled={blocked !== undefined} onClick={() => blocked === undefined && void fork({ private: true })} data-testid={`conv-private-${c.id}`}>
+								Continue in private
+								<span className="conv-menu-why">{blocked ?? privateCopyHint(auth.role)}</span>
 							</button>
 						)}
 						{/* Visibility is chosen before the first message: who has already read a chat cannot be undone. */}

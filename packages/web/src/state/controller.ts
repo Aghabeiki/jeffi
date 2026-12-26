@@ -509,11 +509,11 @@ export class Controller {
 	}
 
 	/**
-	 * Fork a chat, or (`entryId`: a typed message) rewind to just before it, and open the copy. A rewound message waits
-	 * in the copy's input; it is not sent.
+	 * Fork a chat (`private`: a household one, into a private chat of one's own), or (`entryId`: a typed message) rewind
+	 * to just before it, and open the copy. A rewound message waits in the copy's input; it is not sent.
 	 */
-	async conversationCopy(conversationId: string, entryId?: string): Promise<AckOf<"conversation_fork" | "conversation_rewind">> {
-		const r = await this.client.request(entryId === undefined ? { type: "conversation_fork", conversationId } : { type: "conversation_rewind", conversationId, entryId }, 60_000);
+	async conversationCopy(conversationId: string, { entryId, ...fork }: { entryId?: string; private?: true } = {}): Promise<AckOf<"conversation_fork" | "conversation_rewind">> {
+		const r = await this.client.request(entryId === undefined ? { type: "conversation_fork", conversationId, ...fork } : { type: "conversation_rewind", conversationId, entryId }, 60_000);
 		if (!r.ok || typeof r.data?.conversationId !== "string") return r;
 		this.select(r.data.conversationId);
 		if ("text" in r.data) {

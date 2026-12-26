@@ -18,7 +18,7 @@ export function RewindDialog({ item, conversationId, onClose }: { item: UserItem
 	const confirm = async () => {
 		setBusy(true);
 		setError(null);
-		const r = await ctl.conversationCopy(conversationId, item.id);
+		const r = await ctl.conversationCopy(conversationId, { entryId: item.id });
 		setBusy(false);
 		if (!r.ok) return setError(rewindFailed(r.error));
 		onClose();

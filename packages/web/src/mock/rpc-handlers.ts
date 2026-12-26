@@ -330,12 +330,15 @@ export function receiveFrame(server: MockServer, sock: MockSocket, frame: Client
 			if (c.summary.kind !== "chat" || c.summary.voice) return void nack("Voice and sub-agent chats can't be forked or rewound.");
 			if (c.live.status === "running" || c.live.status === "waiting_approval") return void nack("This chat is busy: let the turn, its approvals and queued messages finish first.");
 			if (server.opts.seed === "copy-fails") return void nack("the disk is full");
+			const goesPrivate = frame.type === "conversation_fork" && frame.private === true;
+			if (goesPrivate && c.summary.visibility !== "household") return void nack("This chat is private already.");
+			const me = server.opts.userId ?? 1;
 			const cut = frame.type === "conversation_rewind" ? c.items.findIndex((i) => i.id === frame.entryId) : c.items.length;
 			const at = c.items[cut];
 			if (frame.type === "conversation_rewind" && at?.type !== "user") return void nack("A chat can only be rewound to a message a person typed.");
 			const id = `chat-${nextId()}`;
-			const summary: ConversationSummary = { ...c.summary, id, title: `${c.summary.title} (copy)`, isPrimary: undefined, locked: undefined, updatedAt: Date.now() };
-			server.addConv({ summary, items: c.items.slice(0, cut), live: { ...emptyMockLive(), contextUsed: c.live.contextUsed } });
+			const summary: ConversationSummary = { ...c.summary, id, title: `${c.summary.title} (${goesPrivate ? "private" : "copy"})`, isPrimary: undefined, locked: undefined, updatedAt: Date.now(), ...(goesPrivate ? { visibility: "private" as const, ownerUserId: me } : {}) };
+			server.addConv({ summary, items: c.items.slice(0, cut).map((i) => (goesPrivate && i.type === "user" && i.author?.userId === me ? { ...i, author: undefined } : i)), live: { ...emptyMockLive(), contextUsed: c.live.contextUsed } });
 			server.order = [id, ...server.order.filter((x) => x !== id)];
 			server.pushConversations();
 			return void ack({ conversationId: id, ...(at?.type === "user" ? { text: at.text } : {}) });
