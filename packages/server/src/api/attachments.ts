@@ -110,10 +110,27 @@ export function attachmentsOf(data: unknown): Attachment[] {
 	return storedIn(data).map(({ block: _block, ...about }) => about);
 }
 
-/** A stored message's content without its files: what the person typed. */
+/** In a private copy of a household chat: this message is not the owner's. Its first block is a note that tells the model so. */
+export type Background = { /** Who wrote it (absent: a summary or a handoff). */ from?: string };
+
+export function backgroundOf(data: unknown): Background | undefined {
+	return (data as { background?: Background } | null | undefined)?.background;
+}
+
+/** `content` and `data` of a stored message with `note` in front of it, which `typedContent` leaves out again. */
+export function asBackground(content: string | readonly Block[], data: unknown, note: string, background: Background): { content: Block[]; data: Record<string, unknown> } {
+	const attachments = storedIn(data).map((a) => ({ ...a, block: a.block + 1 }));
+	return {
+		content: [{ type: "text", text: `${note}\n\n` }, ...(typeof content === "string" ? [{ type: "text" as const, text: content }] : content)],
+		data: { ...(data as Record<string, unknown> | undefined), ...(attachments.length === 0 ? {} : { attachments }), background },
+	};
+}
+
+/** A stored message's content without its files and its background note: what the person typed. */
 export function typedContent(content: string | readonly Block[], data: unknown): string | readonly Block[] {
-	const files = new Set(storedIn(data).map((a) => a.block));
-	return typeof content === "string" || files.size === 0 ? content : content.filter((_, i) => !files.has(i));
+	const hidden = new Set(storedIn(data).map((a) => a.block));
+	if (backgroundOf(data) !== undefined) hidden.add(0);
+	return typeof content === "string" || hidden.size === 0 ? content : content.filter((_, i) => !hidden.has(i));
 }
 
 /** The file at `index` of a stored message, read out of it again. */

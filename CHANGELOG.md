@@ -2,6 +2,11 @@
 
 Versions are `major.minor.patch`: a patch fixes, a minor adds, a major needs you to do something.
 
+## 2.2.0
+
+- **Continue in private** in the ⋯ menu of a household chat makes a private copy for you to go on in. The household chat
+  stays as it is. Messages other people wrote keep their name, and the agent treats them as background, not as requests.
+
 ## 2.1.0
 
 - A tool's output now takes at most a few rows in the chat, also when it is one very long line. Click to see all of it;

@@ -5,7 +5,8 @@
 import type { UploadedAttachment } from "./attachments-protocol.ts";
 
 export type ForkClientFrame =
-	| { type: "conversation_fork"; reqId?: string; conversationId: string }
+	/** `private`: only of a household chat: the copy is the asking person's own private chat, other people's messages in it are background. */
+	| { type: "conversation_fork"; reqId?: string; conversationId: string; private?: true }
 	/** `entryId`: the id of a person's message item. */
 	| { type: "conversation_rewind"; reqId?: string; conversationId: string; entryId: string };
 

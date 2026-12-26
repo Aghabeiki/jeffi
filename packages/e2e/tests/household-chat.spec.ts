@@ -34,6 +34,19 @@ test("two people in one household chat: both names show above every message, on 
 		await expect(rows.nth(1).locator(".user-author")).toHaveText("Robin");
 		await expect(rows.nth(1).locator(".prompt-text")).toHaveText("and the porch light");
 	}
+
+	// The owner goes on in private: the names stay, the agent hears whose message was not the owner's, Robin's list has no copy.
+	const row = app.locator("aside.sidebar .conv-row", { hasText: "Household" });
+	await row.locator(".conv-menu-btn").click();
+	await app.getByRole("menuitem", { name: /Continue in private/ }).click();
+	await expect(app.locator("aside.sidebar .conv.current")).toContainText("(private)");
+	await expect(app.locator(".row-user")).toHaveCount(2);
+	await expect(app.locator(".row-user .user-author")).toHaveText(["Robin"]);
+	await expect(app.locator(".row-user .prompt-text").nth(1)).toHaveText("and the porch light");
+	await send(app, "good night");
+	await expect(assistant(app, /You said: “good night”/)).toBeVisible({ timeout: 30_000 });
+	await expect(page.locator("aside.sidebar").getByText("(private)")).toHaveCount(0);
+	await expect(page.locator(".row-user")).toHaveCount(2);
 	await context.close();
 });
 

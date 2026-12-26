@@ -361,6 +361,11 @@ else gets a markdown answer. Without the env flag the scripted model does not ex
   into the new chat's input, not sent; the original stays as it is. Neither undoes what the agent already did. A copy
   keeps the chat's own model, but not its standing approvals. A chat that is running, compacting, waiting for an approval
   or has queued messages has to finish first; voice and sub-agent chats can't be copied.
+- **Continue in private.** In the same menu of a household chat: makes a copy that is your own private chat. The household
+  chat stays as it is for everyone else, and what they already read stays read. Only you and the admins can open the copy.
+  It has the tools of your private chats: an admin's agent can use servers and draft applets there, a member's loses the
+  MCP servers shared with household chats. Messages other people wrote keep their name, and the agent is told that they
+  are background, not requests from you; approvals work as everywhere. A private chat with messages can't be shared.
 - **Attachments.** The paperclip, paste, or a drop on a desktop adds up to 5 files to a message: photos and screenshots
   (PNG, JPEG, WebP, a GIF's first frame) and text files (up to 256 KB each, 512 KB together). PDF, office files and
   archives are refused. A sent picture opens as large as the window allows, with Save and Close. The browser shrinks a photo to 1568 pixels on its longest side, which leaves its EXIF data
