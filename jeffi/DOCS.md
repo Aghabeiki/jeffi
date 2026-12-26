@@ -47,8 +47,8 @@ Jeffi restarts, and everyone signs in again.
   **Sign in with Home Assistant** (IndieAuth/OAuth2 with PKCE). A local **break-glass admin** account always works.
 - **Household roles** (Settings → Household): **Admin** (everything, including the homelab), **Member** (the home,
   within their rooms) and **Restricted** (only the rooms and domains an admin granted; locks and automations are
-  separate switches). Chats are **Private** by default; **+ Household** starts a chat everyone can open, and its
-  owner can switch it back to private from the chat's `⋯` menu.
+  separate switches). Chats are **Private** by default; **+ Household** starts a chat everyone can open. Once it
+  has messages it stays shared; **Continue in private** in its `⋯` menu makes a private copy to go on in.
 - **Six native Home Assistant tools:** `ha_entities`, `ha_history`, `ha_trace`, `ha_control`, `ha_camera_snapshot`
   and `ha_config`. Every `ha_config` change records the state before it, shows a diff, and offers a one-tap
   **Undo** in the chat card.

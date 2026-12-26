@@ -40,6 +40,8 @@ open the port to the internet.
 Jeffi is new, and AI gets things wrong. Read what it asks before you tap yes, and keep backups.
 [Privacy and safety](docs/SAFETY.md) says what is stored, what is sent to the AI model, and what Jeffi can't protect you from.
 
+Most of Jeffi's code and documentation was written by AI tools, directed and tested by its maintainer.
+
 It isn't an official Home Assistant project.
 
 [Everything it can do](docs/REFERENCE.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) ·
