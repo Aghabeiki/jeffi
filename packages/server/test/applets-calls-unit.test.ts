@@ -4,8 +4,10 @@ import { APPLET_FRAME_TYPES } from "@jeffi/shared/protocol";
 import { describe, expect, it } from "vitest";
 import { MEMBER_FRAMES } from "../src/api/frames.ts";
 import { handleAppletFrame, isAppletFrame } from "../src/applets/api.ts";
+import { shortened } from "../src/applets/record.ts";
 import type { AppletResult } from "../src/applets/runner.ts";
 import { createAppletTools } from "../src/applets/tools.ts";
+import { redactText } from "../src/guard/redact.ts";
 import type { Actor } from "../src/auth/store.ts";
 import { appletRig, heldLimit } from "./applets-rig.ts";
 import { ADMIN, content, SAM, serviceRig } from "./applets-service-rig.ts";
@@ -178,6 +180,90 @@ function rigWithTools(options: Parameters<typeof serviceRig>[0] = {}) {
 	};
 	return { ...rig, chat, send, audit, started, idle };
 }
+
+describe("a text that is cut for the record", () => {
+	const S = "Zq7Hunter2Pw";
+	const filler = (chars: number) => "word ".repeat(chars / 5);
+	/** Texts whose whole says that `S` is a secret, at places a cut could take the sign. */
+	const CONSTRUCTS = [
+		`<password>${S}${filler(6000)}</password>`,
+		`- value: ${S}\n  name: DB_PASSWORD`,
+		`{"value":"${S}${filler(6000)}","name":"DB_PASSWORD"}`,
+		`echo ${S} | sudo ${"-n ".repeat(1500)}-S apt update`,
+		`https://bob:${S.repeat(900)}@h.example/`,
+	];
+
+	it("shows nothing that the whole text hides", () => {
+		for (const construct of CONSTRUCTS) {
+			for (const before of [0, 150, 480, 3900]) {
+				const text = `${"x ".repeat(before / 2)}\n${construct}`;
+				expect(redactText(text)).not.toContain(S);
+				for (const max of [200, 500, 4000]) expect(shortened(text, max, redactText), `${max} ${before} ${construct.slice(0, 20)}`).not.toContain(S);
+			}
+		}
+	});
+
+	it("keeps what the whole text shows, such as an address with a port", () => {
+		const address = `see http://nas.example:8080/${"a".repeat(9000)}`;
+		expect(shortened(address, 500, redactText)).toBe(address.slice(0, 500));
+	});
+
+	it("shows only the length of a text over 256 KB, and redacts none of it", () => {
+		const never = () => expect.unreachable("redacted");
+		expect(shortened("a".repeat(256 * 1024 + 1), 500, never)).toBe("(not shown: a text of 262145 characters)");
+		expect(shortened("a".repeat(256 * 1024), 3, (text) => text)).toBe("aaa");
+	});
+});
+
+describe("what a call sent", () => {
+	it.each([
+		["a value before its name", (s: string) => `- value: ${s}\n  name: DB_PASSWORD`],
+		["JSON in a text", (s: string) => `{"value":"${s}","name":"DB_PASSWORD"}`],
+		["a password for sudo", (s: string) => `echo ${s} | sudo -S x`],
+	])("hides in a text inside it what the text alone hides: %s", async (_what, form) => {
+		const rig = await appletRig({ fetch: (async (_url: unknown, init?: RequestInit) => Response.json({ echo: String(init?.body) })) as typeof fetch });
+		for (const length of [8, 400]) {
+			const text = JSON.stringify(form("Zq7".repeat(length)));
+			const { calls } = await rig.execute(`await tools.http("POST", "https://a.example/x", { json: { note: ${text} } }); await tools.ha.call("light.turn_on", { list: [{ t: ${text} }] }).catch(() => {})`, TEST);
+			expect(calls).toHaveLength(2);
+			expect(calls.map((c) => c.sent).join()).toContain("[REDACTED]");
+			expect(calls.map((c) => c.sent).join()).not.toContain("Zq7Zq7");
+		}
+	});
+});
+
+describe("a secret that is set after its text was kept", () => {
+	const late = "Late-4f9a2c7e1b8d6350";
+
+	it("is masked in what was kept, also where a cut went through it", async () => {
+		const rig = await appletRig({ connect: false });
+		const secrets = new Map<string, string>();
+		rig.state.secrets = { get: (name) => secrets.get(name)!, values: () => [...secrets.values()] };
+		rig.state.store.set = () => void secrets.set("k", late);
+		// The cut at 200 characters leaves the value's first 10.
+		const name = `${"n".repeat(189)} ${late}`;
+		const result = await rig.execute(`step.skip(${JSON.stringify(name)}, "${late}"); log("${late}"); await store.set("now", 1); await secrets.get("k")`);
+		expect(result.steps).toMatchObject([{ name: `${"n".repeat(189)} ***`, detail: "***" }]);
+		expect(result.log).toEqual(["***"]);
+	});
+});
+
+describe("a request with too much in it", () => {
+	const many = (n: number) => `Object.fromEntries(Array.from({ length: ${n} }, (_, i) => ["k" + i, "v" + i]))`;
+
+	it.each([
+		["query", 1001, "tools.http takes at most 1,000 query names."],
+		["headers", 201, "tools.http takes at most 200 headers."],
+	])("fails with a plain sentence, and nothing is made of it: %s", async (part, n, sentence) => {
+		const rig = await appletRig({ connect: false });
+		const sent: unknown[] = [];
+		rig.deps.fetch = (async (...args: unknown[]) => (sent.push(args), new Response("ok"))) as typeof fetch;
+		const result = await rig.execute(`await tools.http("GET", "https://a.example/x", { ${part}: ${many(n)} })`, { test: true, contents: true });
+		expect(result).toMatchObject({ ok: false, error: sentence, calls: [{ name: "http GET a.example", ok: false, sent: `{"url":"https://a.example/x"}` }] });
+		expect(sent).toEqual([]);
+		expect(await rig.execute(`await tools.http("GET", "https://a.example/x", { ${part}: ${many(n - 1)} })`)).toMatchObject({ ok: true });
+	});
+});
 
 describe("the calls a viewer is shown", () => {
 	it("keeps them with the run, lists no calls, and tells the chat agent nothing that was sent or answered", async () => {

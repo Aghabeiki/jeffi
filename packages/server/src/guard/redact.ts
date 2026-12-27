@@ -117,8 +117,11 @@ const AUTH_SCHEME = /\b(bearer)[ \t]+(?!--)[^\s"'\[\];&|()<>]+|\b(token)[ \t]+(?
 const URL_CREDENTIALS = /([a-z][a-z0-9+.-]{0,63}:\/\/)([^\s/:@]*):([^\s@/]+)@/gi;
 const TOKEN_PREFIX = /\b(?:(gh[pousr]_)[A-Za-z0-9]{16,}|(github_pat_)[A-Za-z0-9_]{20,}|(glpat-)[A-Za-z0-9_-]{16,}|(sk-(?:ant-|proj-|live-|test-)?)[A-Za-z0-9_-]{16,}|(tskey-(?:auth-|api-|client-)?)[A-Za-z0-9_-]{8,}|(xox[abposr]-)[A-Za-z0-9-]{8,}|(AKIA|ASIA)[0-9A-Z]{16})/g;
 
-// A short option is only a credential in these commands, and never inside another quoted argument.
-const CREDENTIAL_COMMAND = new RegExp(String.raw`(^|[\s;&|(])(curl|mysql|mariadb|mysqldump|mysqladmin|sshpass|docker[ \t]+login|redis-cli)(?=[ \t])((?:${SHELL_QUOTED}|[^"';&|()\r\n])*)`, "g");
+// A short option is a credential only in these commands, not inside a quoted argument. Their words end at `;&|()`.
+const CREDENTIAL_COMMAND = /(^|[\s;&|(])(curl|mysql|mariadb|mysqldump|mysqladmin|sshpass|docker[ \t]+login|redis-cli)(?=[ \t])/g;
+const COMMAND_ARGS = new RegExp(String.raw`(?:${SHELL_QUOTED}|[^"';&|()\r\n])*`, "y");
+// Past an unclosed `"` every other one on its line is escaped, so unclosed too: none of them is read again.
+const ARGS_PAST_UNCLOSED = /(?:'[^'\r\n]*'|[^"';&|()\r\n])*/y;
 const shellOption = (head: string, gap = "") => new RegExp(String.raw`${SHELL_QUOTED}|(?<!\S)(${head})${gap}(${SHELL_VALUE})`, "g");
 const CURL_USER = shellOption(String.raw`-u[ \t]*|--user(?:=|[ \t]+)`);
 const PASSWORD_P = shellOption("-p", String.raw`[ \t]*`);
@@ -173,30 +176,16 @@ const LIST_WORK = 4;
 export const work = { scanned: 0 };
 
 /** Where a bracketed list ends, and what it holds outside the objects in it. */
-interface List {
-  end: number;
-  items: boolean;
-  words: boolean;
-}
+interface List { end: number; items: boolean; words: boolean }
 
 /** A list being read. `cut` is where it ends if it is never closed. */
-interface OpenList {
-  at: number;
-  list: boolean;
-  indent: number;
-  items: boolean;
-  words: boolean;
-  cut?: number;
-}
+interface OpenList { at: number; list: boolean; indent: number; items: boolean; words: boolean; cut?: number }
 
 /** The first `what` at or after a position, for positions that never go back. */
 function finder(text: string, what: string): (from: number) => number {
   let found = -1;
   return (from) => {
-    if (found < from) {
-      found = text.indexOf(what, from);
-      if (found < 0) found = text.length;
-    }
+    if (found < from && (found = text.indexOf(what, from)) < 0) found = text.length;
     return found;
   };
 }
@@ -396,13 +385,17 @@ const PHP_VALUE = new RegExp(String.raw`((?:\bdefine\s*\(\s*(["'])([\w.-]+)\2\s*
 // order, as YAML or JSON. Each key opens a line or follows `{` or `,`, and a value ends before the next key, so that no
 // line is read twice over.
 const entry = (key: string, closing: string) => String.raw`(?:^|[{,])[+\- ]?[ \t]*(?:-[ \t]+)?(["']?)${key}${closing}[ \t]*:[ \t]*`;
-const UNQUOTED_ENTRY = String.raw`[^\s"'{}\[\]|>](?:[^\r\n,{}]|[,{}](?![ \t]*(?:[\w"'.-]+[ \t]*:|[,}\]]|\r?$)))*`;
+// A run of blanks is one step: a value that could end at each of its blanks would read the rest of the run from each.
+const UNQUOTED_ENTRY = String.raw`[^\s"'{}\[\]|>](?:[^\r\n,{} \t]|[ \t]+(?![ \t])|[,{}](?![ \t]*(?:[\w"'.-]+[ \t]*:|[,}\]]|\r?$)))*`;
 // To the next entry of the same item: after a comma, or on the next line unless that begins a new list item.
 const NEXT_ENTRY = String.raw`(?:[ \t]*,\s*|[ \t]*\r?\n(?![+\-]?[ \t]*-[ \t])[+\- ]?[ \t]*)`;
 // Groups: the head, the key's quote, the name's quote, the name, the second key's quote.
 const NAME_THEN_VALUE = new RegExp(String.raw`(${entry("name", String.raw`\2`)}(["']?)([\w.-]+)\3${NEXT_ENTRY}(["']?)value\5[ \t]*:[ \t]*)(?:${QUOTED_VALUE}|${UNQUOTED_ENTRY})`, "gim");
-// Groups: the head, the key's quote, the second key's quote, the name's quote, the name.
-const VALUE_THEN_NAME = new RegExp(String.raw`(${entry("value", String.raw`\2`)})(?:${QUOTED_VALUE}|${UNQUOTED_ENTRY})(?=${NEXT_ENTRY}(["']?)name\3[ \t]*:[ \t]*(["']?)([\w.-]+)\4(?![\w.-]))`, "gim");
+const VALUE_HEAD = new RegExp(String.raw`(${entry("value", String.raw`\2`)})`, "gim");
+const NAME_AFTER = String.raw`(?=${NEXT_ENTRY}(["']?)name\1[ \t]*:[ \t]*(["']?)([\w.-]+)\2(?![\w.-]))`;
+const VALUE_THEN_NAME = new RegExp(`(?:${QUOTED_VALUE}|${UNQUOTED_ENTRY})${NAME_AFTER}`, "imy");
+const QUOTED_THEN_NAME = new RegExp(`(?:${QUOTED_VALUE})${NAME_AFTER}`, "imy");
+const UNQUOTED_VALUE = new RegExp(UNQUOTED_ENTRY, "imy");
 // The same pair as escaped JSON inside a string: the manifest `kubectl apply` keeps in an annotation.
 // Groups: the head, the name.
 const ESCAPED_NAME_VALUE = /(\\"name\\":\\"([\w.-]+)\\",\\"value\\":)\\"(?:[^"\\]|\\\\(?:\\["\\]|[^"\\]))*\\"/g;
@@ -419,11 +412,28 @@ function cutAtOpenPair(text: string): string {
   return text;
 }
 
+function scrubValueThenName(text: string): string {
+  let out = "", copied = 0;
+  // Where the last unquoted value without a name ends: none that begins in it, after U+2028 say, has one either.
+  let unnamed = 0;
+  for (const match of text.matchAll(VALUE_HEAD)) {
+    if (match.index < copied) continue;
+    const at = match.index + match[0].length;
+    const pattern = at < unnamed ? QUOTED_THEN_NAME : VALUE_THEN_NAME;
+    pattern.lastIndex = at;
+    const found = pattern.exec(text);
+    if (found) {
+      out += text.slice(copied, at) + (isCredentialName(found[3]!) ? REDACTED : found[0]);
+      copied = at + found[0].length;
+    } else if (at >= unnamed) unnamed = at + matchLength(UNQUOTED_VALUE, text, at);
+  }
+  return out + text.slice(copied);
+}
+
 function scrubNamedValues(text: string): string {
-  return cutAtOpenPair(text)
+  return scrubValueThenName(cutAtOpenPair(text)
     .replace(PHP_VALUE, (match, head: string, _quote, defined: string | undefined, _second, key: string | undefined) => isCredentialName(defined ?? key!) ? head + REDACTED : match)
-    .replace(NAME_THEN_VALUE, (match, head: string, _key, _quote, name: string) => isCredentialName(name) ? head + REDACTED : match)
-    .replace(VALUE_THEN_NAME, (match, head: string, _key, _second, _quote, name: string) => isCredentialName(name) ? head + REDACTED : match)
+    .replace(NAME_THEN_VALUE, (match, head: string, _key, _quote, name: string) => isCredentialName(name) ? head + REDACTED : match))
     .replace(ESCAPED_NAME_VALUE, (match, head: string, name: string) => isCredentialName(name) ? head + REDACTED : match);
 }
 
@@ -475,13 +485,23 @@ const scrubUrlCredentials = (text: string) => text.replace(URL_CREDENTIALS, (_ma
 const scrubTokenPrefixes = (text: string) =>
   text.replace(TOKEN_PREFIX, (_match, gh, pat, gl, sk, ts, xo, aws) => (gh ?? pat ?? gl ?? sk ?? ts ?? xo ?? aws) + REDACTED);
 
+function scrubCommands(text: string): string {
+  let out = "", copied = 0, unclosed = 0;
+  for (const match of text.matchAll(CREDENTIAL_COMMAND)) {
+    if (match.index < copied) continue;
+    const start = match.index + match[0].length;
+    const end = start + matchLength(start < unclosed ? ARGS_PAST_UNCLOSED : COMMAND_ARGS, text, start);
+    if (text[end] === '"' && end >= unclosed) unclosed = end + text.slice(end).search(/[\r\n]|$/);
+    const args = text.slice(start, end).replace(match[2] === "curl" ? CURL_USER : match[2] === "redis-cli" ? REDIS_A : PASSWORD_P, (found, head?: string) => head === undefined ? found : head + REDACTED);
+    out += text.slice(copied, start) + args;
+    copied = end;
+  }
+  return out + text.slice(copied);
+}
+
 /** Pure credential screening shared by command logs, diagnostics, and Advisor. */
 function scrubCredentials(text: string): string {
-  let out = scrubPem(text);
-  out = out.replace(CREDENTIAL_COMMAND, (_match, pre: string, command: string, args: string) => {
-    const option = command === "curl" ? CURL_USER : command === "redis-cli" ? REDIS_A : PASSWORD_P;
-    return pre + command + args.replace(option, (match, head) => head === undefined ? match : head + REDACTED);
-  });
+  let out = scrubCommands(scrubPem(text));
   out = out.replace(SUDO_STDIN, (match, pre, command) => pre + command + REDACTED);
   out = out.replace(LONG_FLAG, (match, flag: string, name: string) =>
     isCredentialName(name) && !BARE_FLAG.test(name) && !holdsNoSecret(name, match.slice(flag.length)) ? flag + REDACTED : match);
@@ -619,12 +639,9 @@ export function redactJson(value: unknown, redact: (text: string) => string = re
   if (typeof value === "string") return redact(value);
   if (Array.isArray(value)) return value.map((v) => redactJson(v, redact, depth + 1, listOf));
   if (value !== null && typeof value === "object") {
-    const out: { [key: string]: Json } = {};
-    for (const [k, v] of Object.entries(value)) {
-      if (v === undefined) continue;
-      out[k] = (hidesValue(k, v) && v !== null && typeof v !== "object" && typeof v !== "boolean") || isSecretPatchValue(value, k) ? REDACTED : redactJson(v, redact, depth + 1, Array.isArray(v) ? k : undefined);
-    }
-    return out;
+    // Not assigned one by one: a key called `__proto__` would set the object's prototype.
+    return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined).map(([k, v]) =>
+      [k, (hidesValue(k, v) && v !== null && typeof v !== "object" && typeof v !== "boolean") || isSecretPatchValue(value, k) ? REDACTED : redactJson(v, redact, depth + 1, Array.isArray(v) ? k : undefined)]));
   }
   return typeof value === "number" || typeof value === "boolean" || value === null ? value : null;
 }

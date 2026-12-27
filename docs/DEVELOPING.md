@@ -12,7 +12,7 @@ architecture. To publish your own build, from a checkout of this repository:
 ```sh
 docker login ghcr.io
 docker buildx build --platform linux/amd64,linux/arm64 \
-  -t ghcr.io/aghabeiki/jeffi:2.3.0 --push .
+  -t ghcr.io/aghabeiki/jeffi:2.4.0 --push .
 ```
 
 Use your own registry path here and in `image:` of `jeffi/config.yaml`.
@@ -33,15 +33,20 @@ It copies the add-on definition, its docs and its two pictures from `jeffi/` to 
 ## Release
 
 1. In a pull request, set the new version in `jeffi/config.yaml`, `package.json`, `package-lock.json`, `VERSION` in
-   `packages/server/src/api/server.ts` and the build command above, and put it at the top of `CHANGELOG.md`. A unit test
+   `packages/server/src/api/server.ts`, the image tags in `deploy/` and the build command above, and put it at the top of `CHANGELOG.md`. A unit test
    compares them. If a dependency or a pinned program changed, run `npm run notices`.
 2. Run what GitHub does not: `npm run e2e` and `npm run test:integration`.
 3. Merge the pull request, then push a tag on `main` that is exactly the version, without a `v`. Only the maintainer can.
 
 `.github/workflows/release.yml` checks that the tag is on `main` and equals the add-on version, runs the checks, builds
-the four images on an amd64 and an arm64 runner, and then joins them into `ghcr.io/aghabeiki/jeffi` (`<version>`, `latest`),
-`/gatekeeper:1`, `/gatekeeper-ssh:1` and `/browser:1`. Afterwards, check that the images can be pulled without
+the four images on an amd64 and an arm64 runner, and then joins them into `ghcr.io/aghabeiki/jeffi` (`<version>`, `latest`)
+and its `/gatekeeper`, `/gatekeeper-ssh` and `/browser` (`<version>`, `1`). Afterwards, check that the images can be pulled without
 a login; a package that is private needs to be made public once.
+
+Last, it moves the branch `stable` to the release, for those who sync the Swarm files. The job only moves a branch that
+exists: before the first release that moves it, create `stable` at the current release with the command below. GitHub can
+also refuse the move when a release changes a workflow. The images are published by then, so move the branch yourself:
+`git push origin '<version>^{commit}:refs/heads/stable'`.
 
 ## Develop
 

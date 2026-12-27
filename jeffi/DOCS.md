@@ -77,7 +77,7 @@ An applet is a small program that Jeffi writes for you and that then runs on its
 changes, or when you press its button. Use it for what an automation cannot do, such as showing data from a web app or
 writing a morning brief. For a simple rule, use an automation.
 
-1. An admin asks for it in chat.
+1. An admin asks for it in chat. Jeffi may try the draft with made-up answers first; nothing is sent.
 2. The admin reads the code and approves it. Read it: nothing asks again while it runs.
 3. The admin starts it under **Applets** in the sidebar, and can stop it there at any time.
 
@@ -133,13 +133,14 @@ The add-on cannot start containers, so the browser tool runs on another Docker h
      printf '%s\n' '<jeffi-public-key>' | docker secret create jeffi_gatekeeper_authorized_key -
      ```
 
-  3. Point your GitOps Swarm sync at `deploy/remote-browser/swarm-stack.yml` on branch `main`.
+  3. Point your GitOps Swarm sync at `deploy/remote-browser/swarm-stack.yml` on branch `stable`. It moves to a
+     release once its images are published; on `main` a sync could ask for images that are not there yet.
   4. Copy `[gatekeeper-ssh] host-key: ssh-ed25519 ...` from `gatekeeper-ssh` logs and enter the host, port `2225`, user
      `gatekeeper` and host key in **Settings → Browser**.
 
 - **Standalone Docker Compose**:
   1. On that host, build `docker/browser/build.sh`, `gatekeeper/build.sh image` and `docker/gatekeeper-ssh/build.sh`
-     (or pull the prebuilt `ghcr.io/aghabeiki/jeffi/{gatekeeper:1,gatekeeper-ssh:1,browser:1}` images).
+     (or pull the prebuilt `ghcr.io/aghabeiki/jeffi/{gatekeeper,gatekeeper-ssh,browser}` images, tagged with Jeffi's version).
   2. Run `AUTHORIZED_KEY="<jeffi-public-key>" GK_SSH_BIND=<address reachable from Home Assistant>
      docker compose -f deploy/remote-browser/docker-compose.yml up -d`.
   3. Paste the `[gatekeeper-ssh] host-key: ...` line from `docker compose -f deploy/remote-browser/docker-compose.yml
@@ -148,5 +149,5 @@ The add-on cannot start containers, so the browser tool runs on another Docker h
 The remote browser has a normal, open network on that Docker host: pages it opens can reach that host's LAN (devices,
 routers, admin UIs) like any machine there, and WebSockets and WebRTC work. There is no
 address filter. The containers run on an ordinary Docker bridge (`jeffi-browser-net`,
-containers cannot reach each other, no IPv6). Use the `browser:1` image and upgrade the server, the gatekeeper and
+containers cannot reach each other, no IPv6). Use the images of Jeffi's own version and upgrade the server, the gatekeeper and
 `gatekeeper-ssh` together; an image or gatekeeper that does not match is refused or reported with a message saying so.

@@ -2,8 +2,11 @@
 import { createServer, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Context as AiContext, SimpleStreamOptions } from "@earendil-works/pi-ai";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { type AppletModels, createAi } from "../src/applets/ai.ts";
 import { checkBody } from "../src/applets/prelude.ts";
+import { type BegunRun, executeRun } from "../src/applets/runs.ts";
+import { workTurns } from "../src/applets/turns.ts";
 import { appletRig, heldLimit } from "./applets-rig.ts";
 import { answer } from "./helpers.ts";
 
@@ -249,7 +252,117 @@ describe("log", () => {
 		const rig = await appletRig();
 		const { log } = await rig.execute(`for (let i = 0; i < 40; i++) log("x".repeat(10_000))`);
 		expect(log).toHaveLength(27);
-		expect(log.at(-1)).toBe("The log is full (256 KB).");
+		expect(log.at(-1)).toBe("The log is full (256 KB or 5,000 lines).");
+	});
+});
+
+describe("what a run records and hands over", () => {
+	const secret = "s3cr3t-across-the-cut";
+	/** Long enough that a cut made before masking would leave a part of one readable after it. */
+	const LONG = "s3cr3t-".repeat(15);
+	const noPart = (text: string | undefined) => expect(text).not.toContain("s3cr");
+
+	it("keeps 1,000 steps and says how many were left out", async () => {
+		const rig = await appletRig();
+		const skip = (n: number) => rig.execute(`for (let i = 0; i < ${n}; i++) step.skip("s" + i, "no")`);
+		const all = await skip(1000);
+		expect([all.steps.length, all.log]).toEqual([1000, []]);
+		const over = await rig.execute(`for (let i = 0; i < 1000; i++) step.skip("s", "no"); await step("late", () => 1); step.skip("later", "no")`);
+		expect(over).toMatchObject({ ok: true, log: ["Steps left out: 2. A run records at most 1,000."] });
+		expect(over.steps).toHaveLength(1000);
+	});
+
+	it("cuts a step's name and reason at 200 characters, and error texts at 4,000", async () => {
+		const rig = await appletRig();
+		for (const [given, kept] of [[200, 200], [201, 200]] as const) {
+			const { steps } = await rig.execute(`step.skip("n".repeat(${given}), "r".repeat(${given})); await step("m".repeat(${given}), () => 1)`);
+			expect(steps.map((s) => [s.name.length, s.detail?.length])).toEqual([[kept, kept], [kept, undefined]]);
+		}
+		for (const [given, kept] of [[4000, 4000], [4001, 4000]] as const) {
+			const result = await rig.execute(`await step("s", () => { throw new Error("e".repeat(${given})) })`);
+			expect(result).toMatchObject({ ok: false });
+			expect([result.ok ? "" : result.error.length, result.steps[0]!.detail!.length]).toEqual([kept, kept]);
+		}
+	});
+
+	it.each([
+		["a secret across the cut", (max: number) => `"x".repeat(${max - 8}) + k`],
+		["secrets that shrink the text when masked", () => `k.repeat(100)`],
+	])("masks before it cuts: %s", async (_what, text) => {
+		const rig = await appletRig({ secrets: { k: LONG } });
+		const skipped = await rig.execute(`const k = await secrets.get("k"); step.skip(${text(200)}, ${text(200)})`);
+		const failed = await rig.execute(`const k = await secrets.get("k"); await step("s", () => { throw new Error(${text(4000)}) })`);
+		noPart(JSON.stringify(skipped.steps));
+		noPart(JSON.stringify(failed));
+	});
+
+	it("redacts a token that stands across a cut", async () => {
+		const rig = await appletRig();
+		const { steps } = await rig.execute(`step.skip("x".repeat(180) + " ghp_abcdefghijklmnopqrstuvwxyz0123", "r")`);
+		expect(steps[0]!.name).not.toContain("abcdef");
+	});
+
+	it.each([
+		["a token of 4,500 characters", `${"eyJhbGciOiJIUzI1NiJ9"}.eyJ${"claims-".repeat(640)}.${"signature".repeat(3)}`, "claims"],
+		["an address with a long password", `https://bob:${"passw0rd".repeat(800)}@h.example/`, "passw0rd"],
+	])("hides %s that the cut goes through", async (_what, text, part) => {
+		const rig = await appletRig();
+		for (const before of [0, 150, 1500, 3900]) {
+			const given = JSON.stringify(`${"x".repeat(before)} ${text}`);
+			const run = await rig.execute(`step.skip(${given}, ${given}); await step("s", () => { throw new Error(${given}) })`);
+			expect(JSON.stringify([run.steps, run.ok ? "" : run.error]), String(before)).not.toContain(part);
+		}
+	});
+
+	it("keeps 5,000 log lines, then says the log is full", async () => {
+		const rig = await appletRig();
+		const lines = (n: number) => rig.execute(`for (let i = 0; i < ${n}; i++) log("x")`);
+		expect((await lines(5000)).log.at(-1)).toBe("x");
+		const { log } = await lines(5002);
+		expect([log.length, log.at(-2), log.at(-1)]).toEqual([5001, "x", "The log is full (256 KB or 5,000 lines)."]);
+	});
+
+	it("takes a sensor of 256 KB with its attributes and refuses a larger one before it masks it", async () => {
+		const rig = await appletRig({ secrets: { k: secret } });
+		// The quotes and the empty attributes are 4 bytes.
+		const most = 256 * 1024 - 4;
+		expect(await rig.execute(`await expose.sensor("s", "x".repeat(${most}))`)).toMatchObject({ ok: true });
+		for (const call of [`expose.sensor("s", "x".repeat(${most + 1}))`, `expose.sensor("s", "x", { a: "x".repeat(${most}) })`, `expose.binary("b", "x".repeat(${256 * 1024}))`]) {
+			expect(await rig.execute(`await ${call}`), call).toMatchObject({ ok: false, error: "the sensor is too large (256 KB with its attributes)" });
+		}
+		expect(rig.exposed).toHaveLength(1);
+	});
+
+	it("fails a run that returns more than 2 MB", async () => {
+		const rig = await appletRig();
+		const most = 2 * 1024 * 1024 - 2;
+		expect(await rig.execute(`return "x".repeat(${most})`)).toMatchObject({ ok: true });
+		expect(await rig.execute(`return "x".repeat(${most + 1})`)).toMatchObject({ ok: false, error: "What the applet returned is over 2 MB. Return less." });
+	});
+
+	it("answers 10,000 helper calls and fails the next; log and steps do not count", async () => {
+		const rig = await appletRig();
+		const body = `await Promise.all(Array.from({ length: 10000 }, () => store.has("a")));
+			log("x"); await step("s", () => 1); step.skip("t", "no");
+			try { await store.has("a") } catch (e) { return e.message }`;
+		expect(await rig.execute(body)).toMatchObject({ ok: true, value: "Too many calls: a run can make at most 10,000." });
+	});
+
+	it("redacts an answer outside the options whole, before the error is cut", async () => {
+		const rig = await appletRig();
+		rig.faux.setResponses([answer(`<password>s3cretpass${" word".repeat(100)}</password>`)]);
+		const result = await rig.execute(`return ai.choose("c", ["yes"])`);
+		expect(result).toMatchObject({ ok: false, error: "ai.choose: the model answered outside the options: <password>[REDACTED]</password>" });
+	});
+
+	it("gives up on a schema check that takes too long, without asking the model again", async () => {
+		const rig = await appletRig();
+		const body = `return ai.json("x", { type: "string", pattern: "^(a+)+$" })`;
+		rig.faux.setResponses([answer('"aaa"')]);
+		expect(await rig.execute(body)).toMatchObject({ ok: true, value: "aaa" });
+		rig.faux.setResponses([answer(`"${"a".repeat(27)}!"`), answer('"aaa"')]);
+		expect(await rig.execute(body)).toMatchObject({ ok: false, error: "the format could not be checked in time; its `pattern` is the likely reason" });
+		expect(rig.faux.state.callCount).toBe(2);
 	});
 });
 
@@ -407,5 +520,121 @@ describe("local time", () => {
 	it.each(['"soon"', '"2027-03-28"', '"2027-03-28T02:30"', '"2027-02-30T10:00:00Z"', '"2027-13-01T10:00:00Z"', "undefined", "null", "NaN", "1e20", "{}"])("tools.time.local refuses %s", async (bad) => {
 		const rig = await amsterdam();
 		expect(await rig.execute(`return await tools.time.local(${bad})`)).toMatchObject({ ok: false, error: expect.stringMatching(/^not an instant/) });
+	});
+});
+
+const TOKEN = "ghp_abcdefghijklmnopqrstuvwxyz0123";
+
+describe("a secret first read during the run", () => {
+	it.each([
+		["an address", "https://user:zqPW1@db.example/zqPATH2-abcdef", ["", "Bearer "]],
+		["pairs with a password in them", "id=17 password=zq3word zqPIN4-4711", [""]],
+		["words, after password=", "zqAA5 zqBB6 zqCC7", ["password="]],
+		["a part of an address", "zqPW8xx@inner.example/zqPATH9", ["https://bob:"]],
+		["a quote, after a quote", 'zqE "zqF" zqG', ['"password": "']],
+		["lines, one a token", `zqline-one-1\ntoken=${TOKEN}\nzqline-three`, [""]],
+	])("is hidden in what was kept before: %s, also where the text is cut", async (_what, secret, places) => {
+		const rig = await appletRig({ secrets: { k: secret } });
+		rig.state.secrets.values = () => [];
+		for (const place of places) {
+			const given = JSON.stringify(place + secret);
+			const run = await rig.execute(`log(${given}); step.skip("x".repeat(185) + " " + ${given}, ${given}); await tools.ha.read(${given}).catch(() => {}); await secrets.get("k"); throw new Error(${given})`);
+			expect(JSON.stringify([run.log, run.steps, run.calls, run.ok ? "" : run.error]), place).not.toMatch(/zq|abcdef/);
+		}
+	});
+
+	it("leaves the redaction's own mark and ordinary words as they are", async () => {
+		const rig = await appletRig({ secrets: { k: TOKEN, l: `first\n${TOKEN.slice(4)}` } });
+		rig.state.secrets.values = () => [];
+		const { log } = await rig.execute(`await secrets.get("k"); await secrets.get("l"); log("[REDACTED] first password")`);
+		expect(log).toEqual(["[REDACTED] first password"]);
+	});
+});
+
+describe("out of memory", () => {
+	it.each([false, true])("is said so when there is none left even for the error (the script's clock: %s)", async (scriptClock) => {
+		const rig = await appletRig();
+		rig.deps.scriptClock = scriptClock;
+		const full = `const kept = []; for (let size = 1000000; size > 1; size >>= 1) { try { for (;;) kept.push("x".repeat(size) + kept.length) } catch {} }
+			tools.ha.read("sensor.a"); const more = []; for (;;) more.push({})`;
+		const limits = { timeoutMs: 5000, memoryBytes: 16 * 1024 * 1024, aiCalls: 5, aiTokens: 20_000 };
+		expect(await rig.execute(full, { limits })).toMatchObject({ ok: false, error: "out of memory" });
+	});
+});
+
+describe("the record of a run", () => {
+	it("records each answer in a turn of its own", async () => {
+		const rig = await appletRig();
+		const turned: boolean[] = [];
+		let free = true;
+		rig.deps.redact = (text) => {
+			if (text.includes("zqANSWER")) {
+				turned.push(free);
+				free = false;
+				setImmediate(() => (free = true));
+				// Over a slice of 10 ms.
+				for (const until = performance.now() + 15; performance.now() < until; );
+			}
+			return text;
+		};
+		let reply!: () => void;
+		const replied = new Promise<unknown>((resolve) => (reply = () => resolve({ response: "zqANSWER" })));
+		let asked = 0;
+		rig.ha.callService = (() => {
+			if (++asked === 3) setImmediate(reply);
+			return replied;
+		}) as typeof rig.ha.callService;
+		await rig.execute(`await Promise.all([1, 2, 3].map(() => tools.ha.call("notify.a", {}, { response: true })))`, { test: true });
+		expect(turned).toEqual([true, true, true]);
+	});
+
+	it("asks the model in the order of the calls, also where one has a schema to prepare", async () => {
+		const asked: string[] = [];
+		const source = {
+			available: async () => true,
+			models: {
+				getModel: () => ({ maxTokens: 100 }),
+				completeSimple: async (_model: unknown, context: AiContext) => (asked.push(String(context.messages[0]!.content)), answer("{}")),
+			},
+		} as unknown as AppletModels;
+		const ai = createAi(source, { provider: "faux", modelId: "faux-1", name: "Faux 1" }, { aiCalls: 2, aiTokens: 100 }, workTurns().run);
+		const { signal } = new AbortController();
+		// Both at once, as calls that waited for the same turn are.
+		await Promise.all([ai.json("json", { type: "object" }, undefined, signal), ai.text("text", undefined, signal)]);
+		expect(asked).toEqual(["json", "text"]);
+	});
+
+	it("checks the length of what was sent after masking it, and then redacts each text in it", async () => {
+		// The value stands only in the JSON, across two texts: masking takes the whole below 256 KB.
+		const rig = await appletRig({ secrets: { k: 'QQ","QQ' } });
+		const list = `["name: DB_PASSWORD\\nvalue: zqHIDDEN", ...Array(9500).fill("QQ" + "w".repeat(22) + "QQ")]`;
+		const { calls } = await rig.execute(`await tools.ha.call("notify.a", { list: ${list} })`, { test: true });
+		expect(calls[0]!.sent).toContain("DB_PASSWORD");
+		expect(calls[0]!.sent).not.toContain("zqHIDDEN");
+	});
+
+	it("redacts and cuts the error of a run that broke off", async () => {
+		const rig = await appletRig();
+		rig.deps.ha.homeConfig = () => {
+			throw new Error(`${TOKEN} ${"e".repeat(5000)}`);
+		};
+		const finish = vi.fn<BegunRun["finish"]>();
+		await executeRun(rig.deps, {
+			version: 1,
+			content: { settings: { name: "a", secrets: [], limits: { timeoutMs: 1000, memoryMb: 16, aiCalls: 0, aiTokens: 0 } }, run: "return 1" } as unknown as BegunRun["content"],
+			trigger: { kind: "manual" },
+			test: false,
+			model: { provider: "faux", modelId: "faux-1", name: "Faux 1" },
+			inputs: {},
+			state: rig.state,
+			personal: false,
+			tokensLeft: 0,
+			people: [],
+			finish,
+		});
+		const result = finish.mock.calls[0]![0];
+		const error = result.ok ? "" : result.error;
+		expect(error).toHaveLength(4000);
+		expect(error).toMatch(/^ghp_\[REDACTED\] eee/);
 	});
 });

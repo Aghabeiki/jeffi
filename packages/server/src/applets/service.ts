@@ -4,7 +4,6 @@
  * the admin's calls come from an admin is the caller's to check; what a member reads or saves takes the viewer.
  */
 import type { AppletDetail, AppletRunPage, AppletRunView, AppletSecretView, AppletSummary, AppletVersion, MemberApplet, ModelPick, RemovedApplet, ThinkingLevelName } from "@jeffi/shared/protocol";
-import { arr, compile, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import { holdsKey, redactJson } from "../guard/redact.ts";
 import { agentModel, pickOwnModel } from "../models/chat-model.ts";
 import type { SettingsStore } from "../store/settings.ts";
@@ -12,7 +11,7 @@ import { SecretMask } from "../vault/mask.ts";
 import type { AppletModels } from "./ai.ts";
 import type { AppletHa } from "./calls.ts";
 import type { Timer } from "./clock.ts";
-import { acceptsInput, type AppletContent, type AppletSettings, dayIn, hashOf, inputValues, parseContent, slugOf, WEEKDAYS } from "./model.ts";
+import { acceptsInput, type AppletContent, type AppletSettings, dayIn, fitsFields, hashOf, inputValues, parseContent, slugOf } from "./model.ts";
 import { bringBack, purgeExpired, removedApplets, removedOne } from "./removed.ts";
 import type { AppletExecution, AppletResult, AppletState, RunnerDeps } from "./runner.ts";
 import { AppletQueue, type BegunRun, executeRun, type PartResult, type Requested, type RunRequest } from "./runs.ts";
@@ -30,7 +29,6 @@ const INTERRUPTED = "Interrupted by a restart";
 /** Also the answer about an applet the viewer may not see. */
 export const NO_APPLET = "there is no such applet";
 const PAGE = 30;
-const PERSONAL_TEXT_MAX = 10_000;
 
 /** An ordinary run that ended, as its listeners are told of it. */
 export type FinishedRun = Omit<OrdinaryRun, "appletId"> & { applet: string };
@@ -59,7 +57,7 @@ export interface AppletServiceOptions {
 	people: () => { userId: number; name: string }[];
 	now?: () => number;
 	timer?: Timer;
-	fetch?: typeof fetch;
+	fetch: typeof fetch;
 }
 
 export class AppletService {
@@ -90,7 +88,7 @@ export class AppletService {
 		this.#kept.failUnfinished(INTERRUPTED);
 		purgeExpired(this.#applets, this.#now());
 		const { ha, models, redact, fetch } = options;
-		this.#runner = { ha, models, redact, now: this.#now, ...(fetch === undefined ? {} : { fetch }) };
+		this.#runner = { ha, models, redact, now: this.#now, fetch };
 		this.#queue = new AppletQueue(async (request, began) => {
 			let run: BegunRun | undefined;
 			try {
@@ -161,6 +159,11 @@ export class AppletService {
 		});
 		this.#changed();
 		return drafted;
+	}
+
+	/** The draft and the daily AI limit, for a try: unlike `read`, this reads no secret. */
+	draftOf(id: number): { draft: AppletVersion | undefined; dailyAiTokens: number } {
+		return { dailyAiTokens: this.#applet(id).dailyAiTokens, draft: this.#applets.versions(id).find((v) => v.approvedAt === undefined) };
 	}
 
 	/** Approve the draft as it was read. It changes neither what is active nor whether the applet is on. */
@@ -361,9 +364,7 @@ export class AppletService {
 		if (!viewer.admin && this.read(id, viewer) === undefined) throw new Error(NO_APPLET);
 		const { forPerson, settings } = this.#active(id);
 		if (forPerson === undefined) throw new Error("the applet has no personal part");
-		const declared = settings.personalFields;
-		const schema = obj(Object.fromEntries(declared.map((f) => [f.key, opt(f.type === "text" ? str({ maxLength: PERSONAL_TEXT_MAX }) : arr(oneOf(WEEKDAYS), { maxItems: WEEKDAYS.length }))])));
-		if (!compile(schema).check(fields)) throw new Error("these are not the applet's personal fields");
+		if (!fitsFields(settings.personalFields, fields)) throw new Error("these are not the applet's personal fields");
 		this.#kept.setFields(id, viewer.userId, fields);
 		this.#changed();
 	}

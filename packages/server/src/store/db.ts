@@ -110,6 +110,16 @@ export class SettingsDb {
 	}
 }
 
+/**
+ * A migrated database in memory, for what must leave no trace (a try of an applet's draft). It has no foreign keys: its
+ * people are made up and have no account. The caller closes it.
+ */
+export function openScratchDb(): DatabaseSync {
+	const db = new DatabaseSync(":memory:", { enableForeignKeyConstraints: false });
+	migrate(db, MIGRATIONS);
+	return db;
+}
+
 /** See the migration that made it (migrations.ts). */
 export function mqttInstallId(db: DatabaseSync): string {
 	return (db.prepare("SELECT id FROM mqtt_install").get() as { id: string }).id;

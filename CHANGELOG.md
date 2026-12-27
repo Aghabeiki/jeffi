@@ -2,6 +2,19 @@
 
 Versions are `major.minor.patch`: a patch fixes, a minor adds, a major needs you to do something.
 
+## 2.4.0
+
+- The images for the browser (`gatekeeper`, `gatekeeper-ssh`, `browser`) now also have the version as their tag, and the
+  Swarm files name it. An update shows, and from 2.4.0 on you can go back to an older version. The tag `1` stays the
+  newest.
+- If you sync the Swarm file from this repository, change the branch from `main` to `stable`. It moves to a release only
+  once its images are published.
+- Applet runs have limits on what they keep and hand over, and on format checks, so Jeffi stays responsive.
+- Tool search loads the tools you name first, and shows the first sentence of each description.
+- Jeffi can try an applet draft with made-up answers before you approve it, to find mistakes. Nothing leaves Jeffi, and
+  a try runs apart from the rest of Jeffi.
+- In applet runs, secrets are hidden in a whole text before it is cut.
+
 ## 2.3.0
 
 - Changing an automation, script, scene or dashboard no longer loses what Jeffi could not see. A long dashboard or a

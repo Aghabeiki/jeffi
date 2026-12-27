@@ -6,7 +6,8 @@ description: "Connect an app or web API to Home Assistant, or write any other ap
 # Writing applets
 
 An applet is a small program that runs on a trigger and ends. You write it with `applet_draft`; an admin reads the code,
-approves it and starts it in the app. You cannot approve, start, stop, test or delete one, so never say that it runs.
+approves it and starts it in the app. You cannot approve, start, stop or delete one, so never say that it runs.
+You can try a saved draft with made-up answers (`applet_try`, below).
 Never save a draft just to try something out.
 Approving the code approves every call in it: nothing is checked or asked again while it runs.
 
@@ -68,7 +69,8 @@ Every helper except `log`, `console.log` and `ctx` returns a promise.
   text with `Z` or an offset, or milliseconds. Such as `(await tools.time.local(event.start)).time`. A date alone is not
   an instant and is refused.
 - `tools.http(method, url, { headers?, query?, json?, body? }?)` → `{ status, headers, body, json() }`. Any answer that
-  is not 2xx throws, with `error.status`. A redirect to another host is not followed. At most 2 MB. Write the host as
+  is not 2xx throws, with `error.status`. A redirect to another host is not followed. At most 2 MB, 1,000 query names
+  and 200 headers. Write the host as
   text in the call where you can, so that the admin can see it when reading the code.
 - `ai.text(prompt, { data? })` → text. `ai.json(prompt, schema, { data? })` → a value that matches the JSON Schema (one
   retry, which counts as a call). `ai.choose(prompt, options, { data? })` → one of `options`. Put outside content in
@@ -128,6 +130,43 @@ Every form:
 
 One run at a time per applet; up to 10 wait and more are dropped.
 
+## Try the draft
+
+Try every draft once it is saved, before you say that it is ready, and tell the admin that you tried it with made-up
+answers. `applet_try` runs the saved draft in the real engine. Nothing leaves Jeffi and the draft stores nothing: no
+service call, request or AI model, and secrets and people are made up. The try itself stays in the chat like any call.
+Entity states are the real ones, as they were when the try began, with yours on top. It finds mistakes; it is no proof.
+All runs together have 30 s, and the draft at most 128 MB. A try that runs out of time or memory can end with no result:
+try fewer runs or less data. Real calls happen only after the admin approves and presses Run now.
+
+Give up to 10 `runs`. Storage, sensors and follow-ups are kept from one to the next; so are `states`, `inputs` and
+`answers`; new answers to the same call replace the earlier ones. A run takes `trigger` (`{ kind, data }`, `data` as `ctx.trigger.data`; default `manual`), `at` (ISO with `Z`
+or an offset; the clock then stands still between helper calls), `states`, `inputs` and `answers`. Beside `runs`: `store` (what it holds at the start) and `people` (up to
+2 sets of personal fields, for `forPerson`).
+
+```json try
+{
+  "id": 3,
+  "runs": [
+    { "trigger": { "kind": "state", "data": { "entity": "binary_sensor.door", "to": "on" } }, "at": "2027-01-15T23:10:00+01:00",
+      "answers": [{ "to": "GET https://api.example.com/status", "value": { "open": true } }] },
+    { "trigger": { "kind": "follow_up", "data": { "followUp": "check" } }, "at": "2027-01-15T23:20:00+01:00",
+      "answers": [{ "to": "GET https://api.example.com/status", "status": 503 }] }
+  ]
+}
+```
+
+- `answers.to` is `"METHOD https://host/path"` (without the query), a service such as `"weather.get_forecasts"`, or
+  `"ai"`. Answers to one call are used in order, and the last one repeats. `error` makes the call fail with that text;
+  `status` is for web requests. A web request, an AI call and a service call with `response: true` need an answer.
+- A `follow_up` run takes a follow-up that an earlier run left (`data`: `{ followUp, person? }`, `person` 1 or 2). A
+  `state` run sets the entity to `to`.
+- Try the failures you handle, too: a refused login, a missing value.
+- You may fetch a public page with the web tool and give its real answer. Never ask for or enter a password or key.
+- A try does not check blocked ports or special headers (`content-length`, `transfer-encoding`, `upgrade` and such).
+- A try cannot show the shape, order and delays of real answers, whether a login is accepted, a device that is
+  unavailable, or that a service takes your data.
+
 ## Personal part
 
 `forPerson` runs after a successful `run`, once for each account, with the same helpers plus
@@ -156,6 +195,11 @@ as gym days, from this form (`personalFields`): do not ask in chat for everyone'
 - **Handle the failures you can expect:** say in plain words what is wrong and what to do, tell people once and not at
   every run, never repeat a call that can do harm (a refused login, a payment), and read the answer of a call that writes
   something. Let everything unexpected fail the run.
+- A run keeps 1,000 steps and 5,000 log lines (256 KB); step names and reasons 200 characters, errors 4,000. A text
+  over 256 KB is not kept, only its length.
+- `run` or `forPerson` returns at most 2 MB and makes at most 10,000 helper calls (`log` and steps are free).
+- A sensor with its attributes is at most 256 KB. Keep a schema's `pattern` simple: a check over 200 ms fails, and all of a
+  run's checks have 1 s together.
 - There is **no SSH** and no host, file or memory access in an applet.
 - AI: at most 200000 tokens per applet per day (the admin can change it); at the limit the applet is turned off, and its
   waiting follow-ups still run, without AI.

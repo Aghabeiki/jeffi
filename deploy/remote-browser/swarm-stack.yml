@@ -14,6 +14,10 @@
 #   2. Store Jeffi's SSH public key (copied from Settings → Browser → Remote gatekeeper in the UI):
 #        printf '%s\n' 'ssh-ed25519 AAAA...' | docker secret create jeffi_gatekeeper_authorized_key -
 #
+# Updates: every release sets its own version in the image tags below, so a sync sees it and pulls the new images. Sync
+# from the branch `stable`: it moves to a release once its images are published. To go back, set the older version in all
+# four. That works from 2.4.0 on: the images have no version tags before it.
+#
 # After the first deploy, read the `[gatekeeper-ssh] host-key: ssh-ed25519 ...` line from `gatekeeper-ssh` logs and
 # paste it (with the node's VPN/LAN address, port 2225, user `gatekeeper`) into Settings → Browser. The host key is
 # persisted in `gatekeeper-ssh-keys` so GitOps image updates never invalidate the server's pinned host key.
@@ -28,7 +32,7 @@ x-node: &node
 
 services:
   gatekeeper:
-    image: ghcr.io/aghabeiki/jeffi/gatekeeper:1
+    image: ghcr.io/aghabeiki/jeffi/gatekeeper:2.4.0
     # Root only for /var/run/docker.sock; gid 1000 = gatekeeper-ssh's user, so /run/gatekeeper/gatekeeper.sock (0660)
     # is reachable by gk-shell (uid 1000, verified via SO_PEERCRED) with zero capabilities.
     user: "0:1000"
@@ -38,7 +42,7 @@ services:
       - no-new-privileges:true
     networks: [isolated]
     environment:
-      GK_IMAGE: ghcr.io/aghabeiki/jeffi/browser:1
+      GK_IMAGE: ghcr.io/aghabeiki/jeffi/browser:2.4.0
       GK_VOLUME: jeffi-browser-sessions
       GK_MAX_SESSIONS: "2"
     volumes:
@@ -60,7 +64,7 @@ services:
         order: stop-first
 
   gatekeeper-ssh:
-    image: ghcr.io/aghabeiki/jeffi/gatekeeper-ssh:1
+    image: ghcr.io/aghabeiki/jeffi/gatekeeper-ssh:2.4.0
     ports:
       - target: 2222
         published: 2225
@@ -107,7 +111,7 @@ services:
 
   # Pre-pulls the Chromium/VNC browser image onto the node on every GitOps sync (`gatekeeper` has no network).
   browser-image:
-    image: ghcr.io/aghabeiki/jeffi/browser:1
+    image: ghcr.io/aghabeiki/jeffi/browser:2.4.0
     entrypoint: ["true"]
     networks: [isolated]
     deploy:

@@ -22,7 +22,7 @@ import { parseMcpConfig } from "./mcp-config-fixture.ts";
 import type { BrainOverrides } from "../src/agents/brain.ts";
 import { answer, boot, type Faux, fauxModels, removeDir, sessionCookie, TestClient, tempDir, toolCall, waitFor } from "./helpers.ts";
 
-const TOOLS = ["applet_draft", "applet_list", "applet_read", "applet_runs"];
+const TOOLS = ["applet_draft", "applet_try", "applet_list", "applet_read", "applet_runs"];
 const ADMIN = { userId: 1, admin: true, wholeHome: true };
 
 let app: App | undefined;
@@ -75,16 +75,16 @@ async function ask(a: App, faux: Faux, chat: Conversation, userId: number, calls
 const owned = (a: App, userId: number, role: "admin" | "member", visibility: "private" | "household", source?: string) =>
 	a.runtime.createConversation({ kind: "chat", title: "", ...(source === undefined ? {} : { source }), owner: { userId, role, canAutomations: false, visibility } });
 
-const SEARCH: [string, Record<string, unknown>] = ["tool_search", { query: "applet draft list read runs" }];
+const SEARCH: [string, Record<string, unknown>] = ["tool_search", { query: "applet draft try list read runs" }];
 
 describe("who has the applet tools", () => {
 	it("an admin's private chat and Main do, with the two lines that say so", async () => {
 		const { app: a, faux } = await start();
 		const main = (await a.runtime.harness.conversation(a.runtime.rootId as ConversationId, BACKGROUND_CONTEXT))!;
-		for (const [chat, name] of [[await owned(a, ADMIN.userId, "admin", "private"), "Private"], [main, "Main"]] as const) {
-			const { offered, results, prompt } = await ask(a, faux, chat, ADMIN.userId, [SEARCH, ["applet_draft", content({ name })], ["applet_list", {}]]);
+		for (const [chat, name, id] of [[await owned(a, ADMIN.userId, "admin", "private"), "Private", 1], [main, "Main", 2]] as const) {
+			const { offered, results, prompt } = await ask(a, faux, chat, ADMIN.userId, [SEARCH, ["applet_draft", content({ name })], ["applet_try", { id, runs: [{}] }], ["applet_list", {}]]);
 			expect([...offered]).toEqual(expect.arrayContaining(TOOLS));
-			expect(results.map((r) => [r.tool, r.isError])).toEqual([["tool_search", false], ["applet_draft", false], ["applet_list", false]]);
+			expect(results.map((r) => [r.tool, r.isError])).toEqual([["tool_search", false], ["applet_draft", false], ["applet_try", false], ["applet_list", false]]);
 			expect(prompt).toContain("connect an app or web API to Home Assistant (no host or vault needed; keys go in Settings → Applet secrets, never in chat)");
 			expect(prompt).toContain("load the write-applets runbook first (tool_search, skill_read), then draft");
 			expect(prompt).toContain("Connect an app or web API to Home Assistant, or write any other applet");
@@ -103,7 +103,7 @@ describe("who has the applet tools", () => {
 		for (const [chat, userId] of chats) {
 			const { offered, results, prompt } = await ask(a, faux, chat, userId, TOOLS.map((name) => [name, name === "applet_draft" ? content() : { id: 1 }]));
 			expect([...offered].filter((name) => name.startsWith("applet_"))).toEqual([]);
-			expect(results.map((r) => r.isError)).toEqual([true, true, true, true]);
+			expect(results.map((r) => r.isError)).toEqual(TOOLS.map(() => true));
 			expect(prompt).not.toContain("applet");
 		}
 		expect(a.runtime.applets.list(ADMIN)).toEqual([]);
@@ -214,7 +214,7 @@ describe("what the model reads of Jeffi's own code", () => {
 		});
 		await a.runtime.brain.mcp.ready();
 		const chat = await owned(a, ADMIN.userId, "admin", "private");
-		const search: [string, Record<string, unknown>] = ["tool_search", { query: "skill_read applet draft read runs" }];
+		const search: [string, Record<string, unknown>] = ["tool_search", { query: "skill_read applet draft read runs mcp__test__echo" }];
 		await ask(a, faux, chat, ADMIN.userId, [search, ["applet_draft", content()]]);
 
 		// Saved after the draft was written: the draft check would have refused them.

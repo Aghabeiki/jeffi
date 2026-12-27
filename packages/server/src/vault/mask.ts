@@ -80,6 +80,19 @@ export class SecretMask {
 		return out;
 	}
 
+	/** `apply` for a text that was cut: a value the cut went through is masked as far as it got. */
+	applyCut(text: string): string {
+		const out = this.apply(text);
+		let from = out.length;
+		for (const value of this.#sorted) {
+			const head = value.slice(0, MIN_MASK_LENGTH);
+			for (let at = out.indexOf(head, Math.max(0, out.length - value.length + 1)); at >= 0 && at < from; at = out.indexOf(head, at + 1)) {
+				if (value.startsWith(out.slice(at))) from = at;
+			}
+		}
+		return from < out.length ? out.slice(0, from) + MASK : out;
+	}
+
 	/**
 	 * Mask every string leaf (and object key) of a JSON-like value; the structure never goes through JSON text. What is
 	 * nested deeper than 64 levels is masked whole.
@@ -90,9 +103,8 @@ export class SecretMask {
 		if (typeof value === "string") return this.apply(value) as T;
 		if (Array.isArray(value)) return value.map((v) => this.applyDeep(v, depth + 1)) as T;
 		if (value !== null && typeof value === "object") {
-			const out: Record<string, unknown> = {};
-			for (const [k, v] of Object.entries(value)) out[this.apply(k)] = this.applyDeep(v, depth + 1);
-			return out as T;
+			// Not assigned one by one: a key called `__proto__` would set the object's prototype.
+			return Object.fromEntries(Object.entries(value).map(([k, v]) => [this.apply(k), this.applyDeep(v, depth + 1)])) as T;
 		}
 		return value;
 	}

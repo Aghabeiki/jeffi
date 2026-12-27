@@ -34,11 +34,21 @@ const NO_VALUE = new Set(["unavailable", "unknown"]);
 export const finishedData = ({ applet, runId, ok, error, result }: FinishedRun) => ({ applet, run_id: runId, ok, ...(error === undefined ? {} : { error }), result });
 export type FinishedData = ReturnType<typeof finishedData>;
 
-function changes({ from, to }: StateTrigger, old: string, next: string): boolean {
+/** Whether a change of state is what a `from`/`to` trigger fires on. */
+export function changes({ from, to }: StateTrigger, old: string, next: string): boolean {
 	return old !== next && (from === undefined || from === old) && (to === undefined || to === next) && [old, next].every((v) => !NO_VALUE.has(v) || from === v || to === v);
 }
 
-function numberOf(state: string | undefined): number | undefined {
+/** Whether a number is in the range of an `above`/`below` trigger. */
+const inRange = ({ above, below }: StateTrigger, value: number) => (above === undefined || value > above) && (below === undefined || value < below);
+
+/** Whether an `above`/`below` trigger fires: the number crossed into its range. */
+export const crosses = (trigger: StateTrigger, before: number, after: number) => !inRange(trigger, before) && inRange(trigger, after);
+
+/** Whether an event's data is what the trigger asks for. */
+export const eventMatches = ({ data: wanted }: Extract<AppletTrigger, { kind: "event" }>, data: Record<string, unknown>) => Object.entries(wanted ?? {}).every(([key, value]) => data[key] === value);
+
+export function numberOf(state: string | undefined): number | undefined {
 	return state === undefined || state.trim() === "" || !Number.isFinite(Number(state)) ? undefined : Number(state);
 }
 
@@ -162,12 +172,11 @@ export class AppletTriggers {
 	}
 
 	#event(appletId: number, trigger: Extract<AppletTrigger, { kind: "event" }>, data: Record<string, unknown>): void {
-		if (Object.entries(trigger.data ?? {}).every(([key, value]) => data[key] === value)) this.#fire({ appletId, trigger: { kind: "event", data } });
+		if (eventMatches(trigger, data)) this.#fire({ appletId, trigger: { kind: "event", data } });
 	}
 
 	#stateListener(id: number, trigger: StateTrigger) {
 		const { above, below, between, entity } = trigger;
-		const inside = (value: number) => (above === undefined || value > above) && (below === undefined || value < below);
 		/** The last number seen, for when the state before a change is none. */
 		let last: number | undefined;
 		return (old: HaEntityState | undefined, next: HaEntityState | undefined) => {
@@ -177,7 +186,7 @@ export class AppletTriggers {
 				const before = numberOf(old?.state) ?? last;
 				const after = numberOf(next?.state);
 				last = after ?? before;
-				fires = before !== undefined && after !== undefined && !inside(before) && inside(after);
+				fires = before !== undefined && after !== undefined && crosses(trigger, before, after);
 			}
 			if (!fires || (between !== undefined && !inWindow(between, this.#deps.now(), this.#deps.ha.homeConfig().time_zone ?? "UTC"))) return;
 			this.#fire({ appletId: id, trigger: { kind: "state", data: { entity, from: old?.state, to: next?.state } } });

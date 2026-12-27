@@ -1,16 +1,19 @@
 /**
  * The record of one execution's calls to the outside: a short name, the step, when and how long, ok or failed. A test
- * run of `run` also gets what was sent and the answer. Every text is masked whole, then redacted, then shortened, so that
- * a shortened text never ends in half a secret. Of HTTP headers only the names are kept. Recording never throws.
+ * run of `run` also gets what was sent and the answer. Every text is masked whole, then redacted, then shortened, as it
+ * arrives (`shortened`), and only that is kept. Of HTTP headers only the names are kept. Recording never throws.
  */
 import type { AppletCall } from "@jeffi/shared/protocol";
+import { REDACTED, redactJson } from "../guard/redact.ts";
 import { SecretMask } from "../vault/mask.ts";
+import { checkHttpSize, type HttpOptions } from "./calls.ts";
 
 const CALLS_MAX = 200;
 const NAME_MAX = 120;
-const TEXT_MAX = 500;
-/** What the pattern redaction is given of a masked text: an answer may be 2 MB. */
-const REDACT_MAX = 4000;
+/** Of what a call sent or was answered. */
+export const TEXT_MAX = 500;
+/** A longer text is neither redacted nor shown. */
+export const TEXT_LIMIT = 256 * 1024;
 
 interface Described {
 	name: string;
@@ -36,7 +39,38 @@ function inAddresses(value: string): string[] {
 	return [value, value.toLowerCase(), form, form.replaceAll("+", "%20"), encodeURIComponent(wellFormed), encodeURI(wellFormed)];
 }
 
+/**
+ * Where a secret may stand in a text: alone, after a name, quoted or not, after a scheme word and as the password of an
+ * address. Each is what stays before it, and what the redaction may take with it.
+ */
+const PLACES = [["", ""], ["password=", ""], ["password=", '"'], ["Bearer ", ""], ["a://a:", ""]] as const;
+
+/**
+ * A secret as the redaction leaves it where it stands. A text kept before the run read the secret went through the
+ * redaction, so it is looked for in these forms too. A line that is only the redaction's mark is none of them.
+ */
+export function redactedForms(value: string, redact: (text: string) => string): string[] {
+	return PLACES.flatMap(([before, opener]) => {
+		const text = redact(before + opener + value);
+		if (!text.startsWith(before)) return [];
+		const form = text.slice(before.length);
+		const lines = form.split(/\r?\n/);
+		return lines.some((line) => line.trim() === REDACTED) ? lines.filter((line) => line.trim() !== REDACTED && line.trim().length >= 8) : [form];
+	});
+}
+
 const word = (value: unknown): string => (typeof value === "string" ? value : (JSON.stringify(value) ?? ""));
+
+/**
+ * The one rule for a text that is shown: masked and redacted whole (`clean`), then cut to `max` characters. A text over
+ * 256 KB is neither redacted nor shown; how long it was stands in its place.
+ */
+export function shortened(text: string, max: number, clean: (text: string) => string): string {
+	return (text.length > TEXT_LIMIT ? `(not shown: a text of ${text.length} characters)` : clean(text)).slice(0, max);
+}
+
+/** A kept text, masked again: a secret read since may have been set after the text was kept, and cut in it. */
+export const maskedAgain = (mask: SecretMask, text: string, max: number) => (text.length < max ? mask.apply(text) : mask.applyCut(text));
 
 export function callRecord({ secrets, redact, contents, runStarted }: RecordOptions) {
 	// Its own mask: what a run returns, exposes and logs is masked as before.
@@ -47,17 +81,21 @@ export function callRecord({ secrets, redact, contents, runStarted }: RecordOpti
 	const open = new Set<AppletCall>();
 	let leftOut = 0;
 
-	const clean = (text: string, max: number) => redact(mask.apply(text).slice(0, REDACT_MAX)).slice(0, max);
+	const clean = (text: string, max: number) => shortened(text, max, (whole) => redact(mask.apply(whole)));
 
 	/** A value as the record keeps it. */
 	function written(value: unknown, hidden: readonly string[] = []): string {
 		try {
-			const safe = mask.applyDeep(value);
-			const text = mask.apply(typeof safe === "string" ? safe : (JSON.stringify(safe) ?? String(safe)));
 			// A header that held a secret reads `***` by now, so it is looked for in that form too.
 			const headers = new SecretMask();
 			headers.add(hidden.flatMap((h) => [h, mask.apply(h)]));
-			return clean(headers.apply(text), TEXT_MAX);
+			const safe = headers.applyDeep(mask.applyDeep(value));
+			// In JSON a value can run over two texts: masked here too, before the length counts.
+			const masked = (text: string) => headers.apply(mask.apply(text));
+			const text = masked(typeof safe === "string" ? safe : (JSON.stringify(safe) ?? String(safe)));
+			// Each text inside is redacted as it is: in JSON its quotes and line breaks are escaped, and the patterns miss it.
+			const inside = typeof safe === "object" && safe !== null && text.length <= TEXT_LIMIT ? masked(JSON.stringify(redactJson(safe, redact))) : text;
+			return clean(inside, TEXT_MAX);
 		} catch {
 			// Not JSON (a cycle, a BigInt): the record says so, the applet still gets the value.
 			return "(cannot be shown)";
@@ -65,7 +103,13 @@ export function callRecord({ secrets, redact, contents, runStarted }: RecordOpti
 	}
 
 	function http([method, url, options]: unknown[]): Described {
-		const { headers, ...rest } = (options ?? {}) as { headers?: unknown };
+		let { headers, ...rest } = (options ?? {}) as { headers?: unknown };
+		try {
+			checkHttpSize(options as HttpOptions | undefined);
+		} catch {
+			// The call will be refused: nothing is made of what is too much.
+			[headers, rest] = [undefined, {}];
+		}
 		const pairs = (Array.isArray(headers) ? headers : Object.entries(headers ?? {})) as [unknown, unknown][];
 		const hidden = pairs.map(([, value]) => word(value));
 		// A forgotten method puts the address, and a secret in it, in the method's place: nothing of such a call is named.
@@ -160,10 +204,21 @@ export function callRecord({ secrets, redact, contents, runStarted }: RecordOpti
 
 		/** The run ended: what is still open failed, for `failure`'s reason. */
 		end(failure: string | undefined): void {
-			if (contents && failure !== undefined) for (const call of open) call.answer = written(failure);
+			if (contents && failure !== undefined && open.size > 0) {
+				const answer = written(failure);
+				for (const call of open) call.answer = answer;
+			}
 			open.clear();
 		},
 
-		result: () => ({ calls, callsLeftOut: leftOut }),
+		result: () => ({
+			calls: calls.map((call): AppletCall => ({
+				...call,
+				name: maskedAgain(mask, call.name, NAME_MAX),
+				...(call.sent === undefined ? {} : { sent: maskedAgain(mask, call.sent, TEXT_MAX) }),
+				...(call.answer === undefined ? {} : { answer: maskedAgain(mask, call.answer, TEXT_MAX) }),
+			})),
+			callsLeftOut: leftOut,
+		}),
 	};
 }

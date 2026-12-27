@@ -43,6 +43,7 @@ interface Ask {
 	deferred?: string[];
 	offered?: string[];
 	signedIn?: string[];
+	descriptions?: Record<string, string>;
 }
 
 async function search(ask: Ask): Promise<{ text: string; loaded: string[] }> {
@@ -59,7 +60,7 @@ async function search(ask: Ask): Promise<{ text: string; loaded: string[] }> {
 		conversationId: 1,
 		memo: async () => (userId === null ? undefined : { entry: 1, userId }),
 		snapshot: async () => ask.meta ?? { kind: "chat", ownerUserId: userId ?? 1 },
-		agent: async () => ({ deferred: names.map((n) => deferredTool(n, DESCRIPTIONS[n])), tools: (ask.offered ?? []).map((n) => deferredTool(n)) }),
+		agent: async () => ({ deferred: names.map((n) => deferredTool(n, ask.descriptions?.[n] ?? DESCRIPTIONS[n])), tools: (ask.offered ?? []).map((n) => deferredTool(n)) }),
 	};
 	const result = (await tool.execute({ query: ask.query, ...(ask.limit === undefined ? {} : { limit: ask.limit }) } as never, api as never, BACKGROUND_CONTEXT)) as unknown as {
 		output: { text: string }[];
@@ -137,10 +138,24 @@ describe("tool_search", () => {
 		expect(found.loaded).toEqual([]);
 	});
 
+	it("says a server's state first also when its tool is named whole", async () => {
+		const notes = server("notes", ["find"], { status: "needs_auth", oauth: true });
+		const found = await search({ query: "mcp__notes__find", servers: [notes] });
+		expect(found.text).toMatch(/^notes needs you to sign in/);
+		expect(found.loaded).toEqual(notes.tools);
+	});
+
+	it("refuses a query over 500 characters and loads at most 20 tools", async () => {
+		await expect(search({ query: "a".repeat(501) })).rejects.toThrow("The query is too long. Use at most 500 characters.");
+		expect((await search({ query: "a".repeat(500) })).loaded).toEqual([]);
+		const big = server("big", Array.from({ length: 50 }, (_, i) => `t${i}`));
+		expect((await search({ query: "big", servers: [big], limit: 5000 })).loaded).toHaveLength(20);
+	});
+
 	it("tells a person who has not signed in to do so, though someone else's sign-in listed the tools", async () => {
 		const notes = server("notes", ["find"], { oauth: true });
 		expect((await search({ query: "notes", servers: [notes] })).text).toMatch(/^notes needs you to sign in/);
-		expect((await search({ query: "notes", servers: [notes], signedIn: ["notes"] })).text).toMatch(/^Loaded 1 tool\./);
+		expect((await search({ query: "notes", servers: [notes], signedIn: ["notes"] })).text).toMatch(/^Loaded 1 tool\. It is available from your next call:/);
 	});
 
 	it("never names a server, its state or a filtered tool to someone who may not use it here", async () => {
@@ -173,5 +188,99 @@ describe("tool_search", () => {
 		const filtered = await search({ query: "calc-mcp", deferred: [CALC.tools[0]!] });
 		expect(filtered.loaded).toEqual([CALC.tools[0]]);
 		expect(filtered.text).not.toContain(CALC.tools[1]);
+	});
+});
+
+describe("tools named whole", () => {
+	const tools: Record<string, string> = {
+		applet_draft: "Draft an applet",
+		applet_read: "Read an applet",
+		applet_list: "List applets",
+		applet_try: "Try an applet",
+		applet_runs: "Read an applet's runs",
+		skill_read: "Read a runbook",
+		runbook_save: "Save a runbook",
+		memory_save: "Save a note",
+		browser: "The web",
+		vault_sudo: "Run a command with sudo, when you approve it",
+		vault_add: "Save a password in the vault",
+		show: "Show a drawing and save it",
+	};
+	const ask = (query: string, more: Partial<Ask> = {}) => search({ query, servers: [], deferred: Object.keys(tools), descriptions: tools, ...more });
+
+	it.each([
+		["runbook_save save a runbook", ["runbook_save"]],
+		["`runbook_save`: the tool, and tools to save", ["runbook_save"]],
+		["applet_draft and applet_read", ["applet_draft", "applet_read"]],
+	])("loads only them for %s", async (query, loaded) => {
+		expect((await ask(query)).loaded).toEqual(loaded);
+	});
+
+	it.each(["applet_draft approve", "applet_draft and approve it", "applet_draft password"])("ranks the other words with its name, so that they have a context: %s", async (query) => {
+		const { loaded } = await ask(query);
+		expect(loaded[0]).toBe("applet_draft");
+		expect(loaded).toEqual(expect.arrayContaining(["applet_read", "applet_list"]));
+		expect(loaded.filter((name) => name.startsWith("vault_"))).toEqual([]);
+	});
+
+	it("keeps a part of its name that the query says again, beside other words", async () => {
+		const { loaded } = await ask("applet_draft approve applet");
+		expect(loaded[0]).toBe("applet_draft");
+		expect(loaded).toEqual(expect.arrayContaining(["applet_read", "applet_list"]));
+	});
+
+	it("says which of them the limit kept out", async () => {
+		const found = await ask("applet_draft applet_read applet_list", { limit: 2 });
+		expect(found.loaded).toEqual(["applet_draft", "applet_read"]);
+		expect(found.text).toContain("Named but not loaded, over the limit of 2 (search again for them): applet_list");
+		expect((await ask("applet_draft applet_read")).text).not.toContain("Named but not loaded");
+	});
+
+	it("keeps the search within the server of the one MCP tool it names", async () => {
+		const alone = await search({ query: "mcp__calc_mcp__run_python python script template calculator" });
+		expect(alone.loaded).toEqual(expect.arrayContaining(["mcp__calc_mcp__run_python", "mcp__calc_mcp__template_fill"]));
+		expect(alone.loaded).not.toContain("mcp__files__calculator");
+		const stayed = "Searched only calc-mcp, since you named its tool. Name another tool or server to search wider.";
+		expect(alone.text).toContain(stayed);
+		expect((await search({ query: "mcp__calc_mcp__run_python" })).text).not.toContain("Searched only");
+		const both = await search({ query: "mcp__calc_mcp__run_python files python script template calculator" });
+		expect(both.text).not.toContain("Searched only");
+		expect(both.loaded).toContain("mcp__files__calculator");
+	});
+
+	it("puts them first and searches the words that are left", async () => {
+		const { loaded } = await ask("skill_read applet draft read");
+		expect(loaded[0]).toBe("skill_read");
+		expect(loaded).toEqual(expect.arrayContaining(["applet_draft", "applet_read", "applet_list"]));
+		expect(loaded).not.toContain("runbook_save");
+		expect((await ask("applet_draft applet_read", { limit: 1 })).loaded).toEqual(["applet_draft"]);
+	});
+
+	it("says that a named tool is already there, and loads no other in its place", async () => {
+		const found = await ask("runbook_save save a runbook", { offered: ["runbook_save"], deferred: ["memory_save", "show"] });
+		expect(found).toEqual({ loaded: [], text: "Already in your tool list: runbook_save" });
+	});
+
+	it("takes a name without `_` as a word", async () => {
+		expect((await ask("show save")).loaded).toEqual(expect.arrayContaining(["show", "memory_save", "runbook_save"]));
+	});
+});
+
+describe("a found tool's line", () => {
+	const line = async (description: string) => (await search({ query: "one_tool", servers: [], deferred: ["one_tool"], descriptions: { one_tool: description } })).text.split("\n")[1]!.slice("- one_tool: ".length);
+
+	it.each([
+		["a sentence over several lines", "Call this after each\n  deploy to check it. Then read the logs.", "Call this after each deploy to check it."],
+		["e.g.", "Proxies a server, e.g. nginx or\ncaddy! More follows.", "Proxies a server, e.g. nginx or caddy!"],
+		["no full stop", "Lists the hosts\nand their state\n\nSecond part.", "Lists the hosts and their state"],
+		["a question over CRLF lines", "\r\n\r\nIs it\r\nup? Ask.", "Is it up?"],
+	])("is the first sentence: %s", async (_what, description, shown) => {
+		expect(await line(description)).toBe(shown);
+	});
+
+	it("is at most 300 characters, cut at a word", async () => {
+		expect(await line(`${"x".repeat(299)}.`)).toBe(`${"x".repeat(299)}.`);
+		expect(await line("word ".repeat(1000))).toBe(`${"word ".repeat(60).trim()}…`);
+		expect(await line("x".repeat(5000))).toBe(`${"x".repeat(299)}…`);
 	});
 });
