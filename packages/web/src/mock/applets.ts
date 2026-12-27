@@ -1,10 +1,10 @@
 /**
  * The mock's applets: the five of the approved frames, as an admin, a member and a restricted account get them.
  * `?applets=empty` has none, `long` gives long and odd values, `noresult` takes the results away, and see
- * `applets-data.ts` for the header and run states; `failLoad=applets` makes the list fail. It refuses with the server's
+ * `removed` has two recently removed ones, see `applets-data.ts` for the header and run states; `failLoad=applets` makes the list fail. It refuses with the server's
  * own words (`server/src/applets/service.ts`). `unset` has a value for no applet secret.
  */
-import type { AppletRunSummary, AppletSecretView, AppletSummary, ClientFrame, Json, MemberApplet } from "@jeffi/shared/protocol";
+import type { AppletRunSummary, AppletSecretView, AppletSummary, ClientFrame, Json, MemberApplet, RemovedApplet } from "@jeffi/shared/protocol";
 import { lastRunOf } from "../state/applets-state.ts";
 import { DRAFT_CHANGED } from "../state/applets-state.ts";
 import { changedDraft, type MockDraftsKnob, withDrafts } from "./applets-drafts.ts";
@@ -63,6 +63,8 @@ const data = (value: unknown): Answer => ({ data: value as Json });
 export class MockApplets {
 	#member: MemberApplet[];
 	#admin: MockApplet[];
+	/** What "Recently removed" holds, with what Restore puts back; the seeded ones have nothing to put back. */
+	#removed: (RemovedApplet & { applet?: MockApplet })[];
 	/** The names that have a value. The value itself is dropped, as nothing ever reads it here. */
 	#secrets: Set<string>;
 
@@ -72,6 +74,13 @@ export class MockApplets {
 	constructor(knob?: MockAppletsKnob, drafts?: MockDraftsKnob) {
 		this.#admin = drafts ? withDrafts(mockApplets(knob), drafts) : mockApplets(knob);
 		this.#changes = drafts === "changes";
+		this.#removed =
+			knob === "removed"
+				? [
+						{ id: 91, name: "Dishwasher reminder", removedAt: at(9, 20, 1), removedBy: "Alex", how: "deleted", daysLeft: 29 },
+						{ id: 92, name: "Weekly shopping summary for the whole household, with prices", removedAt: at(18, 5, 12), removedBy: "Sam", how: "rejected", daysLeft: 18 },
+					]
+				: [];
 		this.#secrets = new Set(knob === "unset" || knob === "empty" ? [] : ["city_api_key", "school_password"]);
 		this.#member = knob === "empty" ? [] : memberApplets();
 		if (knob === "long") {
@@ -93,6 +102,14 @@ export class MockApplets {
 			// And what is off was never started.
 			this.#admin = this.#admin.map((a) => ({ detail: a.detail.on ? a.detail : { ...a.detail, activeVersion: undefined }, runs: [] }));
 		}
+	}
+
+	#remove(applet: MockApplet, how: RemovedApplet["how"]): Answer {
+		const { id, name } = applet.detail;
+		this.#removed = [{ id, name, removedAt: Date.now(), removedBy: "Alex", how, daysLeft: 30, applet }, ...this.#removed];
+		this.#admin = this.#admin.filter((a) => a !== applet);
+		this.#member = this.#member.filter((a) => a.id !== id);
+		return { changed: true };
 	}
 
 	/** Answer one applet frame for person `userId` (1 admin, 2 member, 3 restricted). `changed`: tell everyone to read again. */
@@ -149,6 +166,15 @@ export class MockApplets {
 			return { changed: true };
 		}
 		if (frame.type === "applet_secret_delete") return this.#secrets.delete(frame.name) ? { changed: true } : { error: "there is no such secret" };
+		if (frame.type === "applet_removed_list") return data(this.#removed.map(({ applet: _kept, ...removed }) => removed));
+		if (frame.type === "applet_undelete" || frame.type === "applet_purge") {
+			const found = this.#removed.find((r) => r.id === frame.id);
+			if (!found) return { error: "there is no such removed applet" };
+			this.#removed = this.#removed.filter((r) => r !== found);
+			if (frame.type === "applet_purge") return { changed: true };
+			if (found.applet) this.#admin = [...this.#admin, { ...found.applet, detail: { ...found.applet.detail, on: false, running: false, waiting: 0, followUps: [] } }];
+			return { data: {}, changed: true };
+		}
 		if (!("id" in frame) || !frame.type.startsWith("applet_")) return undefined;
 		const applet = this.#admin.find((a) => a.detail.id === frame.id);
 		if (!applet) return { error: "there is no such applet" };
@@ -172,7 +198,7 @@ export class MockApplets {
 			case "applet_reject": {
 				const versions = detail.versions.filter((v) => v.approvedAt !== undefined);
 				if (versions.length === detail.versions.length) return { error: "there is no draft to reject" };
-				if (versions.length === 0) this.#admin = this.#admin.filter((a) => a !== applet);
+				if (versions.length === 0) return this.#remove(applet, "rejected");
 				return set({ draftVersion: undefined, versions });
 			}
 			case "applet_read":
@@ -231,9 +257,7 @@ export class MockApplets {
 				return set({ dailyAiTokens: frame.dailyAiTokens });
 			case "applet_delete":
 				if (detail.running) return { error: "the applet is running: wait for the run to finish, then delete it" };
-				this.#admin = this.#admin.filter((a) => a !== applet);
-				this.#member = this.#member.filter((a) => a.id !== detail.id);
-				return { changed: true };
+				return this.#remove(applet, "deleted");
 			default:
 				return undefined;
 		}

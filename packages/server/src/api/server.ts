@@ -66,7 +66,7 @@ import { DataImport } from "../store/data-import.ts";
 import { restartServer } from "./data-import-file.ts";
 import { reportProblem } from "../diagnostics/problem.ts";
 
-export const VERSION = "2.2.0";
+export const VERSION = "2.3.0";
 const MAX_FRAME_BYTES = 1024 * 1024;
 /** Quiet time after the last terminal session ends before the packages are reloaded. */
 const TERMINAL_REFRESH_DEBOUNCE_MS = 500;
@@ -232,6 +232,12 @@ export class ApiServer {
 			this.#runtime.vaultRuntime.onChange(() => this.#out.toAdmins({ type: "vault", vault: this.#runtime.vaultRuntime.status() })),
 			this.#runtime.vaultRuntime.onSettingsChange(() => {
 				void getSettingsView({ runtime: this.#runtime, notify: this.#notify }, "vault")
+					.then((view) => this.#out.toAdmins({ type: "settings_view", view }))
+					.catch((error) => console.error("settings view refresh failed:", error));
+			}),
+			// A runbook the agent saved: open Settings pages see it as after a save there.
+			this.#runtime.brain.skills.onSave(() => {
+				void getSettingsView({ runtime: this.#runtime, notify: this.#notify }, "runbooks")
 					.then((view) => this.#out.toAdmins({ type: "settings_view", view }))
 					.catch((error) => console.error("settings view refresh failed:", error));
 			}),

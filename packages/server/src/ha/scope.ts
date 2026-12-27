@@ -1,6 +1,7 @@
-/** What a signed-in person may see or use in Home Assistant: the one place the tools and the camera route share. */
+/** Who a run acts for and what that person may see or use in Home Assistant: the one place the tools, the card and the camera route share. */
 import type { ActorView } from "@jeffi/shared/protocol";
 import type { HaClient } from "./client.ts";
+import { Refusal } from "./tool-support.ts";
 
 type Scope = Pick<ActorView, "role" | "allowedAreas" | "allowedDomains">;
 
@@ -26,4 +27,30 @@ export function mayUseEntity(actor: Scope, ha: Pick<HaClient, "resolveEntityArea
 	if (actor.role === "admin") return true;
 	if (!mayUseDomain(actor, entityId.split(".")[0] ?? "")) return false;
 	return mayUseArea(actor, ha.resolveEntityArea(entityId));
+}
+
+/** A physical voice satellite: confined to its own area like a restricted account, no locks or automations (guard/actor.ts satellitePolicy). */
+function satelliteView(areaId: string): ActorView {
+	return { userId: 0, username: "voice-satellite", displayName: "Voice satellite", hasPassword: false, role: "restricted", allowedAreas: [areaId], allowedDomains: [], canLocks: false, canAutomations: false };
+}
+
+/** Who a run acts for (no actor: the admin, no sandbox); `voice` for a room speaker's run. */
+export interface Person {
+	actor: ActorView | undefined;
+	voice: boolean;
+}
+
+/** `account` gives the live account behind a user id. */
+export function personOf(run: { userId?: number; satelliteAreaId?: string } | undefined, account: (userId: number) => ActorView | undefined): Person {
+	if (run?.satelliteAreaId !== undefined) return { actor: satelliteView(run.satelliteAreaId), voice: true };
+	const userId = run?.userId;
+	const actor = userId === undefined ? undefined : account(userId);
+	if (userId !== undefined && actor === undefined) throw new Refusal("this account no longer exists or is disabled");
+	return { actor, voice: false };
+}
+
+/** Refuses an entity the person's account may not use, or, by voice, one the owner hid from Assist. */
+export function refuseEntity({ actor, voice }: Person, ha: Pick<HaClient, "resolveEntityArea" | "isUnexposed">, entityId: string): void {
+	if (actor !== undefined && !mayUseEntity(actor, ha, entityId)) throw new Refusal(`\`${entityId}\` is not available to this account (its area or domain is not allowed).`);
+	if (voice && ha.isUnexposed(entityId)) throw new Refusal(`\`${entityId}\` is not exposed to Assist, so voice cannot use it.`);
 }

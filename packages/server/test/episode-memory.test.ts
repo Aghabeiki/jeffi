@@ -158,7 +158,7 @@ describe("EpisodeMemoryPort on MemoryStore", () => {
 		expect(memory.all().map((e) => e.id)).toEqual([fact.id]);
 		expect(memory.unverified()).toEqual([]);
 		expect(memory.hostsWithNotes()).toEqual([]);
-		expect(memory.similar({ title: "upstairs party planning" }).map((e) => e.id)).toEqual([fact.id]);
+		expect(memory.similar({ title: "upstairs lite party planning" }).map((e) => e.id)).toEqual([fact.id]);
 		for (const id of [member.id, admin.id]) {
 			expect(memory.get(id)).toBeUndefined();
 			expect(() => memory.update(id, { body: "changed" })).toThrow(/no memory entry/);

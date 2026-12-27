@@ -17,8 +17,12 @@ still hold parts of it.
   by text it reads on a web page or in a tool result.
 - An admin can turn on **Available in household chats** for an MCP server. Everyone who can open household chats then
   uses it with the stored login and approves their own calls. It is off by default.
+- **A runbook is an instruction to Jeffi.** Read all of it before you approve a save: it is followed later, also when
+  its text came from a web page or a log.
 - **Applets are not guarded.** Once you approve an applet's code and start it, its calls run without asking. Read the
   code first.
+- **A deleted applet is kept for 30 days**, with the data people stored in it. **Delete now**, under Recently removed,
+  removes it at once.
 - **Applets over MQTT** (off by default) have no sign-in of their own. Everyone who can use your MQTT broker can read
   what applets show and return, press their buttons, set their inputs and call them.
 - Packages you install run with Jeffi's rights. Install only code you trust.

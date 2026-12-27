@@ -178,6 +178,42 @@ ul.applet-cards > li > .applet-card:not(.applet-row),
 	font-size: 0.78rem;
 }
 
+.applet-removed {
+	margin-top: 28px;
+}
+
+.applet-removed ul {
+	list-style: none;
+	margin: 6px 0 0;
+	padding: 0;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+}
+
+.applet-removed li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 12px;
+	padding: 10px 15px;
+}
+
+.applet-removed li + li {
+	border-top: 1px solid var(--border);
+}
+
+.applet-removed li > div {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.applet-removed-actions {
+	display: flex;
+	gap: 8px;
+}
+
 /* The sidebar's count turns into the red "1 failing", also on the current row. */
 .conv .conv-time.red {
 	color: var(--red);

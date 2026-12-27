@@ -288,4 +288,14 @@ CREATE TABLE applet_entities (
 	{ id: "0002_policy_without_forbidden", run: dropForbiddenClass },
 	{ id: "0003_mqtt_install", run: makeInstallId },
 	{ id: "0004_drop_ha_assist_token", sql: "DELETE FROM secrets WHERE name = 'ha/assist_token'" },
+	// Columns only: dropping or rebuilding `applets` would cascade to everything under it.
+	{
+		id: "0005_removed_applets",
+		sql: `
+ALTER TABLE applets ADD COLUMN removed_at INTEGER;
+ALTER TABLE applets ADD COLUMN removed_by TEXT;
+ALTER TABLE applets ADD COLUMN removed_how TEXT;
+ALTER TABLE applets ADD COLUMN removed_slug TEXT;
+ALTER TABLE applets ADD COLUMN draft_rejected_at INTEGER;`,
+	},
 ];

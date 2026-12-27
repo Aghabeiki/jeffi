@@ -58,6 +58,20 @@ import {
 export { ftsQuery, MAX_NOTE_BYTES, MEMORY_INDEX_BYTES, MEMORY_LIMITS, MemoryError, noteIdentity };
 
 const DAY = 86_400_000;
+/** Common words of English: two titles sharing them say nothing about each other. Shorter words never count. */
+const COMMON_WORDS: ReadonlySet<string> = new Set("about after all also and any are been before but can did does for from had has have how into its more never new not now only our out over should than that the their then there these they this use very was were what when where which who why will with without you your always".split(" "));
+
+/** The meaningful words of a title, without the endings that `restart`, `restarts` and `restarting` differ by. */
+const titleWords = (title: string): Set<string> =>
+	new Set(title.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w.length >= 3 && !COMMON_WORDS.has(w)).map((w) => w.replace(/(?<=...)(?:ing|ed)$|(?<=..[^s])s$/, "")));
+
+/** The words two titles share, when they are enough: two of them and half of the shorter title's, or all of a one-word title. */
+function sharedWords(words: ReadonlySet<string>, other: ReadonlySet<string>): number {
+	const shared = [...words].filter((w) => other.has(w)).length;
+	const shorter = Math.min(words.size, other.size);
+	return shared >= Math.min(2, shorter) && shared * 2 >= shorter ? shared : 0;
+}
+
 /** Rows every general method sees: admin/system memory that is not a timeline episode. */
 const GENERAL = "owner_user_id IS NULL AND kind != 'episode'";
 
@@ -445,20 +459,19 @@ export class MemoryStore implements EpisodeMemoryPort {
 		return { entries: rows.map(toEntry), total };
 	}
 
-	/** Entries that look like the same thing (any title word in common, best first), for "update instead of duplicating". */
+	/** Entries whose titles really overlap (`sharedWords`), best first, for "update instead of duplicating". */
 	similar(fields: { title: string; body?: string }, options: { exclude?: string; limit?: number } = {}): MemoryEntry[] {
 		const limit = options.limit ?? 3;
-		const words = `${fields.title}`.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3);
-		if (words.length === 0) return [];
-		let rows: MemoryEntry[];
-		if (this.fullText) {
-			const match = ftsQuery(words.join(" "), "OR");
-			if (match === undefined) return [];
-			rows = (this.#db.prepare(`SELECT m.* FROM memory m JOIN memory_fts f ON f.rowid = m.seq WHERE memory_fts MATCH ? AND ${GENERAL} AND m.status IN ('active','unverified') ORDER BY bm25(memory_fts, 5.0, 1.0, 3.0) LIMIT ?`).all(match, limit + 1) as Row[]).map(toEntry);
-		} else {
-			rows = this.search({ statuses: ["active", "unverified"], limit: 500 }).entries.filter((e) => words.some((w) => e.title.toLowerCase().includes(w)));
-		}
-		return rows.filter((e) => e.id !== options.exclude).slice(0, limit);
+		const words = titleWords(fields.title);
+		// Newest first among equals.
+		return this.all(["active", "unverified"])
+			.reverse()
+			.filter((e) => e.id !== options.exclude)
+			.map((entry) => ({ entry, shared: sharedWords(words, titleWords(entry.title)) }))
+			.filter((found) => found.shared > 0)
+			.sort((a, b) => b.shared - a.shared)
+			.slice(0, limit)
+			.map((found) => found.entry);
 	}
 
 	/** Mark entries as used today (day granularity, so the prompt's index order does not change on every search). */

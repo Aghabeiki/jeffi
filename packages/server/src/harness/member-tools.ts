@@ -1,19 +1,21 @@
 /**
- * Member-mode tool filtering on `AgentState.tools` (not array `modelTools`), so `pi-durable`'s `tool_search` only ever
+ * Member-mode tool filtering on `AgentState.tools` (not array `modelTools`), so `tool_search` only ever
  * searches deferred tools enabled for that member conversation — never admin-only deferred tools (`vault_*`,
  * `skill_read`, `metrics_*`). A stdio MCP or shared-credential HTTP MCP server is reachable only from a household chat,
  * and only while an admin has opened it to household chats.
  */
-import type { UserRole } from "@jeffi/shared/protocol";
+import type { McpConnectedService, McpServerInfo, UserRole } from "@jeffi/shared/protocol";
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/chord/context";
-import { AgentDoc, type Conversation, type ConversationId, type Harness, type Registry, type ToolRegistration } from "@earendil-works/pi-durable";
+import { AgentDoc, type Conversation, type ConversationId, type Harness, type Registry, type ToolExecutionApi, type ToolRegistration } from "@earendil-works/pi-durable";
+import { memoizedRun } from "../approvals/run-ref.ts";
 import { MEMBER_AUTOMATION_TOOLS, MEMBER_HA_TOOLS } from "../guard/actor.ts";
 import { MCP_OUTPUT_TOOL } from "../mcp/outputs.ts";
+import type { SearchServer } from "../mcp/tool-search.ts";
 import { SHOW_TOOL } from "../tools/show.ts";
 import { scanAllConversations } from "./conversations.ts";
 import { type ConversationMeta, ConversationMetaDoc, sandboxOf } from "./docs.ts";
 
-export type MemberOwnerLookup = (userId: number) => { role: UserRole; canAutomations: boolean; disabled?: boolean } | undefined;
+export type MemberOwnerLookup = (userId: number) => { role: UserRole; canAutomations: boolean; disabled?: boolean; allowedAreas?: readonly string[] } | undefined;
 
 /**
  * Whether a member-mode conversation runs as an eligible person who may use personal OAuth MCP tools (Decisions 13 & 14):
@@ -33,6 +35,41 @@ export function mayUseOAuthInConversation(meta: ConversationMeta | undefined, ow
 export interface McpToolReach {
 	isOAuthTool(registered: string): boolean;
 	isHouseholdTool(registered: string): boolean;
+}
+
+export interface SearchServerDeps {
+	mcp: { searchServers(): { name: string; status: McpServerInfo["status"]; tools: string[]; oauth: boolean; household: boolean }[] };
+	ownerOf: MemberOwnerLookup;
+	/** A person's own sign-in status per OAuth server (McpOAuth). */
+	services: (userId: number) => readonly Pick<McpConnectedService, "server" | "status">[];
+}
+
+/**
+ * The MCP servers the person behind this run may learn of in this chat, for `tool_search`: an admin's own chat shows all;
+ * elsewhere only the servers whose tools they may use here (the guard's rule, guard/actor.ts). No person, none.
+ */
+export async function searchableServers(api: ToolExecutionApi, context: Context, deps: SearchServerDeps): Promise<SearchServer[]> {
+	const userId = (await memoizedRun(api as Partial<ToolExecutionApi>, context))?.userId;
+	const person = userId === undefined ? undefined : deps.ownerOf(userId);
+	if (userId === undefined || person === undefined || person.disabled === true || person.role === "restricted") return [];
+	const meta = await api.snapshot(ConversationMetaDoc, api.conversationId, context);
+	if (meta === undefined) return [];
+	const all = person.role === "admin" && !sandboxOf(meta, deps.ownerOf).member;
+	const oauth = mayUseOAuthInConversation(meta, deps.ownerOf);
+	const household = meta.visibility === "household" && (person.role === "admin" || (person.allowedAreas?.length ?? 0) === 0);
+	const services = deps.services(userId);
+	return deps.mcp
+		.searchServers()
+		.filter((s) => all || (s.oauth && oauth) || (s.household && household))
+		.map((s): SearchServer => {
+			let state = s.status === "connected" ? undefined : s.status;
+			if (s.oauth && s.status !== "disabled") {
+				// Each person signs in: the shared status only says whether anyone's sign-in has listed the tools.
+				const signedIn = services.some((mine) => mine.server === s.name && mine.status === "signed_in");
+				state = !signedIn ? "needs_auth" : s.status === "needs_auth" ? "connecting" : state;
+			}
+			return { name: s.name, tools: s.tools, ...(state === undefined ? {} : { state }) };
+		});
 }
 
 /** Enabled `ToolRegistration`s for a member-mode conversation (`AgentState.tools`). */

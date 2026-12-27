@@ -59,7 +59,9 @@ const DOMAIN_PATTERN = /^[a-z_][a-z0-9_]*$/;
 const ENTITY_PATTERN = /^[a-z_][a-z0-9_]*\.[a-z0-9_]+$/;
 const DELETE_WORDS: ReadonlySet<string> = new Set(["delete", "remove"]);
 const DELETE_ACTION = /(^|_)(delete|remove)$/;
-const READ_CONFIG_ACTIONS: ReadonlySet<string> = new Set(["config_check", "get"]);
+const READ_CONFIG_ACTIONS: ReadonlySet<string> = new Set(["config_check", "get", "dashboard_list"]);
+/** The only `ha_config` actions a household member may use (dashboards are refused before this); a new one is refused. */
+const MEMBER_CONFIG_ACTIONS: ReadonlySet<string> = new Set(["get", "config_check", "automation_set", "automation_delete", "script_set", "script_delete", "scene_set", "scene_delete", "entity_update"]);
 
 /** The synthetic account of a physical voice satellite: restricted to its own area, no locks, no automations. userId 0 is no real account. */
 export function satellitePolicy(areaId: string): ActorGuardPolicy {
@@ -169,6 +171,7 @@ export function isRoomSwitch(input: GuardInput, lookup: ActorLookups["entity"]):
 function deletes(args: Json): boolean {
 	const top = objectOf(args) ?? {};
 	if (top.delete === true || top.remove === true) return true;
+	if (Array.isArray(top.edits) && top.edits.some((e) => objectOf(e)?.op === "remove")) return true;
 	return ["action", "operation", "method", "mode"].some((k) => typeof top[k] === "string" && (DELETE_WORDS.has(norm(top[k] as string)) || DELETE_ACTION.test(norm(top[k] as string))));
 }
 
@@ -272,6 +275,28 @@ function checkService(actor: ActorGuardPolicy, targets: Pick<ReferencedTargets, 
 }
 
 /**
+ * `runbook_save` writes a standing instruction to the agent. Only an active admin's own typed chat may, and each save is
+ * asked: `destructive`, so no standing approval covers it and a policy that allows it does not skip the question.
+ */
+function checkRunbookSave(input: GuardInput, lookups: ActorLookups): { deny: GuardVerdict } | { elevate: GuardVerdict } {
+	const actor = input.userId === undefined ? undefined : lookups.actor?.(input.userId);
+	const refused =
+		input.origin === "unattended"
+			? "in an unattended run"
+			: input.subagent === true
+				? "to a sub-agent"
+				: input.household === true
+					? "in a chat shared with the household"
+					: input.satelliteAreaId !== undefined
+						? "by voice"
+						: actor === undefined || actor.disabled === true || actor.role !== "admin"
+							? "without a signed-in admin"
+							: undefined;
+	if (refused !== undefined) return { deny: deny("actor.tool", `\`runbook_save\` is not available ${refused}.`, "An admin asks for it in their own chat, or writes it in Settings → Runbooks.") };
+	return { elevate: { action: "ask", class: "destructive", rule: "actor.runbook-save", reason: "A runbook is an instruction the agent follows later. Read all of it before you approve.", hint: "Wait for the person to confirm." } };
+}
+
+/**
  * The actor's check for one call. A `deny` verdict refuses it; `elevate` means the call may go on but must be asked
  * one at a time (locks, alarms, garage doors, an automation change, a script or scene run without `canLocks`). Undefined
  * `userId`: no actor sandbox (unattended runs, or a record without a user: the admin). A `userId` with no account resolver wired is
@@ -280,6 +305,7 @@ function checkService(actor: ActorGuardPolicy, targets: Pick<ReferencedTargets, 
  * ones opened to household chats).
  */
 export function checkActor(input: GuardInput, lookups: ActorLookups): { deny: GuardVerdict } | { elevate: GuardVerdict } | undefined {
+	if (input.tool === "runbook_save") return checkRunbookSave(input, lookups);
 	// Only an interactive pinned primary timeline (Main or a member's Home) folds sessions into episodes; never unattended runs, sub-agents, side/household chats or voice turns.
 	if (input.tool === "episode_recall") {
 		const household = input.household === true;
@@ -440,7 +466,8 @@ function checkConfig(c: Call): Outcome {
 	}
 	const args = objectOf(input.arguments) ?? {};
 	const dashboardRead = rawName === "get" && (args.kind === "dashboard" || (args.kind === undefined && (args.target_id === undefined || !String(args.target_id).includes("."))));
-	if (rawName === "dashboard_set" || dashboardRead) return { deny: deny("actor.config-dashboard", "Dashboards require admin access.", "Ask an admin.") };
+	if (rawName.startsWith("dashboard_") || dashboardRead) return { deny: deny("actor.config-dashboard", "Dashboards require admin access.", "Ask an admin.") };
+	if (!MEMBER_CONFIG_ACTIONS.has(rawName)) return { deny: deny("actor.config-admin", "This configuration action is for admins only.", "Ask an admin.") };
 	if (!mutation) return undefined;
 	return { elevate: { action: "ask", class: "destructive", rule: "actor.config-ask", reason: "A configuration change by a household member always needs a confirmation, one call at a time.", hint: "Wait for the person to confirm." } };
 }

@@ -9,6 +9,7 @@ import { CodemodeSandbox } from "@earendil-works/pi-codemode";
 import { SecretMask } from "../vault/mask.ts";
 import { type AiLimits, type AppletModel, type AppletModels, createAi } from "./ai.ts";
 import { type AppletHa, haCall, haRead, httpRequest } from "./calls.ts";
+import { instantFrom, localTime } from "./clock.ts";
 import { dayIn } from "./model.ts";
 import { checkBody, frame, HOST_GLOBAL } from "./prelude.ts";
 import { callRecord } from "./record.ts";
@@ -80,6 +81,8 @@ export async function runApplet(deps: RunnerDeps, execution: AppletExecution): P
 
 	const { ha } = deps;
 	const { state } = execution;
+	const now = new Date((deps.now ?? Date.now)());
+	const timeZone = ha.homeConfig().time_zone ?? "UTC";
 	const ai = createAi(deps.models, execution.model, execution.limits);
 	const mask = new SecretMask();
 	mask.add(state.secrets.values());
@@ -92,6 +95,7 @@ export async function runApplet(deps: RunnerDeps, execution: AppletExecution): P
 	const record = callRecord({ secrets: state.secrets.values(), redact: deps.redact, contents: execution.test && !personal, runStarted });
 
 	const ops: Record<string, Op> = {
+		"time.local": ([at]) => localTime(instantFrom(at), timeZone),
 		"ha.read": ([entityId]) => haRead(ha, entityId),
 		"ha.call": ([action, data, options]) => haCall(ha, action, data ?? undefined, options ?? undefined),
 		http: ([method, url, options], signal) => httpRequest(deps.fetch ?? fetch, method, url, options ?? undefined, signal),
@@ -168,13 +172,12 @@ export async function runApplet(deps: RunnerDeps, execution: AppletExecution): P
 		],
 	});
 
-	const now = new Date((deps.now ?? Date.now)());
-	const timeZone = ha.homeConfig().time_zone ?? "UTC";
 	const ctx = {
 		trigger: execution.trigger,
 		inputs: execution.inputs,
 		today: dayIn(timeZone, now),
 		now: now.toISOString(),
+		local: localTime(now.getTime(), timeZone),
 		timeZone,
 		applet: execution.applet,
 		test: execution.test,

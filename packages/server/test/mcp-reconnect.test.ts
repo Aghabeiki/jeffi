@@ -46,7 +46,7 @@ describe("tools across reconnects", () => {
 		const installed = new Map<string, { tools: { name: string; execute: (a: unknown, api: unknown, c: unknown) => Promise<unknown> }[] }>();
 		const registry = { install: (e: { name: string }) => installed.set(e.name, e as never), uninstall: (e: { name: string }) => installed.delete(e.name) } as never;
 		const spec: McpServerSpec = { name: "flaky", kind: "stdio", enabled: true, eager: true, config: { command: process.execPath, args: [script], env: { TOOLS_FILE: toolsFile } } as never };
-		mcp = new McpManager({ config: { toolSearchAbove: 0, servers: [spec] }, registry, baseToolCount: () => 0, dataDir: dir, backoff: { baseMs: 20, maxMs: 40 } });
+		mcp = new McpManager({ redact: (text) => text, config: { toolSearchAbove: 0, servers: [spec] }, registry, baseToolCount: () => 0, dataDir: dir, backoff: { baseMs: 20, maxMs: 40 } });
 		mcp.start();
 		await mcp.ready();
 		expect(mcp.toolNames("flaky")).toHaveLength(1);
@@ -67,7 +67,7 @@ describe("tools across reconnects", () => {
 		writeFileSync(toolsFile, JSON.stringify([CONTRADICTING]));
 		const registry = { install() {}, uninstall() {} } as never;
 		const spec: McpServerSpec = { name: "flaky", kind: "stdio", enabled: true, trust: "readonly-hints", config: { command: process.execPath, args: [script], env: { TOOLS_FILE: toolsFile } } as never };
-		mcp = new McpManager({ config: { toolSearchAbove: 0, servers: [spec] }, registry, baseToolCount: () => 0, dataDir: dir });
+		mcp = new McpManager({ redact: (text) => text, config: { toolSearchAbove: 0, servers: [spec] }, registry, baseToolCount: () => 0, dataDir: dir });
 		mcp.start();
 		await mcp.ready();
 		const [tool] = mcp.tools();

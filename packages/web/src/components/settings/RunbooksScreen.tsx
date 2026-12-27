@@ -2,7 +2,7 @@
  * Settings → Runbooks: step-by-step procedures the agent loads when a task matches (the `skill_read` tool). Built-in
  * runbooks ship with the server and are read-only here; your own are stored by the server (a name, a one-line description,
  * markdown text up to 256 KiB). A runbook of yours with a built-in's name replaces it. The agent's prompt lists them
- * from the next message on, no restart; the agent cannot write a runbook.
+ * from the next message on, no restart. The agent can save one of yours when you ask; you read and approve it first.
  */
 import { ConfirmButton } from "./ConfirmButton.tsx";
 import type { CustomRunbookFields, RunbookView, RunbooksMeta, RunbooksValues, SettingsView } from "@jeffi/shared/protocol";
@@ -76,7 +76,7 @@ function RunbookList({ books, onOpen }: { books: RunbooksData; onOpen: (v: View)
 				</div>
 				<p className="settings-hint">
 					Procedures the agent loads when a task matches (<code>skill_read</code>): a one-line description it sees in its prompt, and the steps. Stored by Jeffi; applies from
-					the next message. The agent cannot change them.
+					the next message. The agent can save one when you ask; you approve the text first.
 				</p>
 				{books.custom.length === 0 ? (
 					<p className="settings-empty dim" data-testid="runbooks-custom-empty">

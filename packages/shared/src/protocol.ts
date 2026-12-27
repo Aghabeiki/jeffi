@@ -30,7 +30,7 @@ export * from "./policy-protocol.ts";
 export * from "./memory-protocol.ts";
 import type { EpisodeFoldItem, EpisodeLandmark, FoldAckData, MemoryClientFrame, MemoryServerFrame } from "./memory-protocol.ts";
 export * from "./applets-protocol.ts";
-import type { AppletClientFrame, AppletDetail, AppletRunPage, AppletRunView, AppletSecretView, AppletServerFrame, AppletSummary, MemberApplet } from "./applets-protocol.ts";
+import type { AppletClientFrame, AppletDetail, AppletRunPage, AppletRunView, AppletSecretView, AppletServerFrame, AppletSummary, MemberApplet, RemovedApplet } from "./applets-protocol.ts";
 export * from "./settings-protocol.ts";
 import type { SettingsClientFrame, SettingsServerFrame } from "./settings-protocol.ts";
 export * from "./packages-protocol.ts";
@@ -474,6 +474,8 @@ export interface AckDataByFrame extends McpAckDataByFrame, ForkAckDataByFrame {
 	applet_runs: AppletRunPage;
 	applet_run: AppletRunView;
 	applet_secret_list: AppletSecretView[];
+	applet_removed_list: RemovedApplet[];
+	applet_undelete: { slug?: string };
 }
 
 export type ServerFrame =

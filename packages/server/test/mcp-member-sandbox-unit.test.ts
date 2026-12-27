@@ -333,6 +333,20 @@ describe("security-critical runtime, guard and member sandbox wiring", () => {
 			expect(exactSkillRead.text).not.toContain("skill_read");
 		});
 
+		it("tool_search, wired to the runtime's accounts and sign-ins, names a member only their own servers", async () => {
+			const toolSearch = (await memberChat.agent(BACKGROUND_CONTEXT)).tools.find((t) => t.name === "tool_search")!;
+			const api = {
+				conversationId: memberChat.id,
+				memo: async () => ({ entry: 1, userId: member.userId }),
+				snapshot: (...args: Parameters<typeof runtime.harness.snapshot>) => runtime.harness.snapshot(...args),
+				agent: async () => await memberChat.agent(BACKGROUND_CONTEXT),
+			};
+			const ask = async (query: string) => ((await toolSearch.execute({ query } as never, api as never, BACKGROUND_CONTEXT)) as { output: { text: string }[] }).output[0]!.text;
+			expect(await ask("personal notes")).toMatch(/^personal_notes needs you to sign in/);
+			expect(await ask("calendar")).toMatch(/^Loaded 1 tool\./);
+			expect(await ask("shared_admin echo")).not.toContain("shared_admin");
+		});
+
 		it("tool_search finds the member's OAuth tool and keeps it loaded across touch()", async () => {
 			const found = await execSearch("calendar");
 			expect(found.added).toContain("mcp__calendar__list_events");

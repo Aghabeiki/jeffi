@@ -10,7 +10,7 @@
  * awaitVaultIfNeeded (park until the owner unlocks).
  */
 import { randomUUID } from "node:crypto";
-import type { ApprovalDecision, ApprovalRequest, CredentialChoice, FirstContactApproval, GuardVerdict, HomeApproval, Json, VaultApproval } from "@jeffi/shared/protocol";
+import type { ApprovalChange, ApprovalDecision, ApprovalRequest, CredentialChoice, FirstContactApproval, GuardVerdict, HomeApproval, Json, VaultApproval } from "@jeffi/shared/protocol";
 import type { Context } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import {
@@ -37,6 +37,7 @@ import { HOST_EXECUTION_TOOLS } from "../guard/policy.ts";
 import type { FirstContact } from "../hosts/first-contact.ts";
 import { createAfterToolHook } from "./after-tool.ts";
 import { CALL_MEMO } from "./call-context.ts";
+import { boundChanges } from "./card-changes.ts";
 import { parkUntilVaultUnlocked } from "./park-vault.ts";
 import { originOf, type PreparedCall, prepareCall } from "./prepare-call.ts";
 import { runActorFields, runOf } from "./run-ref.ts";
@@ -72,6 +73,7 @@ export type StoredApprovalRequest = Omit<ApprovalRequest, "id" | "conversationId
 	conversationId: number;
 	run?: RunRef;
 	scope?: string;
+	seen?: string;
 };
 
 export type ApprovalInfo = { decision: ApprovalDecision; at: number; note?: string };
@@ -87,8 +89,22 @@ export interface GateOptions {
 	browser?: BrowserGate;
 	/** First contact with direct targets (src/hosts/first-contact.ts); without it a target that is not known is refused. */
 	firstContact?: FirstContact;
-	/** Home Assistant calls in words for their card (src/ha/approval-line.ts). */
-	home?: (call: { tool: string; args: JsonObject; verdict: GuardVerdict; run: RunRef }) => HomeApproval | undefined;
+	/** What a tool says about its own call for the card (Home Assistant: src/ha/approval-line.ts; runbooks: src/memory/runbook-save.ts). */
+	toolCard?: (call: { tool: string; args: JsonObject; verdict: GuardVerdict; run: RunRef }) => Promise<ToolCard>;
+}
+
+export interface ToolCard {
+	home?: HomeApproval;
+	/** The card's one line in place of the call. */
+	summary?: string;
+	/** What the call changes, shown on the card (bounded and redacted here). */
+	changes?: ApprovalChange[];
+	/** `changes` must be on the card in full: a call whose changes would be cut is refused. */
+	whole?: boolean;
+	/** What was there when the card was made, for the tool to compare with when it runs. */
+	seen?: string;
+	/** The call would be refused when it ran: it is refused now, without asking. */
+	refuse?: string;
 }
 
 /** What a vault-using call needs before it may run (see src/vault/gate.ts). */
@@ -221,6 +237,7 @@ async function evaluatePolicy(
 			: { host: { name: judged.name, tier: judged.tier, tags: judged.tags, address: judged.host, ...(judged.cwd === undefined ? {} : { cwd: judged.cwd }) } }),
 		origin,
 		...runActorFields(run),
+		...(meta?.kind === "subagent" ? { subagent: true } : {}),
 		...(meta?.visibility === "household" ? { household: true } : {}),
 		...(isPrimaryConversation(meta) ? { primary: true } : {}),
 		conversationId: String(api.conversationId),
@@ -348,42 +365,52 @@ async function awaitOwnerApproval(step: ApprovalStep): Promise<{ kind: "stop"; o
 	}
 	const createdAt = await api.memo<number>(CALL_MEMO.untilCreated, api.now(), context);
 	const until = await api.memo<number>(CALL_MEMO.until, createdAt + options.approvalTimeoutMs(), context);
-	const askingMeta = await api.snapshot(ConversationMetaDoc, api.conversationId, context);
-	const identity = identityFor(call.name, hostConfig, evaluated.need);
-	const shownHost = hostConfig ?? judged;
-	const vaultDetail = evaluated.need?.detail ?? evaluated.browserEval?.vaultDetail;
-	// "Don't ask again" is offered the same way evaluatePolicy decided it (a per-use vault call never rides on a
-	// standing grant, destructive calls are always asked one at a time, and a first contact is always its own card).
-	const settings = guard.settings?.() ?? defaultGuardSettings();
-	const privileged = evaluated.need?.identity === "privileged";
-	const perUse = evaluated.need?.perUse === true || evaluated.browserEval?.perUse === true;
-	const grantable = settings.grants.minutes > 0 && !perUse && first === undefined && evaluated.verdict.class !== "destructive";
-	const home = options.home?.({ tool: call.name, args: shown, verdict: evaluated.verdict, run });
-	const request: StoredApprovalRequest = {
-		conversationId: api.conversationId as number,
-		callId: call.id,
-		tool: call.name,
-		...(shownHost === undefined ? {} : { host: shownHost.name, tier: shownHost.tier }),
-		summary: guard.redact(summarize(call.name, shown)),
-		...(SHELL_TOOLS.has(call.name) ? { formatted: formatRedacted(summarize(call.name, shown), (text) => guard.redact(text)) } : {}),
-		arguments: redactJson(shown, (text) => guard.redact(text)),
-		...(home === undefined ? {} : { home }),
-		...(vaultDetail === undefined ? {} : { vault: redactJson(vaultDetail, (text) => guard.redact(text)) as unknown as VaultApproval }),
-		verdict: redactJson(evaluated.verdict, (text) => guard.redact(text)) as unknown as GuardVerdict,
-		createdAt,
-		expiresAt: until,
-		...(run.userId === undefined ? {} : { requestedBy: run.userId }),
-		...(identity === undefined ? {} : { identity }),
-		...(evaluated.scope === undefined ? {} : { scope: evaluated.scope }),
-		...(evaluated.browserEval?.browser === undefined ? {} : { browser: redactJson(evaluated.browserEval.browser, (text) => guard.redact(text)) as StoredApprovalRequest["browser"] }),
-		...(firstCard === undefined ? {} : { firstContact: redactCard(guard, firstCard) }),
-		run,
-		...(grantable ? { grant: { minutes: settings.grants.minutes, scope: privileged ? ("run" as const) : ("timed" as const), idleMinutes: settings.grants.idleMinutes } } : {}),
-		...(askingMeta?.kind === "subagent" && askingMeta.parentId !== undefined
-			? { subagent: { role: askingMeta.role ?? "subagent", parentConversationId: String(askingMeta.parentId) } }
-			: {}),
-	};
-	await api.memo(CALL_MEMO.request, request as unknown as JsonValue, context);
+	// The card is made once, when the call first asks, and stays as it was when the call wakes up.
+	if ((await api.memo(CALL_MEMO.request, context)) === undefined) {
+		const askingMeta = await api.snapshot(ConversationMetaDoc, api.conversationId, context);
+		const identity = identityFor(call.name, hostConfig, evaluated.need);
+		const shownHost = hostConfig ?? judged;
+		const vaultDetail = evaluated.need?.detail ?? evaluated.browserEval?.vaultDetail;
+		// "Don't ask again" is offered the same way evaluatePolicy decided it (a per-use vault call never rides on a
+		// standing grant, destructive calls are always asked one at a time, and a first contact is always its own card).
+		const settings = guard.settings?.() ?? defaultGuardSettings();
+		const privileged = evaluated.need?.identity === "privileged";
+		const perUse = evaluated.need?.perUse === true || evaluated.browserEval?.perUse === true;
+		const grantable = settings.grants.minutes > 0 && !perUse && first === undefined && evaluated.verdict.class !== "destructive";
+		const card = await options.toolCard?.({ tool: call.name, args: prepared.args, verdict: evaluated.verdict, run });
+		const { unfit, ...changes } = card?.changes === undefined ? { unfit: undefined } : boundChanges(card.changes, (text) => guard.redact(text));
+		const refuse = card?.refuse ?? unfit ?? (card?.whole === true && "changesCut" in changes ? "It is too long to show whole on an approval card, so nothing was done." : undefined);
+		if (refuse !== undefined && state === undefined) return { kind: "stop", outcome: { block: guard.redact(refuse) } };
+		const hidden = redactJson(shown, (text) => guard.redact(text));
+		const request: StoredApprovalRequest = {
+			conversationId: api.conversationId as number,
+			callId: call.id,
+			tool: call.name,
+			...(shownHost === undefined ? {} : { host: shownHost.name, tier: shownHost.tier }),
+			// An edit's value hidden by its path stays hidden in the summary too.
+			summary: guard.redact(card?.summary ?? summarize(call.name, call.name === "ha_config" ? (hidden as JsonObject) : shown)),
+			...(SHELL_TOOLS.has(call.name) ? { formatted: formatRedacted(summarize(call.name, shown), (text) => guard.redact(text)) } : {}),
+			arguments: hidden,
+			...(card?.home === undefined ? {} : { home: card.home }),
+			...changes,
+			...(card?.seen === undefined ? {} : { seen: card.seen }),
+			...(vaultDetail === undefined ? {} : { vault: redactJson(vaultDetail, (text) => guard.redact(text)) as unknown as VaultApproval }),
+			verdict: redactJson(evaluated.verdict, (text) => guard.redact(text)) as unknown as GuardVerdict,
+			createdAt,
+			expiresAt: until,
+			...(run.userId === undefined ? {} : { requestedBy: run.userId }),
+			...(identity === undefined ? {} : { identity }),
+			...(evaluated.scope === undefined ? {} : { scope: evaluated.scope }),
+			...(evaluated.browserEval?.browser === undefined ? {} : { browser: redactJson(evaluated.browserEval.browser, (text) => guard.redact(text)) as StoredApprovalRequest["browser"] }),
+			...(firstCard === undefined ? {} : { firstContact: redactCard(guard, firstCard) }),
+			run,
+			...(grantable ? { grant: { minutes: settings.grants.minutes, scope: privileged ? ("run" as const) : ("timed" as const), idleMinutes: settings.grants.idleMinutes } } : {}),
+			...(askingMeta?.kind === "subagent" && askingMeta.parentId !== undefined
+				? { subagent: { role: askingMeta.role ?? "subagent", parentConversationId: String(askingMeta.parentId) } }
+				: {}),
+		};
+		await api.memo(CALL_MEMO.request, request as unknown as JsonValue, context);
+	}
 	if (state === undefined) return { kind: "stop", outcome: { sleep: { signals: [ApprovalSignal.key(APPROVAL_KEY)], until } } };
 	if (state.kind === "expired") {
 		if (await once(api, CALL_MEMO.approvalAudited, context)) {

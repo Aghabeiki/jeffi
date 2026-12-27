@@ -101,7 +101,7 @@ export function applyPendingImport(dataDir: string, step: () => void = () => und
 	return true;
 }
 
-/** Whether the install has nothing of its own yet: no host, no applet, no chat message. */
+/** Whether the install has nothing of its own yet: no host, no applet but removed ones, no chat message. */
 function isEmpty(dataDir: string): boolean {
 	const none = (file: string, sql: string): boolean => {
 		const db = new DatabaseSync(file, { readOnly: true });
@@ -112,7 +112,7 @@ function isEmpty(dataDir: string): boolean {
 		}
 	};
 	return (
-		none(settingsDbPath(dataDir), "SELECT 1 FROM hosts UNION ALL SELECT 1 FROM applets LIMIT 1") &&
+		none(settingsDbPath(dataDir), "SELECT 1 FROM hosts UNION ALL SELECT 1 FROM applets WHERE removed_at IS NULL LIMIT 1") &&
 		none(join(dataDir, AGENT_DB_FILE), "SELECT 1 FROM entries WHERE json_extract(record, '$.kind') IN ('jeffi.user', 'pi.user') UNION ALL SELECT 1 FROM submissions LIMIT 1")
 	);
 }

@@ -2,6 +2,7 @@
 import type { AppletDetail } from "@jeffi/shared/protocol";
 import { describe, expect, it } from "vitest";
 import { createAppletTools } from "../src/applets/tools.ts";
+import { redactText } from "../src/guard/redact.ts";
 import { ADMIN, content, SAM, serviceRig } from "./applets-service-rig.ts";
 
 /** The tools over one service; `call` answers the text the model reads. */
@@ -35,6 +36,26 @@ function toolsRig() {
 }
 
 const outsideFences = (text: string) => text.replace(/<untrusted [^>]*>\n[\s\S]*?\n<\/untrusted>/g, "");
+
+describe("the names of follow-ups and triggers", () => {
+	it("shows harmless names in applet_read and applet_list, past the redaction of anything called key", async () => {
+		const rig = toolsRig();
+		const id = rig.started(
+			{ triggers: [{ kind: "button", key: "water_now", name: "Water now" }, { kind: "input", key: "minutes" }], inputs: [{ type: "number", key: "minutes", name: "Minutes", default: 5 }], followUps: [{ key: "pump_off", name: "Pump off" }] },
+			'await later("1h", { key: "pump_off" })',
+		);
+		await rig.call("applet_read", { id });
+		rig.service.trigger(id, "button", { button: "water_now" });
+		await rig.idle(id);
+		const read = redactText(await rig.call("applet_read", { id }));
+		expect(read).toContain('"followUp":"pump_off"');
+		const list = redactText(await rig.call("applet_list"));
+		expect(list).toContain('"button":"water_now"');
+		expect(list).toContain('"input":"minutes"');
+		expect(redactText(await rig.call("applet_runs", { id }))).not.toContain("[REDACTED]");
+		expect(list).not.toContain("[REDACTED]");
+	});
+});
 
 describe("applet_draft", () => {
 	it("creates, replaces the draft by id, and names the draft for the app", async () => {

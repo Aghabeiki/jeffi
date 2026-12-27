@@ -64,7 +64,7 @@ describe("model and tool call records", () => {
 describe("MCP call records", () => {
 	const call = async (connection: ToolAdapterDeps["connection"]) => {
 		const failures: unknown[] = [];
-		const tool = adaptTool({ server: "notes", outputsDir: undefined, report: (failure) => failures.push(failure), connection }, { name: "search", inputSchema: { type: "object" } } as never, "mcp__notes__search", false);
+		const tool = adaptTool({ server: "notes", outputsDir: undefined, redact: (text) => text, report: (failure) => failures.push(failure), connection }, { name: "search", inputSchema: { type: "object" } } as never, "mcp__notes__search", false);
 		const run = tool as unknown as { execute: (args: unknown, api: unknown, context: unknown) => Promise<unknown> };
 		await run.execute({}, { conversationId: 1, callId: "c" }, {}).catch(() => undefined);
 		return failures;

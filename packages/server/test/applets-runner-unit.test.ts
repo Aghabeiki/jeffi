@@ -57,9 +57,9 @@ describe("tools.ha", () => {
 });
 
 describe("tools", () => {
-	it("holds exactly ha and http", async () => {
+	it("holds exactly ha, http and time", async () => {
 		const rig = await appletRig();
-		expect(await value(rig.execute(`return Object.keys(tools).sort()`))).toEqual(["ha", "http"]);
+		expect(await value(rig.execute(`return Object.keys(tools).sort()`))).toEqual(["ha", "http", "time"]);
 	});
 });
 
@@ -223,6 +223,7 @@ describe("store, later, expose, secrets, step, log, ctx", () => {
 			inputs: { n: 2 },
 			today: "2026-12-22",
 			now: "2026-12-21T23:30:00.000Z",
+			local: { date: "2026-12-22", time: "00:30", weekday: "tue", offset: 60 },
 			timeZone: "Europe/Amsterdam",
 			applet: { name: "Test", version: 1 },
 			test: true,
@@ -373,5 +374,38 @@ describe("how a run ends", () => {
 		expect(await rig.execute(`while (true) {}`, { limits: limits(200) })).toMatchObject({ error: timedOut });
 		const hungry = await rig.execute(`const all = []; while (true) all.push(new Array(100000).fill(1))`, { limits: { ...limits(5000), memoryBytes: 16 * 1024 * 1024 } });
 		expect(hungry).toMatchObject({ ok: false, error: "out of memory" });
+	});
+});
+
+describe("local time", () => {
+	const amsterdam = async () => {
+		const rig = await appletRig();
+		rig.mock.timeZone = "Europe/Amsterdam";
+		await rig.ha.reconfigure();
+		return rig;
+	};
+
+	it.each<[string, string, string, string, number]>([
+		["just before summer time", "2027-03-28T00:59:59Z", "2027-03-28", "01:59", 60],
+		["as summer time starts", "2027-03-28T01:00:00Z", "2027-03-28", "03:00", 120],
+		["just before it ends", "2026-10-25T00:59:00Z", "2026-10-25", "02:59", 120],
+		["as it ends", "2026-10-25T01:00:00Z", "2026-10-25", "02:00", 60],
+	])("tools.time.local reads an instant %s", async (_when, at, date, time, offset) => {
+		const rig = await amsterdam();
+		const body = `return [await tools.time.local("${at}"), await tools.time.local(${Date.parse(at)})]`;
+		const expected = { date, time, weekday: "sun", offset };
+		expect(await value(rig.execute(body))).toEqual([expected, expected]);
+	});
+
+	it("takes an offset in the text, and an offset of less than a whole hour in the zone", async () => {
+		const rig = await appletRig();
+		rig.mock.timeZone = "Asia/Kolkata";
+		await rig.ha.reconfigure();
+		expect(await value(rig.execute(`return await tools.time.local("2026-12-31 23:00:00.500+01:00")`))).toEqual({ date: "2027-01-01", time: "03:30", weekday: "fri", offset: 330 });
+	});
+
+	it.each(['"soon"', '"2027-03-28"', '"2027-03-28T02:30"', '"2027-02-30T10:00:00Z"', '"2027-13-01T10:00:00Z"', "undefined", "null", "NaN", "1e20", "{}"])("tools.time.local refuses %s", async (bad) => {
+		const rig = await amsterdam();
+		expect(await rig.execute(`return await tools.time.local(${bad})`)).toMatchObject({ ok: false, error: expect.stringMatching(/^not an instant/) });
 	});
 });

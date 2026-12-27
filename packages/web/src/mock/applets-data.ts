@@ -9,6 +9,8 @@ export type MockAppletsKnob =
 	| "home"
 	| "empty"
 	| "long"
+	/** Two recently removed applets. */
+	| "removed"
 	| "noresult"
 	/** Header states, on Morning brief. */
 	| "draft"

@@ -205,10 +205,10 @@ describe("Settings → Runbooks (settings RPC)", () => {
 });
 
 describe("what the agent cannot do, and old config folders", () => {
-	it("no tool changes roles or runbooks, and the guard never lets the database they live in be written without the owner (ask in a chat, deny unattended)", async () => {
+	it("no tool changes roles, only runbook_save writes a runbook (runbook-save.test.ts), and the guard never lets the database they live in be written without the owner (ask in a chat, deny unattended)", async () => {
 		const { app, dir } = await boot();
 		const names = app.runtime.registry.snapshot().tools().map((t) => t.tool.name);
-		expect(names.filter((n) => /role|runbook|skill|settings/.test(n))).toEqual(["skill_read"]);
+		expect(names.filter((n) => /role|runbook|skill|settings/.test(n))).toEqual(["skill_read", "runbook_save"]);
 		const guard = await loadGuard(testConfig(dir));
 		const lab = { name: "lab", tier: "lab" as const, tags: [], cwd: dir };
 		for (const [tool, args] of [

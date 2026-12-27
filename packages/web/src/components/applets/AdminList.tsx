@@ -6,6 +6,7 @@ import type { MqttView } from "../settings/mqtt-lib.ts";
 import { useSectionLoad } from "../settings/owner-ui.tsx";
 import { isFailing, lastRunText, triggerChips } from "./applets-lib.ts";
 import { PageHead } from "./PageHead.tsx";
+import { RemovedList } from "./RemovedList.tsx";
 
 const EXAMPLES: [prompt: string, hint: string][] = [
 	["Show our family budget and let me add expenses", "web app"],
@@ -92,6 +93,7 @@ export function AdminList({ applets }: { applets: AppletSummary[] }) {
 						<p className="dim">Choosing one opens a chat with the prompt filled in.</p>
 					</section>
 				</div>
+				<RemovedList />
 			</>
 		);
 	}
@@ -149,6 +151,7 @@ export function AdminList({ applets }: { applets: AppletSummary[] }) {
 				</ul>
 			</div>
 			<p className="dim small">Applets run the code an admin approved. Only admins create or change them, by chatting with the agent.</p>
+			<RemovedList />
 		</>
 	);
 }

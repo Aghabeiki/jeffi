@@ -108,13 +108,14 @@ describe("a round trip", () => {
 		const from = await source((dir) => {
 			sql(dir, "jeffi.sqlite", `INSERT INTO settings (section, value, revision, updated_at) VALUES ('policy', '${policy}', 1, 1)`);
 			sql(dir, "jeffi.sqlite", "DELETE FROM schema_migrations WHERE id <> '0001_initial'; DROP TABLE mqtt_install");
+			for (const column of ["removed_at", "removed_by", "removed_how", "removed_slug", "draft_rejected_at"]) sql(dir, "jeffi.sqlite", `ALTER TABLE applets DROP COLUMN ${column}`);
 		});
 		const { dir, data } = await target();
 		await send(data, from);
 		applyPendingImport(dir);
 		const [row] = all(dir, "jeffi.sqlite", "SELECT value FROM settings WHERE section = 'policy'");
 		expect(row!.value).not.toContain("forbidden");
-		expect(all(dir, "jeffi.sqlite", "SELECT id FROM schema_migrations")).toHaveLength(4);
+		expect(all(dir, "jeffi.sqlite", "SELECT id FROM schema_migrations")).toHaveLength(5);
 	});
 
 	it("is not overruled by a -wal left beside the old database", async () => {

@@ -51,7 +51,10 @@ Jeffi restarts, and everyone signs in again.
   has messages it stays shared; **Continue in private** in its `⋯` menu makes a private copy to go on in.
 - **Six native Home Assistant tools:** `ha_entities`, `ha_history`, `ha_trace`, `ha_control`, `ha_camera_snapshot`
   and `ha_config`. Every `ha_config` change records the state before it, shows a diff, and offers a one-tap
-  **Undo** in the chat card.
+  **Undo** in the chat card. It changes single parts of an automation or dashboard and keeps the rest, and the
+  approval card shows what changes.
+- **Runbooks.** Ask Jeffi to save a procedure as a runbook. You read the whole text and approve it first. A runbook
+  is an instruction Jeffi follows later, so read it.
 - **Photos, files and drawings.** Attach photos and text files to a message. Jeffi can draw charts and tables in the
   chat.
 - **Voice for room speakers** (Settings → Voice, off by default; Home Assistant 2026.6 or newer). Turn it on, click
@@ -77,6 +80,9 @@ writing a morning brief. For a simple rule, use an automation.
 1. An admin asks for it in chat.
 2. The admin reads the code and approves it. Read it: nothing asks again while it runs.
 3. The admin starts it under **Applets** in the sidebar, and can stop it there at any time.
+
+A deleted or rejected applet stays for 30 days under **Recently removed** on the same page, where an admin can restore
+it or delete it now.
 
 To see applets as devices in Home Assistant, set up MQTT there and turn on **Show applets in Home Assistant (MQTT)**
 in Settings → Home Assistant. Everyone who can use your MQTT broker can then read and control them. Turn it off before

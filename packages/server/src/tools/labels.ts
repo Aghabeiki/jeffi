@@ -29,6 +29,8 @@ export const DEFAULT_TOOL_LABELS: Readonly<Record<string, CommandClass>> = {
 	memory_save: "read",
 	memory_forget: "read",
 	skill_read: "read",
+	// Writes a standing instruction to the agent: always asked, only of an admin's own chat (guard/actor.ts).
+	runbook_save: "destructive",
 	incident_record: "read",
 	// Applets (src/applets/tools.ts): a draft changes nothing until an admin approves it in the app; the rest read.
 	applet_draft: "read",

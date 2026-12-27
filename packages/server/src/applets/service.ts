@@ -3,7 +3,7 @@
  * what a run leaves behind. A run starts when `trigger` or `testRun` is called, and after `listen` also by itself. That
  * the admin's calls come from an admin is the caller's to check; what a member reads or saves takes the viewer.
  */
-import type { AppletDetail, AppletRunPage, AppletRunView, AppletSecretView, AppletSummary, AppletVersion, MemberApplet, ModelPick, ThinkingLevelName } from "@jeffi/shared/protocol";
+import type { AppletDetail, AppletRunPage, AppletRunView, AppletSecretView, AppletSummary, AppletVersion, MemberApplet, ModelPick, RemovedApplet, ThinkingLevelName } from "@jeffi/shared/protocol";
 import { arr, compile, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import { holdsKey, redactJson } from "../guard/redact.ts";
 import { agentModel, pickOwnModel } from "../models/chat-model.ts";
@@ -12,11 +12,13 @@ import { SecretMask } from "../vault/mask.ts";
 import type { AppletModels } from "./ai.ts";
 import type { AppletHa } from "./calls.ts";
 import type { Timer } from "./clock.ts";
-import { acceptsInput, type AppletContent, type AppletSettings, dayIn, entitiesOf, hashOf, inputValues, parseContent, slugOf, WEEKDAYS } from "./model.ts";
+import { acceptsInput, type AppletContent, type AppletSettings, dayIn, hashOf, inputValues, parseContent, slugOf, WEEKDAYS } from "./model.ts";
+import { bringBack, purgeExpired, removedApplets, removedOne } from "./removed.ts";
 import type { AppletExecution, AppletResult, AppletState, RunnerDeps } from "./runner.ts";
 import { AppletQueue, type BegunRun, executeRun, type PartResult, type Requested, type RunRequest } from "./runs.ts";
 import { type HaApplet, haApplets } from "./ha-entities.ts";
 import { AppletSecrets } from "./secrets.ts";
+import { entityClash, freeSlug } from "./slugs.ts";
 import { AppletStateStore, type OrdinaryRun, type RunOutcome } from "./state-store.ts";
 import { appletState } from "./state.ts";
 import { type Applet, AppletStore } from "./store.ts";
@@ -86,6 +88,7 @@ export class AppletService {
 		this.#applets = new AppletStore(options.settings.db);
 		this.#kept = new AppletStateStore(options.settings.db, this.#now);
 		this.#kept.failUnfinished(INTERRUPTED);
+		purgeExpired(this.#applets, this.#now());
 		const { ha, models, redact, fetch } = options;
 		this.#runner = { ha, models, redact, now: this.#now, ...(fetch === undefined ? {} : { fetch }) };
 		this.#queue = new AppletQueue(async (request, began) => {
@@ -163,6 +166,7 @@ export class AppletService {
 	/** Approve the draft as it was read. It changes neither what is active nor whether the applet is on. */
 	approve(id: number, read: { revision: number; hash: string }): number {
 		const version = this.#settings.transaction(() => {
+			this.#applet(id);
 			const draft = this.#applets.versions(id).find((v) => v.approvedAt === undefined);
 			if (draft === undefined) throw new Error("there is no draft to approve");
 			if (draft.revision !== read.revision || draft.hash !== read.hash) throw new DraftChanged();
@@ -174,15 +178,23 @@ export class AppletService {
 		return version;
 	}
 
-	/** Discard the draft; an applet that never had an approved version goes with it. */
-	reject(id: number): number {
+	/** Discard the draft. An applet that never had an approved version is removed instead, and keeps it. */
+	reject(id: number, by: string): number {
+		let removed = false;
 		const version = this.#settings.transaction(() => {
-			const draft = this.#applets.versions(id).find((v) => v.approvedAt === undefined);
+			this.#applet(id);
+			const versions = this.#applets.versions(id);
+			const draft = versions.find((v) => v.approvedAt === undefined);
 			if (draft === undefined) throw new Error("there is no draft to reject");
-			this.#applets.removeVersion(id, draft.version);
-			if (this.#applets.versions(id).length === 0) this.#applets.remove(id);
+			removed = versions.length === 1;
+			if (removed) this.#remove(id, by, "rejected");
+			else {
+				this.#applets.removeVersion(id, draft.version);
+				this.#applets.draftRejected(id, this.#now());
+			}
 			return draft.version;
 		});
+		if (removed) this.#forget(id);
 		this.#changed();
 		return version;
 	}
@@ -250,6 +262,7 @@ export class AppletService {
 	/** Turn the applet off: no follow-ups, nothing waiting, no waiting switch. A run that goes finishes. */
 	stop(id: number): void {
 		this.#settings.transaction(() => {
+			this.#applet(id);
 			this.#applets.setOn(id, false);
 			this.#kept.cancelFollowUps(id);
 		});
@@ -258,13 +271,32 @@ export class AppletService {
 		this.#changed();
 	}
 
-	delete(id: number): void {
+	/** Remove the applet: it stays for a while (removed.ts), and until then only the three calls below reach it. */
+	delete(id: number, by: string): void {
 		this.#applet(id);
 		if (this.#queue.runningVersion(id) !== undefined) throw new Error("the applet is running: wait for the run to finish, then delete it");
-		this.#applets.remove(id);
-		this.#queue.clear(id);
-		this.#triggers.sync(id);
+		this.#settings.transaction(() => this.#remove(id, by, "deleted"));
+		this.#forget(id);
 		this.#changed();
+	}
+
+	removed(): RemovedApplet[] {
+		return removedApplets(this.#applets, this.#now());
+	}
+
+	/** A removed applet is there again, off; see `bringBack`. */
+	undelete(id: number): { name: string; slug?: string } {
+		const back = this.#settings.transaction(() => ({ name: removedOne(this.#applets, id).name, ...bringBack(this.#applets, id) }));
+		this.#changed();
+		return back;
+	}
+
+	/** Delete a removed applet and everything under it, now. */
+	purge(id: number): string {
+		const { name } = removedOne(this.#applets, id);
+		this.#applets.purge(id);
+		this.#changed();
+		return name;
 	}
 
 	// ---- runs ----
@@ -404,13 +436,13 @@ export class AppletService {
 
 	/** A page of runs, the newest first, older than the run `before`. Runs and their logs are for admins. */
 	runs(id: number, viewer: Viewer, { before, limit = PAGE }: { before?: number; limit?: number } = {}): AppletRunPage {
-		const found = viewer.admin ? this.#kept.runSummaries(id, before, limit + 1) : [];
+		const found = viewer.admin && this.#applets.get(id) !== undefined ? this.#kept.runSummaries(id, before, limit + 1) : [];
 		return { runs: found.slice(0, limit), more: found.length > limit };
 	}
 
 	readRun(runId: number, viewer: Viewer): AppletRunView | undefined {
 		const run = viewer.admin ? this.#kept.run(runId) : undefined;
-		return run === undefined ? undefined : runViewOf(this.#views(), run, viewer.userId);
+		return run === undefined || this.#applets.get(run.appletId) === undefined ? undefined : runViewOf(this.#views(), run, viewer.userId);
 	}
 
 	/** Every secret name that is set or that an applet declares, for Settings → Applet secrets. Never a value. */
@@ -559,6 +591,7 @@ export class AppletService {
 	}
 
 	#approved(id: number, version: number): AppletVersion {
+		this.#applet(id);
 		const found = this.#applets.version(id, version);
 		if (found?.approvedAt === undefined) throw new Error(`v${version} is not an approved version`);
 		return found;
@@ -571,25 +604,24 @@ export class AppletService {
 	}
 
 	#create(name: string): Applet {
-		const taken = new Set(this.#applets.list().map((a) => a.slug));
-		const base = slugOf(name);
-		let slug = base;
-		for (let n = 2; taken.has(slug); n++) slug = `${base}_${n}`;
-		return this.#applet(this.#applets.create(slug));
+		return this.#applet(this.#applets.create(freeSlug(this.#applets, slugOf(name))));
 	}
 
-	/** Two applets never share an entity id, whichever of their versions runs: `bin` + `day_next` is `bin_day` + `next`. */
+	#remove(id: number, by: string, how: RemovedApplet["how"]): void {
+		this.#applets.remove(id, { at: this.#now(), by, how });
+		this.#kept.cancelFollowUps(id);
+		purgeExpired(this.#applets, this.#now());
+	}
+
+	/** Drop what is in memory of an applet that was removed: what waits and what it listens to. */
+	#forget(id: number): void {
+		this.#queue.clear(id);
+		this.#triggers.sync(id);
+	}
+
 	#refuseTakenEntities(applet: Applet, settings: AppletSettings): void {
-		const wanted = new Set(entitiesOf(applet.slug, settings).map((e) => e.id));
-		const own = settings.triggers.find((t) => t.kind === "state" && wanted.has(t.entity));
-		if (own?.kind === "state") throw new Error(`triggers: ${own.entity} is the applet's own entity, it cannot start the applet`);
-		for (const other of this.#applets.list()) {
-			if (other.id === applet.id) continue;
-			for (const version of this.#applets.versions(other.id)) {
-				const taken = entitiesOf(other.slug, version.settings).find((e) => wanted.has(e.id));
-				if (taken !== undefined) throw new Error(`${taken.id} already belongs to "${version.settings.name}": use another key`);
-			}
-		}
+		const clash = entityClash(this.#applets, applet.id, applet.slug, settings);
+		if (clash !== undefined) throw new Error(clash);
 	}
 
 	#refuseKeys({ settings, run, forPerson }: AppletContent): void {

@@ -34,6 +34,9 @@ const SHAPES: Record<AppletClientFrame["type"], Validator<unknown>> = {
 	applet_pin: frame({ id, version: id, pinned: bool() }),
 	applet_restore: versioned,
 	applet_delete: applet,
+	applet_removed_list: frame({}),
+	applet_undelete: applet,
+	applet_purge: applet,
 	applet_clear_store: applet,
 	applet_model: frame({ id, model: opt(union([obj({ provider: str(), modelId: str() }), nul()])), thinking: opt(union([oneOf(THINKING), nul()])) }),
 	applet_limit: frame({ id, dailyAiTokens: int() }),
@@ -85,7 +88,7 @@ export async function handleAppletFrame(deps: AppletApiDeps, message: AppletClie
 		}
 		case "applet_reject": {
 			const what = named(message.id);
-			const version = applets.reject(message.id);
+			const version = applets.reject(message.id, actor.displayName);
 			audit(`rejected the draft v${version} of ${what}`);
 			return undefined;
 		}
@@ -122,10 +125,20 @@ export async function handleAppletFrame(deps: AppletApiDeps, message: AppletClie
 		}
 		case "applet_delete": {
 			const what = named(message.id);
-			applets.delete(message.id);
+			applets.delete(message.id, actor.displayName);
 			audit(`deleted ${what}`);
 			return undefined;
 		}
+		case "applet_removed_list":
+			return json(applets.removed());
+		case "applet_undelete": {
+			const { name, ...back } = applets.undelete(message.id);
+			audit(`brought back the removed applet "${name}"`);
+			return back;
+		}
+		case "applet_purge":
+			audit(`deleted the removed applet "${applets.purge(message.id)}" for good`);
+			return undefined;
 		case "applet_clear_store":
 			applets.clearStore(message.id);
 			audit(`cleared the stored data of ${named(message.id)}`);

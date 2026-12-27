@@ -33,7 +33,9 @@ Approving the code approves every call in it: nothing is checked or asked again 
 JavaScript statements: no function line, no `import` or `export`, and no declaration with a helper's name. They run in a
 sandbox with no Node and no network except the helpers. `import()` and syntax the sandbox does not know fail only at
 run time. There is no `Intl`, `URL` or `setTimeout`. `ctx.now` is UTC, so leave the time out of a message (the phone
-shows when it arrived). `getHours()` and `toLocale…` do not use Home Assistant's zone: for local times use `at` or `between`; the weekday is `new Date(ctx.today).getUTCDay()`.
+shows when it arrived). `getHours()` and `toLocale…` do not use Home Assistant's zone: take
+the local date, time and weekday from `ctx.local`, or from `tools.time.local(at)` for another instant. Never work out
+summer time yourself. To run at a time of day or only in a part of it, use `at` or `between`.
 
 Settings:
 
@@ -62,6 +64,9 @@ Every helper except `log`, `console.log` and `ctx` returns a promise.
   Home Assistant.
 - `tools.ha.call("domain.service", data?, { target?, response? })` → `null`, or with `response: true` the service's
   answer (calendar events, weather forecasts and to-do items come this way).
+- `tools.time.local(at)` → `{ date, time, weekday, offset }` in `ctx.timeZone`, like `ctx.local`, for any instant: ISO
+  text with `Z` or an offset, or milliseconds. Such as `(await tools.time.local(event.start)).time`. A date alone is not
+  an instant and is refused.
 - `tools.http(method, url, { headers?, query?, json?, body? }?)` → `{ status, headers, body, json() }`. Any answer that
   is not 2xx throws, with `error.status`. A redirect to another host is not followed. At most 2 MB. Write the host as
   text in the call where you can, so that the admin can see it when reading the code.
@@ -78,7 +83,10 @@ Every helper except `log`, `console.log` and `ctx` returns a promise.
 - `secrets.get(name)` → the value of a declared secret.
 - `step(name, fn)` runs `fn` as a named step of the run; `step.skip(name, reason)` records one not taken.
 - `log(...values)`, `console.log(...values)`: the run's log.
-- `ctx.trigger` (`{ kind, data }`), `ctx.inputs`, `ctx.today` (`YYYY-MM-DD`), `ctx.now` (ISO), `ctx.timeZone`,
+- `ctx.local`: the start of the run on the clock of `ctx.timeZone`: `{ date: "YYYY-MM-DD", time: "HH:MM",
+  weekday: "mon" … "sun", offset }` (`offset` in minutes east of UTC).
+- `ctx.trigger` (`{ kind, data }`), `ctx.inputs`, `ctx.today` (`YYYY-MM-DD`, the same as `ctx.local.date`), `ctx.now`
+  (ISO), `ctx.timeZone`,
   `ctx.applet` (`{ name, version }`), `ctx.test` (true in Run now and its follow-up, which cannot set another while the
   applet is off).
 

@@ -10,7 +10,7 @@ import type { SqliteDatabase } from "@earendil-works/pi-durable/storage/sqlite";
 export type Executor = Parameters<Parameters<SqliteDatabase["transaction"]>[0]>[0];
 
 /** A saved MCP result, in the shared directory or a person's `user-<id>/` one (src/mcp/outputs.ts). */
-const MCP_OUTPUT = /outputs[\\/]+mcp[\\/]+((?:user-\d+[\\/]+)?mcp-\d{13}-[0-9a-f]{12}\.txt)/g;
+const MCP_OUTPUT = /outputs[\\/]+mcp[\\/]+((?:user-\d+[\\/]+)?mcp-(?:r-)?\d{13}-[0-9a-f]{12}\.txt)/g;
 
 const IN = (column: string) => `${column} IN (SELECT value FROM json_each(?))`;
 

@@ -99,7 +99,7 @@ describe("what is published when", () => {
 		expect(Object.keys(rig.json(CONFIG).components).sort()).toEqual(["binary_sensor_problem", "number_hours"]);
 		expect(rig.json(CONFIG).device.name).toBe("Jeffi · Bins");
 		rig.published.length = 0;
-		rig.service.delete(id);
+		rig.service.delete(id, "Owner");
 		await rig.flush();
 		expect(rig.published.map((m) => [m.topic, m.payload])).toEqual([[CONFIG, ""], [STATE, ""]]);
 		expect([...rig.retained.keys()]).toEqual([`${BASE}/status`]);
@@ -343,7 +343,7 @@ describe("publishes that overlap or fail", () => {
 		const id = rig.started();
 		await rig.flush();
 		expect(rig.retained.has(STATE)).toBe(true);
-		rig.service.delete(id);
+		rig.service.delete(id, "Owner");
 		rig.fire(1000);
 		await rig.flush();
 		expect([...rig.retained.keys()]).toEqual([`${BASE}/status`]);

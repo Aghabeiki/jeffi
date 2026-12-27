@@ -231,12 +231,12 @@ describe("actor sandbox bypass attempts", () => {
 	});
 
 	it("asks for every member ha_config, and refuses deletes and security references without canLocks", () => {
-		const verdict = run(8, "ha_config", { action: "set", config: { trigger: "light.kitchen" } });
+		const verdict = run(8, "ha_config", { action: "automation_set", config: { trigger: "light.kitchen" } });
 		expect([verdict.action, verdict.class]).toEqual(["ask", "destructive"]);
-		expect(run(8, "ha_config", { action: "delete", id: "x" }).rule).toBe("actor.config-delete");
-		expect(run(8, "ha_config", { action: "set", config: { action: [{ service: "lock.unlock" }] } }).rule).toBe("actor.locks-forbidden");
-		expect(run(8, "ha_config", { action: "set", config: { entity_id: "ALARM_CONTROL_PANEL.home" } }).rule).toBe("actor.locks-forbidden");
-		expect(run(8, "ha_config", { action: "set", config: { entity_id: "cover.garage_door" } }).rule).toBe("actor.locks-forbidden");
+		expect(run(8, "ha_config", { action: "automation_delete", id: "x" }).rule).toBe("actor.config-delete");
+		expect(run(8, "ha_config", { action: "automation_set", config: { action: [{ service: "lock.unlock" }] } }).rule).toBe("actor.locks-forbidden");
+		expect(run(8, "ha_config", { action: "automation_set", config: { entity_id: "ALARM_CONTROL_PANEL.home" } }).rule).toBe("actor.locks-forbidden");
+		expect(run(8, "ha_config", { action: "automation_set", config: { entity_id: "cover.garage_door" } }).rule).toBe("actor.locks-forbidden");
 	});
 
 	it("limits everyone, an admin too, to the shared Home Assistant tools in a household chat", () => {

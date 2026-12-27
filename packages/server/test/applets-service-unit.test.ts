@@ -112,7 +112,7 @@ describe("approval", () => {
 		const { service, approved } = serviceRig();
 		const first = approved(content());
 		const rejected = service.draft(content({}, "return 2"), first.id);
-		service.reject(first.id);
+		service.reject(first.id, "Owner");
 		expect(numbers(service, first.id)).toEqual([1]);
 		const next = service.draft(content({}, "return 2"), first.id);
 		expect([rejected.version, next.version]).toEqual([2, 3]);
@@ -129,7 +129,7 @@ describe("approval", () => {
 	it("removes an applet whose only draft is rejected", () => {
 		const { service } = serviceRig();
 		const draft = service.draft(content());
-		service.reject(draft.id);
+		service.reject(draft.id, "Owner");
 		expect(service.list(ADMIN)).toEqual([]);
 	});
 
@@ -418,7 +418,7 @@ describe("views", () => {
 		service.pin(a.id, 1, true);
 		expect(detail(service, b.id).versions[0]!.pinned).toBe(false);
 		for (const { id } of [a, b]) service.draft(content({ name: "next" }), id);
-		service.reject(a.id);
+		service.reject(a.id, "Owner");
 		expect(numbers(service, b.id)).toEqual([2, 1]);
 
 		for (const { id } of [a, b]) {
@@ -434,7 +434,7 @@ describe("views", () => {
 		expect(detail(service, b.id).followUps).toHaveLength(1);
 	});
 
-	it("removes everything kept for a deleted applet", () => {
+	it("removes everything kept for a deleted applet, once it is purged", () => {
 		const { service, settings, approved } = serviceRig();
 		const { id } = approved(content({ sensors: [sensor("next")], inputs: [{ type: "text", key: "text", name: "Text", default: "" }], followUps: followUps("off"), personalFields: PERSONAL.settings.personalFields }, "return 1", "return 2"));
 		service.start(id, 1);
@@ -444,7 +444,8 @@ describe("views", () => {
 		service.setInput(id, "text", "x");
 		service.savePersonal(id, SAM, { station: "x" });
 		service.beginRun({ appletId: id, version: 1, trigger: { kind: "manual" }, test: false });
-		service.delete(id);
+		service.delete(id, "Owner");
+		service.purge(id);
 		const tables = settings.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'applet%'").all() as { name: string }[];
 		expect(tables.length).toBe(9);
 		for (const { name } of tables) expect(settings.db.prepare(`SELECT count(*) AS n FROM ${name}`).get()).toEqual({ n: 0 });

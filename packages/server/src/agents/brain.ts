@@ -81,6 +81,8 @@ export function createBrain(options: {
 	/** Daemon environment for allowlisted MCP child processes (default: process.env). */
 	env?: NodeJS.ProcessEnv;
 	version?: string;
+	/** The guard's redaction (known secrets too), for MCP results before they are cut or saved. */
+	redact: (text: string) => string;
 	/** The guard's secret check (known secrets too) for memory writes; the built-in redaction patterns always apply. */
 	looksSecret?: (text: string) => boolean;
 	/** `episode_recall`'s primary-chat scope and transcript reads (src/harness/episodes.ts, late-bound by the runtime). */
@@ -124,6 +126,7 @@ export function createBrain(options: {
 		uiServers: mcpUi.servers().filter((s) => !fixedNames.has(s.name)).map((s) => mcpUi.spec(s)),
 		registry,
 		hosts,
+		redact: options.redact,
 		dataDir: config.dataDir,
 		...(options.env ? { env: options.env } : {}),
 		...(options.version ? { version: options.version } : {}),
@@ -133,7 +136,7 @@ export function createBrain(options: {
 		baseToolCount: () => registry.snapshot().tools().filter((t) => !t.extension.name.startsWith(MCP_EXTENSION_PREFIX) && t.tool.name !== "tool_search").length,
 		...(overrides.mcpBackoff ? { backoff: overrides.mcpBackoff } : {}),
 		log: (line) => console.log(`[jeffi] ${line}`),
-		// Full text of results too long for the model (read with mcp_output_read); under the data dir, no secrets in it.
+		// Full text of results too long for the model, redacted, for mcp_output_read; under the data dir.
 		outputsDir: join(config.dataDir, "outputs", "mcp"),
 	});
 	const allServers = [...mcpConfig.servers.map((s) => ({ name: s.name, enabled: s.enabled, ui: false })), ...mcpUi.servers().filter((s) => !fixedNames.has(s.name)).map((s) => ({ name: s.name, enabled: s.enabled, ui: true }))];

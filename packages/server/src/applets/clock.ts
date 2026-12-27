@@ -1,8 +1,10 @@
 /**
  * The time side of the triggers: when a schedule ticks, whether a time is in a part of the day, and the one timer that
- * fires due schedules and follow-ups. Times of day are read in Home Assistant's time zone.
+ * fires due schedules and follow-ups, and what a clock in a time zone shows. Times of day are read in Home Assistant's
+ * time zone.
  */
-import { dayIn, durationMs } from "./model.ts";
+import type { AppletWeekday } from "@jeffi/shared/protocol";
+import { dayIn, durationMs, WEEKDAYS } from "./model.ts";
 import type { AppletQueue, RunRequest } from "./runs.ts";
 import type { AppletStateStore, FollowUp } from "./state-store.ts";
 
@@ -28,6 +30,36 @@ function wallOf(at: number, timeZone: string): number {
 	const format = new Intl.DateTimeFormat("en-CA", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 	const part = Object.fromEntries(format.formatToParts(at).map((p) => [p.type, Number(p.value)])) as Record<string, number>;
 	return Date.UTC(part.year!, part.month! - 1, part.day, part.hour, part.minute);
+}
+
+/** What a clock in the zone shows at an instant; `offset` is in minutes east of UTC. */
+export interface LocalTime {
+	date: string;
+	time: string;
+	weekday: AppletWeekday;
+	offset: number;
+}
+
+export function localTime(at: number, timeZone: string): LocalTime {
+	const wall = wallOf(at, timeZone);
+	const shown = new Date(wall);
+	const iso = shown.toISOString();
+	return { date: iso.slice(0, 10), time: iso.slice(11, 16), weekday: WEEKDAYS[(shown.getUTCDay() + 6) % 7]!, offset: (wall - Math.floor(at / 60_000) * 60_000) / 60_000 };
+}
+
+/** A date and a time with `Z` or an offset: without one, the text does not say which instant it means. */
+const ISO_INSTANT = /^(\d{4}-\d\d-\d\d)[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)$/;
+const FIRST_INSTANT = Date.UTC(1900, 0);
+const LAST_INSTANT = Date.UTC(9999, 0);
+
+/** The instant an applet names, as ISO text or in milliseconds; anything else is an error. */
+export function instantFrom(value: unknown): number {
+	let at = typeof value === "number" ? value : Number.NaN;
+	const date = typeof value === "string" ? ISO_INSTANT.exec(value)?.[1] : undefined;
+	// `Date.parse` takes February 30 as a day in March.
+	if (date !== undefined && new Date(Date.parse(date) || 0).toISOString().startsWith(date)) at = Date.parse(value as string);
+	if (at >= FIRST_INSTANT && at < LAST_INSTANT) return at;
+	throw new Error(`not an instant: ${JSON.stringify(value)}. Give milliseconds, or ISO text with Z or an offset, such as "2027-03-28T07:30:00+02:00".`);
 }
 
 /** The first instant of `date` at which the clock shows `time`, or has passed it where daylight saving skips it. */
@@ -57,7 +89,7 @@ export function nextTick({ every, at }: { every?: string; at?: string }, after: 
 
 /** Start included, end not; a start later than the end spans midnight. */
 export function inWindow({ start, end }: { start: string; end: string }, at: number, timeZone: string): boolean {
-	const time = new Date(wallOf(at, timeZone)).toISOString().slice(11, 16);
+	const { time } = localTime(at, timeZone);
 	return start < end ? time >= start && time < end : time >= start || time < end;
 }
 

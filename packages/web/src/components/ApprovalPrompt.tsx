@@ -3,8 +3,9 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useApprovalKeys, useController, useServerNow } from "../hooks.ts";
 import { formatCountdown, grantOfferText } from "../lib/format.ts";
 import { denyTakesNote } from "../lib/fill-vault.ts";
-import { isTextField, overlayOpen } from "../lib/focus.ts";
+import { isTextField, overlayOpen, TOGGLE_ATTR } from "../lib/focus.ts";
 import { toolLabel } from "../lib/tools.ts";
+import { ApprovalChanges } from "./ApprovalChanges.tsx";
 import { FingerprintList, HostBadge, Kbd, TierBadge } from "./bits.tsx";
 import { BrowserApprovalLine } from "./browser/BrowserViews.tsx";
 import { ShellCommand } from "./ShellCommand.tsx";
@@ -56,6 +57,8 @@ export function ApprovalPrompt({ approval, active }: { approval: ApprovalRequest
 	const command = home ? `${approval.tool} ${JSON.stringify(approval.arguments)}` : approval.summary;
 	const always = home?.always ? ALWAYS[home.always] : undefined;
 	const tool = toolLabel(approval.tool);
+	// The changes are the whole runbook: the call itself would only repeat them.
+	const runbook = approval.tool === "runbook_save" && approval.changes !== undefined;
 
 	// "Don't ask again" is offered only where the server allows a standing approval (never destructive calls or per-use
 	// vault secrets); it is bounded in time, or to this run (privileged identity).
@@ -169,7 +172,7 @@ export function ApprovalPrompt({ approval, active }: { approval: ApprovalRequest
 			{home?.line && <div id={lineId} className="approval-line" data-testid="approval-line">{home.line}</div>}
 			<div className="approval-head">
 				<span id={titleId} className="approval-title">
-					{first ? "First contact" : passkey ? "Passkey sign-in" : login ? "Fill from vault" : <>{tool} {approval.tool === "bash" ? "command" : "call"}</>}
+					{first ? "First contact" : passkey ? "Passkey sign-in" : login ? "Fill from vault" : runbook ? tool : <>{tool} {approval.tool === "bash" ? "command" : "call"}</>}
 				</span>
 				{approval.host && <HostBadge name={approval.host} tier={approval.tier} />}
 				{approval.subagent && (
@@ -227,8 +230,24 @@ export function ApprovalPrompt({ approval, active }: { approval: ApprovalRequest
 				</div>
 			) : passkey || login ? (
 				<div className="approval-summary" data-testid="approval-summary">{command}</div>
+			) : runbook ? (
+				<>
+					<div className="approval-summary" data-testid="approval-summary">{command}</div>
+					<ApprovalChanges changes={approval.changes!} cut={false} />
+				</>
+			) : home && approval.changes ? (
+				<>
+					<ApprovalChanges changes={approval.changes} cut={approval.changesCut === true} />
+					<details className="approval-call">
+						<summary {...{ [TOGGLE_ATTR]: "" }}>Whole call</summary>
+						<ShellCommand command={command} />
+					</details>
+				</>
 			) : (
-				<ShellCommand command={command} formatted={approval.formatted} />
+				<>
+					{approval.changes && <ApprovalChanges changes={approval.changes} cut={approval.changesCut === true} />}
+					<ShellCommand command={command} formatted={approval.formatted} />
+				</>
 			)}
 			{approval.identity && (
 				<div className={`approval-identity identity-${approval.identity.kind}`} data-testid="approval-identity">

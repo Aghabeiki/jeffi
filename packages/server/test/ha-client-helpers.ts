@@ -36,6 +36,8 @@ export class MockHa {
 	httpConfig: unknown;
 	states: Record<string, unknown>[] = [STATE_LIGHT];
 	timeZone = "UTC";
+	/** Stored dashboards by url path (`default` for the default one). */
+	dashboards = new Map<string, unknown>();
 	/** What call_service answers for "domain.service": response data, or a refusal. Others get the context alone. */
 	services: Record<string, { response?: unknown; error?: { code: string; message: string } }> = {};
 	/** Event types whose subscription is refused, as for a token without the right. */
@@ -81,6 +83,13 @@ export class MockHa {
 			case "config/area_registry/list": return reply([{ area_id: "living", name: "Living room" }, { area_id: "kitchen", name: "Kitchen" }]);
 			case "config/device_registry/list": return reply([{ id: "dev1", area_id: "living" }]);
 			case "config/entity_registry/list": return reply(this.entities);
+			case "lovelace/config": {
+				const board = this.dashboards.get(String(msg.url_path ?? "default"));
+				return board === undefined ? void ws.send(JSON.stringify({ id: msg.id, type: "result", success: false, error: { code: "config_not_found", message: "No config found." } })) : reply(board);
+			}
+			case "lovelace/config/save":
+				this.dashboards.set(String(msg.url_path ?? "default"), msg.config);
+				return reply(null);
 			case "get_services": return reply({ notify: { mobile_app_pixel: {}, notify: {} } });
 			case "network/url": return reply(this.nullNetworkUrl ? null : { internal: "http://ha.local:8123", external: null, cloud: null });
 			case "http/config":
