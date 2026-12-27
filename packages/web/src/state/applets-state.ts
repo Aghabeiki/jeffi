@@ -4,7 +4,7 @@
  * and turns away what belongs to another applet or run than the open one.
  */
 import type { UploadedAttachment } from "@jeffi/shared/protocol";
-import type { AppletDetail, AppletRunSummary, AppletRunView, AppletSecretView, AppletSummary, AppletVersion, MemberApplet } from "@jeffi/shared/protocol";
+import type { AppletDetail, AppletRunSummary, AppletRunView, AppletSecretView, AppletSummary, AppletVersion, MemberApplet, RemovedApplet } from "@jeffi/shared/protocol";
 
 export type AppletTab = "overview" | "runs" | "code" | "settings";
 
@@ -69,6 +69,13 @@ export interface AppletSecrets {
 	busy?: string[];
 }
 
+/** The admin's "Recently removed". */
+export interface RemovedApplets {
+	/** Absent until the first answer. */
+	list?: RemovedApplet[];
+	error?: string;
+}
+
 /** An applet a draft card or the review sheet shows, wherever the app is. `seq`: of the read that brought it. */
 export interface WatchedApplet {
 	seq: number;
@@ -124,6 +131,7 @@ export function reviewAfter(review: Review, watched: WatchedApplet): Review {
 
 export interface AppletsState {
 	secrets?: AppletSecrets;
+	removed?: RemovedApplets;
 	/** By applet. */
 	watched?: Record<number, WatchedApplet>;
 	review?: Review;
@@ -147,6 +155,10 @@ export type AppletsAction =
 	| { type: "watch_failed"; id: number; error: string }
 	| { type: "review"; id: number | undefined }
 	| { type: "review_refused"; id: number; error: string | undefined }
+	| { type: "removed"; list: RemovedApplet[] }
+	| { type: "removed_failed"; error: string }
+	/** It was brought back or deleted for good. */
+	| { type: "removed_gone"; id: number }
 	| { type: "secrets"; list: AppletSecretView[] }
 	| { type: "secrets_failed"; error: string | undefined }
 	| { type: "secret_busy"; name: string; busy: boolean }
@@ -221,6 +233,12 @@ export function reduceApplets(state: AppletsState, action: AppletsAction): Apple
 			if (action.error !== DRAFT_CHANGED) return { ...state, review: { ...review, error: action.error } };
 			return review.bar === DRAFT_CHANGED ? state : { ...state, review: { ...review, bar: DRAFT_CHANGED, top: review.top + 1 } };
 		}
+		case "removed":
+			return { ...state, removed: { list: action.list } };
+		case "removed_failed":
+			return { ...state, removed: { ...state.removed, error: action.error } };
+		case "removed_gone":
+			return { ...state, removed: { list: state.removed?.list?.filter((a) => a.id !== action.id) } };
 		case "secrets":
 			return { ...state, secrets: { ...state.secrets, list: action.list, error: undefined } };
 		case "secrets_failed":

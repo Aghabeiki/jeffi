@@ -222,7 +222,7 @@ describe("queue", () => {
 		const id = started({ name: "a" });
 		service.trigger(id, "schedule");
 		await http.calls(1);
-		expect(() => service.delete(id)).toThrow("the applet is running");
+		expect(() => service.delete(id, "Owner")).toThrow("the applet is running");
 		service.stop(id);
 		http.release();
 		await idle(id);
@@ -231,7 +231,7 @@ describe("queue", () => {
 		const waiting = approved(content({ name: "f" }, "return 1")).id;
 		expect(service.testRun(waiting, 1)).toBe("waiting");
 		const warn = vi.spyOn(console, "warn");
-		service.delete(waiting);
+		service.delete(waiting, "Owner");
 		for (const path of await http.calls(4)) http.release(path);
 		for (const other of busy) await idle(other);
 		expect(warn).not.toHaveBeenCalled();

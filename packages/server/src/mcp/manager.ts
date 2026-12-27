@@ -81,9 +81,11 @@ export interface McpManagerOptions {
 	version?: string;
 	/**
 	 * Where results too long for the model are saved in full (`<data>/outputs/mcp`: readable by the agent through
-	 * `mcp_output_read` only; no secret lives there). Absent (tests): such results are cut and nothing is saved.
+	 * `mcp_output_read` only; the text is saved as `redact` left it). Absent (tests): such results are cut and nothing is saved.
 	 */
 	outputsDir?: string;
+	/** The guard's redaction of secrets, applied to a result's text before it is cut or saved. */
+	redact: (text: string) => string;
 	/** The data directory: installed servers (`<data>/mcp/installed`) and each server's config directory (`<data>/mcp/config`). Absent (tests): no installs. */
 	dataDir?: string;
 	/** The environment local servers inherit from (allowlisted, see child-env.ts). Default: the daemon's. */
@@ -145,6 +147,11 @@ export class McpManager {
 		const s = this.#servers.get(name);
 		if (s === undefined) return undefined;
 		return { spec: s.spec, origin: s.origin, tools: s.tools, names: s.names, status: s.status, ...(s.lastError ? { lastError: s.lastError } : {}), ...(s.instructions ? { instructions: s.instructions } : {}) };
+	}
+
+	/** Every configured server with its state and registered tool names (`tool_search`; who may learn of one is the caller's rule). */
+	searchServers(): { name: string; status: McpServerInfo["status"]; tools: string[]; oauth: boolean; household: boolean }[] {
+		return [...this.#servers.values()].map((s) => ({ name: s.spec.name, status: s.status, tools: [...s.names.values()], oauth: s.spec.kind === "http" && s.spec.auth === "oauth", household: s.spec.household === true }));
 	}
 
 	/** Add or replace a UI server, live: the old connection and tools go, the new one connects when enabled. */
@@ -563,7 +570,7 @@ export class McpManager {
 					state.names.set(tool.name, name);
 				}
 				taken.add(name);
-				registrations.push(adaptTool({ server: state.spec.name, outputsDir: this.#options.outputsDir, report: this.#options.diagnostics?.mcpFailure, connection: (userId, context) => this.#connection(state, userId, context) }, tool, name, (deferred || oauth) && state.spec.eager !== true));
+				registrations.push(adaptTool({ server: state.spec.name, outputsDir: this.#options.outputsDir, redact: this.#options.redact, report: this.#options.diagnostics?.mcpFailure, connection: (userId, context) => this.#connection(state, userId, context) }, tool, name, (deferred || oauth) && state.spec.eager !== true));
 			}
 			state.extension = defineExtension({ name: `${MCP_EXTENSION_PREFIX}${state.spec.name}`, tools: registrations });
 			registry.install(state.extension);

@@ -597,11 +597,11 @@ describe("the runbook", () => {
 
 	it("names every helper there is, and no other", async () => {
 		const rig = await appletRig();
-		const named = [...new Set([...RUNBOOK.matchAll(/`(?:await )?((?:tools(?:\.ha)?|ai|store|later|expose|secrets|step|console|ctx)\.[a-z][A-Za-z]*)/g)].map((m) => m[1]!))];
+		const named = [...new Set([...RUNBOOK.matchAll(/`(?:await )?((?:tools(?:\.ha|\.time)?|ai|store|later|expose|secrets|step|console|ctx)\.[a-z][A-Za-z]*)/g)].map((m) => m[1]!))];
 		const there = await rig.execute(
-			`const roots = { "tools.ha": tools.ha, tools, ai, store, later, expose, secrets, step, console, ctx };
+			`const roots = { "tools.ha": tools.ha, "tools.time": tools.time, tools, ai, store, later, expose, secrets, step, console, ctx };
 			const found = Object.entries(roots).flatMap(([name, of]) => Object.keys(of).map((key) => name + "." + key));
-			return found.filter((name) => name !== "tools.ha");`,
+			return found.filter((name) => name !== "tools.ha" && name !== "tools.time");`,
 			{ trigger: { kind: "manual", data: null } },
 		);
 		expect(there.ok).toBe(true);
@@ -622,7 +622,7 @@ describe("what the runbook says about the sandbox", () => {
 		expect(RUNBOOK).toContain("**Read an entity's state first**");
 	});
 
-	it("has no local time: no Intl, URL or setTimeout, and Date ignores Home Assistant's zone", async () => {
+	it("has no local time: no Intl, URL or setTimeout, and Date ignores Home Assistant's zone: the runbook sends to ctx.local", async () => {
 		const rig = await appletRig();
 		const body = `const now = new Date(ctx.now);
 			return [typeof Intl, typeof URL, typeof setTimeout, ctx.now.endsWith("Z"), now.getHours(),
@@ -638,7 +638,7 @@ describe("what the runbook says about the sandbox", () => {
 		expect(seen[1]!.slice(0, 6)).toEqual(seen[0]!.slice(0, 6));
 		expect([seen[0]![6], seen[1]![6]]).toEqual([1, 2]);
 		expect(RUNBOOK).toContain("There is no `Intl`, `URL` or `setTimeout`");
-		expect(RUNBOOK).toContain("`new Date(ctx.today).getUTCDay()`");
+		expect(RUNBOOK).toContain("the local date, time and weekday from `ctx.local`, or from `tools.time.local(at)`");
 	});
 
 	/** An applet with a person's field and follow-up, whose part returns what it got. */

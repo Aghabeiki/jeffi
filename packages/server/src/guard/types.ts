@@ -27,6 +27,8 @@ export interface GuardInput {
 	userId?: number;
 	/** The conversation is shared with the household: whoever runs in it, only the shared Home Assistant tools are available. */
 	household?: boolean;
+	/** The call is a sub-agent's, whatever its role may do. */
+	subagent?: boolean;
 	/** The conversation is a user's pinned primary timeline (Main or a member's Home), where `episode_recall` is allowed. */
 	primary?: boolean;
 	/** A room speaker's run: confined to that area's Home Assistant devices, never locks, whatever else the input says. */

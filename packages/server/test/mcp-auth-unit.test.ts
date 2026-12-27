@@ -9,6 +9,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type McpOAuthClients, type McpServerSpec } from "../src/mcp/config.ts";
 import { McpManager } from "../src/mcp/manager.ts";
 import { MCP_OUTPUT_TOOL, outputReadExtension, pruneMcpOutputs, removeSavedOutputs } from "../src/mcp/outputs.ts";
+import { adaptTool } from "../src/mcp/tool-adapter.ts";
+import { createAfterToolHook } from "../src/approvals/after-tool.ts";
+import { redactKeyShapes, redactText } from "../src/guard/redact.ts";
+import type { Guard } from "../src/guard/types.ts";
+import { SecretMask } from "../src/vault/mask.ts";
 import { MCP_SECTION, McpUiError, McpUiStore, specFrom, validateStoredServer } from "../src/mcp/ui-store.ts";
 import { SettingsStore } from "../src/store/settings.ts";
 
@@ -184,7 +189,7 @@ function fakeOAuth(options: { allowed?: (userId: number) => boolean; signedIn?: 
 const oauthSpec = (over: Partial<Extract<McpServerSpec, { kind: "http" }>> = {}): McpServerSpec => ({ name: "notes", kind: "http", enabled: true, auth: "oauth", oauth: { clientId: "c" }, config: { url: "https://mcp.example/mcp" } as never, ...over });
 
 function manager(registry: never, spec: McpServerSpec | undefined, extra: { oauth?: McpOAuthClients; cacheTools?: (server: string, tools: readonly McpTool[]) => void } = {}) {
-	return new McpManager({ config: { toolSearchAbove: 0, servers: [] }, registry, ...(spec ? { uiServers: [spec] } : {}), baseToolCount: () => 0, ...extra });
+	return new McpManager({ redact: (text) => text, config: { toolSearchAbove: 0, servers: [] }, registry, ...(spec ? { uiServers: [spec] } : {}), baseToolCount: () => 0, ...extra });
 }
 
 describe("an OAuth server in the manager", () => {
@@ -324,7 +329,7 @@ describe("the tool_search threshold with eager servers", () => {
 		const { registry, installed } = fakeRegistry();
 		let installs = 0;
 		const counting = { install: (e: never) => { installs++; (registry as never as { install(e: never): void }).install(e); }, uninstall: (registry as never as { uninstall(e: never): void }).uninstall } as never;
-		const mcp = new McpManager({ config: { toolSearchAbove: 40, servers: [] }, registry: counting, baseToolCount: () => 35, uiServers: [oauthSpec({ cachedTools: [tool("a"), tool("b")] } as never)] });
+		const mcp = new McpManager({ redact: (text) => text, config: { toolSearchAbove: 40, servers: [] }, registry: counting, baseToolCount: () => 35, uiServers: [oauthSpec({ cachedTools: [tool("a"), tool("b")] } as never)] });
 		await mcp.upsertBuiltin({ name: "web_access", kind: "http", enabled: true, eager: true, auth: "oauth", cachedTools: [tool("w1"), tool("w2"), tool("w3"), tool("w4")], config: { url: "https://x.example" } as never });
 		mcp.start();
 		expect(mcp.deferred).toBe(true); // 35 + 2 + 4 > 40
@@ -378,6 +383,7 @@ describe("per-person saved MCP outputs and mcp_output_read isolation", () => {
 			forget: async () => undefined,
 		};
 		const mcp = new McpManager({
+			redact: (text) => text,
 			config: { toolSearchAbove: 0, servers: [] },
 			registry,
 			uiServers: [oauthSpec({ cachedTools: [tool("dump")] } as never)],
@@ -396,6 +402,7 @@ describe("per-person saved MCP outputs and mcp_output_read isolation", () => {
 			return match[1]!;
 		};
 		const u1Out = await dumpTool.execute({}, run(1), {});
+		expect(u1Out.output[0]!.text).toContain("(read it in parts with mcp_output_read: path, offset = first character (0-based), limit = characters, at most 20000)");
 		const u2Out = await dumpTool.execute({}, run(2), {});
 		const path1 = extractPath(u1Out.output[0]!.text);
 		const path2 = extractPath(u2Out.output[0]!.text);
@@ -407,11 +414,11 @@ describe("per-person saved MCP outputs and mcp_output_read isolation", () => {
 
 		// Also write a shared/unowned saved output in top-level outputsDir (e.g. an unowned run).
 		mkdirSync(outputsDir, { recursive: true, mode: 0o700 });
-		const sharedPath = join(outputsDir, "mcp-1700000000000-0123456789ab.txt");
+		const sharedPath = join(outputsDir, "mcp-r-1700000000000-0123456789ab.txt");
 		writeFileSync(sharedPath, "unowned-admin-output\nline2", { mode: 0o600 });
 
 		// User 1 can read user-1, never user-2 or top-level shared outputs.
-		const ownRead = await readTool.execute({ path: path1, offset: 1, limit: 10 }, run(1), {});
+		const ownRead = await readTool.execute({ path: path1, offset: 0, limit: 100 }, run(1), {});
 		expect(ownRead.isError).toBeUndefined();
 		expect(ownRead.output[0]!.text).toContain("secret-for-user-1:");
 		expect((await readTool.execute({ path: path2 }, run(1), {})).isError).toBe(true);
@@ -468,14 +475,14 @@ describe("per-person saved MCP outputs and mcp_output_read isolation", () => {
 			mayUse: () => true,
 			forget: async () => undefined,
 		};
-		const mcp = new McpManager({ config: { toolSearchAbove: 0, servers: [] }, registry, uiServers: [oauthSpec({ cachedTools: [tool("dump")] } as never)], baseToolCount: () => 0, outputsDir, oauth });
+		const mcp = new McpManager({ redact: (text) => text, config: { toolSearchAbove: 0, servers: [] }, registry, uiServers: [oauthSpec({ cachedTools: [tool("dump")] } as never)], baseToolCount: () => 0, outputsDir, oauth });
 		mcp.start();
 		const broken = { memo: async () => Promise.reject(new Error("storage unavailable")) };
 		await expect(installed.get("mcp:notes")!.tools[0]!.execute({}, broken, {})).rejects.toThrow(/storage unavailable/);
 		expect(existsSync(outputsDir) ? readdirSync(outputsDir) : []).toEqual([]);
 		const readTool = installed.get("jeffi-mcp-output")!.tools.find((t) => t.name === MCP_OUTPUT_TOOL)!;
 		mkdirSync(outputsDir, { recursive: true });
-		const shared = join(outputsDir, "mcp-1700000000000-0123456789ab.txt");
+		const shared = join(outputsDir, "mcp-r-1700000000000-0123456789ab.txt");
 		writeFileSync(shared, "shared-text");
 		const refused = await readTool.execute({ path: shared }, broken, {});
 		expect(refused.isError).toBe(true);
@@ -483,24 +490,170 @@ describe("per-person saved MCP outputs and mcp_output_read isolation", () => {
 		await mcp.close();
 	});
 
-	it("reads a saved output in a window without holding the file, with split('\\n') line counts", async () => {
+	it("redacts a result as one text before it is cut and saved: no part of a secret is read, and a vault value is masked", async () => {
+		const outputsDir = join(dir, "outputs", "mcp");
+		const { registry, installed } = fakeRegistry();
+		const mask = new SecretMask();
+		const vaultValue = "vault-value-".repeat(8);
+		mask.add([vaultValue]);
+		const redact = (text: string) => redactText(mask.apply(text));
+		const secret = "hunter2-".repeat(8);
+		/** `text` with filler up to `at`. */
+		const upTo = (text: string, at: number) => text + "x".repeat(at - text.length);
+		// Raw positions: the vault value on the end of the cut head (10,240), a password on the end of the first part
+		// (20,000), another on the start of the cut tail (the last 10,240).
+		let long = `${upTo("", 10_200)} ${vaultValue} `;
+		long = `${upTo(long, 19_960)}{"password":"${secret}"}`;
+		long = `${upTo(long, 40_000)}{"password":"${secret}"}`;
+		long += "y".repeat(10_200);
+		let blocks = [long];
+		const oauth: McpOAuthClients = {
+			clientFor: async () => ({ listTools: async () => [tool("dump")], callTool: async () => ({ content: blocks.map((text) => ({ type: "text", text })) }) }) as unknown as McpClient,
+			mayUse: () => true,
+			forget: async () => undefined,
+		};
+		const mcp = new McpManager({ redact, config: { toolSearchAbove: 0, servers: [] }, registry, uiServers: [oauthSpec({ cachedTools: [tool("dump")] } as never)], baseToolCount: () => 0, outputsDir, oauth });
+		mcp.start();
+		const dump = installed.get("mcp:notes")!.tools[0]!;
+		const readTool = installed.get("jeffi-mcp-output")!.tools.find((t) => t.name === MCP_OUTPUT_TOOL)!;
+		const cut = (await dump.execute({}, run(1), {})).output[0]!.text;
+		const path = /Full output: ([^\s\]]+)/.exec(cut)![1]!;
+		let read = "";
+		for (let offset: number | undefined = 0; offset !== undefined; ) {
+			const out: string = (await readTool.execute({ path, offset }, run(1), {})).output[0]!.text;
+			const inner = out.slice(out.indexOf("\n") + 1, out.lastIndexOf("\n"));
+			const part = inner.slice(0, inner.lastIndexOf("\n"));
+			expect(part).not.toMatch(/hunter2|vault-value/);
+			read += part;
+			const next: string | undefined = /pass offset=(\d+)/.exec(inner)?.[1];
+			offset = next === undefined ? undefined : Number(next);
+		}
+		expect(cut).not.toMatch(/hunter2|vault-value/);
+		expect(read).toBe(redact(long));
+		// A key that starts in one text block and ends in the next.
+		blocks = ["-----BEGIN PRIVATE KEY-----", `${secret}\n-----END PRIVATE KEY-----`];
+		expect((await dump.execute({}, run(1), {})).output.map((o) => o.text).join("")).not.toContain("hunter2");
+		await mcp.close();
+	});
+
+	/** The saved file's `mcp_output_read`, as answers split into their text and note. */
+	async function reader() {
 		const outputsDir = join(dir, "outputs", "mcp");
 		mkdirSync(outputsDir, { recursive: true });
 		const { registry, installed } = fakeRegistry();
-		const mcp = new McpManager({ config: { toolSearchAbove: 0, servers: [] }, registry, baseToolCount: () => 0, outputsDir });
+		const mcp = new McpManager({ redact: (text) => text, config: { toolSearchAbove: 0, servers: [] }, registry, baseToolCount: () => 0, outputsDir });
 		mcp.start();
 		const readTool = installed.get("jeffi-mcp-output")!.tools.find((t) => t.name === MCP_OUTPUT_TOOL)!;
-		const file = join(outputsDir, "mcp-1700000000000-0123456789ab.txt");
-		const long = "x".repeat(60_000);
-		writeFileSync(file, `${Array.from({ length: 2500 }, (_, i) => `line ${i + 1}`).join("\n")}\n${long}\nlast`);
-		const part = await readTool.execute({ path: file, offset: 2499, limit: 5 }, run(undefined), {});
-		const text = part.output[0]!.text;
-		expect(text).toContain("line 2499\nline 2500\n");
-		expect(text).toContain("of 2502;"); // 2500 lines + the long one + "last"
-		expect(text).not.toContain("x".repeat(20_002)); // a huge line is cut at the answer limit, not buffered whole
-		const tail = await readTool.execute({ path: file, offset: 2502, limit: 5 }, run(undefined), {});
-		expect(tail.output[0]!.text).toContain("last");
-		expect(tail.output[0]!.text).toContain("[end: lines 2502-2502 of 2502]");
+		const file = join(outputsDir, "mcp-r-1700000000000-0123456789ab.txt");
+		const read = async (offset?: number, limit?: number) => {
+			const out = (await readTool.execute({ path: file, offset, limit }, run(undefined), {})).output[0]!.text;
+			const inner = out.slice(out.indexOf("\n") + 1, out.lastIndexOf("\n"));
+			return { body: inner.slice(0, inner.lastIndexOf("\n")), note: inner.slice(inner.lastIndexOf("\n") + 1) };
+		};
+		/** Follow the offered offsets to the end. */
+		const readAll = async (text: string, limit?: number) => {
+			writeFileSync(file, text);
+			const parts: string[] = [];
+			for (let offset: number | undefined = 0; offset !== undefined; ) {
+				const part = await read(offset, limit);
+				parts.push(part.body);
+				const next = /pass offset=(\d+)/.exec(part.note)?.[1];
+				if (next === undefined) expect(part.note).toContain(`-${text.length - 1} of ${text.length}]`);
+				offset = next === undefined ? undefined : Number(next);
+			}
+			return parts;
+		};
+		return { mcp, readTool, file, read, readAll };
+	}
+
+	it("removes a result saved unredacted by an earlier version at the first pruning, however new, and never reads it", async () => {
+		const out = join(dir, "outputs", "mcp-old");
+		mkdirSync(join(out, "user-3"), { recursive: true });
+		const old = [join(out, "mcp-1700000000000-0123456789ab.txt"), join(out, "user-3", "mcp-1700000000001-0123456789ab.txt")];
+		const others = join(out, "notes.txt");
+		for (const file of [...old, others]) writeFileSync(file, "password: zq");
+		const tool = outputReadExtension(out).tools![0] as unknown as { execute: (args: unknown, api: unknown, context: unknown) => Promise<{ isError?: boolean }> };
+		expect((await tool.execute({ path: old[0] }, { memo: async () => undefined }, {})).isError).toBe(true);
+		await pruneMcpOutputs(out);
+		expect(old.filter((file) => existsSync(file))).toEqual([]);
+		expect(existsSync(others)).toBe(true);
+	});
+
+	it("reads one very long line, and a long line inside a file, to the end", async () => {
+		const { mcp, readTool, readAll } = await reader();
+		const line = Array.from({ length: 6000 }, (_, i) => String(i).padStart(10, ".")).join("");
+		const whole = await readAll(line);
+		expect(whole).toHaveLength(3);
+		expect(whole.join("")).toBe(line);
+		const inside = `first\n${line}\nlast`;
+		expect((await readAll(inside)).join("")).toBe(inside);
+		// A full part must pass the harness's own limits, or its end and note are lost.
+		const { outputLimits: limits } = readTool as unknown as { outputLimits: { maxLines: number; maxBytes: number } };
+		expect(limits.maxLines).toBeGreaterThan(20_000);
+		expect(limits.maxBytes).toBeGreaterThan(70_000);
 		await mcp.close();
+	});
+
+	it("ends a part after a late line break, reads a window at the end, and says when there is nothing", async () => {
+		const { mcp, read, readAll } = await reader();
+		const text = `${"a".repeat(89)}\n${"b".repeat(30)}`;
+		expect((await readAll(text, 100))[0]).toBe(`${"a".repeat(89)}\n`);
+		expect((await read(110, 500)).note).toBe("[end: characters 110-119 of 120]");
+		expect((await read(110, 500)).body).toBe("b".repeat(10));
+		expect((await read(120)).note).toBe("[nothing at offset 120: the text has 120 characters]");
+		expect((await read(5000)).note).toBe("[nothing at offset 5000: the text has 120 characters]");
+		await mcp.close();
+	});
+
+	it("never splits a surrogate pair, at either edge of a part", async () => {
+		const { mcp, read, readAll } = await reader();
+		const text = `abc😀def😀`;
+		for (const limit of [1, 4]) {
+			const parts = await readAll(text, limit);
+			expect(parts.join("")).toBe(text);
+			for (const part of parts) expect(part).not.toMatch(/\p{Surrogate}/u);
+		}
+		// An offset in the middle of a pair starts at the pair.
+		expect(await read(4, 2)).toEqual({ body: "😀", note: "[showing characters 3-4 of 10; pass offset=5 for the next part]" });
+		await mcp.close();
+	});
+});
+
+describe("an adapted MCP tool's description", () => {
+	it("carries the server and the first words on its first line, though the server's text starts with a line break", () => {
+		const adapted = adaptTool({ server: "notes", outputsDir: undefined, redact: (text) => text, connection: async () => ({ refusal: "" }) }, { ...tool("dump"), description: "\n\nDumps every note.\n\nArgs: none" }, "mcp__notes__dump", true);
+		expect(adapted.description).toBe('[MCP server "notes"] Dumps every note.\n\nArgs: none');
+	});
+});
+
+describe("what the gate does to a cut result", () => {
+	interface Executable {
+		execute: (args: unknown, api: unknown, context: unknown) => Promise<{ output: { text: string }[] }>;
+	}
+
+	const gate = async (result: unknown) => {
+		const guard = { redact: redactText, redactCode: redactKeyShapes, audit: () => {} } as unknown as Guard;
+		const after = createAfterToolHook({ guard, approvalSignal: undefined as never, approvalKey: "", once: async () => false });
+		const api = { memo: async () => undefined, readSignal: async () => undefined, conversationId: 1 };
+		return (await after({ id: "c", arguments: {} } as never, result as never, api as never, {} as never)).output as { text: string }[];
+	};
+
+	it("keeps the marker, the note about the full output and the fence, and every part its note", async () => {
+		const outputsDir = join(dir, "outputs", "mcp");
+		const cookies = Array.from({ length: 200 }, (_, i) => ({ name: `pref_${i}`, value: `v${i}-${"x".repeat(20)}` }));
+		const full = JSON.stringify({ cookies, localStorage: Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`setting_${i}`, "y".repeat(30)])) }, null, 2);
+		const client = { callTool: async () => ({ content: [{ type: "text", text: full }] }) } as unknown as McpClient;
+		const adapted = adaptTool({ server: "browser", outputsDir, redact: redactText, connection: async () => ({ client }) }, tool("state"), "mcp__browser__state", false) as unknown as Executable;
+		const [shown] = await gate(await adapted.execute({}, run(1), {}));
+		expect(shown!.text).toContain("chars truncated…");
+		expect(shown!.text).toMatch(/\[Full output: \S+mcp-r-\d+-[0-9a-f]{12}\.txt /);
+		expect(shown!.text.endsWith("</untrusted>")).toBe(true);
+		const path = /Full output: (\S+)/.exec(shown!.text)![1]!;
+		const read = outputReadExtension(outputsDir).tools![0] as unknown as Executable;
+		for (let offset = 0; offset < full.length; offset += 4_000) {
+			const result = await read.execute({ path, offset, limit: 4_000 }, run(1), {});
+			const [part] = await gate(result);
+			expect(part!.text).toMatch(/\[(showing|end:|nothing)[^\]]*\]\n<\/untrusted>$/);
+		}
 	});
 });

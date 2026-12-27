@@ -244,9 +244,9 @@ describe("what the model reads of Jeffi's own code", () => {
 
 		const full = await ask(a, faux, chat, ADMIN.userId, [search, ["applet_read", { id: 1 }], ["applet_runs", { id: 1 }], readGuide(), ["mcp__test__echo", { text: NAMED }]]);
 		const [, state, runs, runbook, echo] = full.results.map((r) => r.text);
-		// The same answer: the code as written, the store's keys redacted.
+		// The same answer: the code as written, a secret in a store entry's name redacted.
 		expect(state).toContain(NAMED);
-		expect(state!.slice(state!.indexOf("applet-store-keys"))).toContain('"key":[REDACTED]');
+		expect(state!.slice(state!.indexOf("applet-store-keys"))).toContain('"name":"password=[REDACTED]"');
 		for (const other of [runs, runbook, echo]) {
 			expect(other).toContain("key: [REDACTED]");
 			expect(other).not.toContain('key: "turn_off"');

@@ -5,7 +5,7 @@
  * value is only ever an argument on its way into a frame: it is never kept, dispatched or put into a text.
  */
 
-import type { AppletDetail, AppletRunPage, AppletRunSummary, AppletRunView, AppletSecretView, ClientFrame, Json, ModelPick, ServerFrame, ThinkingLevelName } from "@jeffi/shared/protocol";
+import type { AppletDetail, AppletRunPage, AppletRunSummary, AppletRunView, AppletSecretView, ClientFrame, Json, ModelPick, RemovedApplet, ServerFrame, ThinkingLevelName } from "@jeffi/shared/protocol";
 import type { AckResult, Client } from "./client.ts";
 import { type AppletPage, type AppletsAction, isAdminDetail, lastEndedRunOf, pageAbove } from "./applets-state.ts";
 import type { Store } from "./store.ts";
@@ -27,6 +27,7 @@ export class AppletsRpc {
 	#detailApplied = 0;
 	#runsApplied = 0;
 	#secretsApplied = 0;
+	#removedApplied = 0;
 	/** How many cards and sheets show each applet, and the newest answer about it. */
 	readonly #watchers = new Map<number, number>();
 	readonly #watchApplied = new Map<number, number>();
@@ -50,6 +51,7 @@ export class AppletsRpc {
 		for (const id of this.#watchers.keys()) void this.#readWatched(id);
 		// Only where they were asked for once: they are an admin's.
 		if (this.#store.get().applets.secrets) void this.readSecrets();
+		if (this.#store.get().applets.removed) void this.readRemoved();
 	}
 
 	/**
@@ -160,6 +162,25 @@ export class AppletsRpc {
 		const page = this.#store.get().applets.page;
 		if (r?.ok && page && page.kind !== "list" && page.id === id) this.show({ kind: "list" });
 		return r;
+	}
+
+	async readRemoved(): Promise<void> {
+		const seq = ++this.#seq;
+		const r = await this.#client.request({ type: "applet_removed_list" });
+		if (seq < this.#removedApplied) return;
+		this.#removedApplied = seq;
+		if (r.ok) this.#dispatch({ type: "removed", list: r.data as unknown as RemovedApplet[] });
+		else this.#dispatch({ type: "removed_failed", error: r.error });
+	}
+
+	/** Bring a removed applet back; the answer names its new slug if it has one. */
+	undelete(id: number): Promise<AckResult | undefined> {
+		return this.#act(id, { type: "applet_undelete", id }, quiet, { type: "removed_gone", id });
+	}
+
+	/** Delete a removed applet for good. */
+	purge(id: number): Promise<AckResult | undefined> {
+		return this.#act(id, { type: "applet_purge", id }, quiet, { type: "removed_gone", id });
 	}
 
 	async pin(id: number, version: number, pinned: boolean): Promise<void> {

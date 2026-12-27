@@ -80,6 +80,9 @@ async function openApplet(page: Page): Promise<void> {
 
 const toChat = (page: Page) => page.getByRole("button", { name: /Main/ }).first().click();
 
+const appletCard = (page: Page) => page.locator(".applet-card", { hasText: "Site probe" });
+const removed = (page: Page) => page.locator(".applet-removed li", { hasText: "Site probe" });
+
 test("a draft from the chat is reviewed, approved and started, updated, and run with its calls on show", async ({ app, daemon, browser }) => {
 	test.setTimeout(180_000);
 
@@ -187,6 +190,28 @@ test("a draft from the chat is reviewed, approved and started, updated, and run 
 	await context.close();
 });
 
+test("a message sent while the chat is still opening does not lose the bottom", async ({ app, daemon }) => {
+	test.setTimeout(180_000);
+	// Draft cards get their contents after the chat opens, and the list then corrects its own position.
+	for (const [version, mark] of [[1, "first-mark"], [2, "second-mark"]] as const) {
+		await saveDraft(app, version, draft(mark, version === 1 ? undefined : 1));
+		await review(app);
+		await approveButton(app).click();
+		await expect(sheet(app)).toHaveCount(0);
+	}
+	await saveDraft(app, 3, draft("third-mark", 1));
+
+	// Only a slow machine sends while rows are still being measured.
+	for (const [rate, times] of [[4, 2], [6, 3]] as const) {
+		const other = await app.context().newPage();
+		await (await app.context().newCDPSession(other)).send("Emulation.setCPUThrottlingRate", { rate });
+		await other.goto(daemon.url);
+		await saveDraft(other, 3, draft(`slow-mark-${rate}`, 1), times);
+		await expect(other.locator(".jump-pill")).toHaveCount(0);
+		await other.close();
+	}
+});
+
 test("a key on the review sheet does not answer the approval card waiting behind it", async ({ app }) => {
 	await saveDraft(app, 1, draft("behind-mark"));
 	const tag = uniq();
@@ -226,4 +251,68 @@ test("a key on an applet page does not answer the approval card hidden behind it
 	await app.keyboard.press("1");
 	await expect(app.locator(".approval-active")).toHaveCount(0);
 	await expect.poll(() => onRig("rig-prod", `test -f /tmp/e2e-${tag} && echo yes`)).toContain("yes");
+});
+
+test("a deleted applet waits under Recently removed and comes back off", async ({ app }) => {
+	await saveDraft(app, 1, draft("kept-mark"));
+	await review(app);
+	await approveButton(app).click();
+	await expect(sheet(app)).toHaveCount(0);
+	await openApplet(app);
+	await header(app).getByRole("button", { name: "Start", exact: true }).click();
+	await expect(header(app).locator(".applet-state")).toContainText("On");
+
+	await app.locator(".applet-tab", { hasText: "Settings" }).click();
+	await app.getByRole("button", { name: "Delete applet" }).click();
+	await app.getByRole("dialog", { name: "Delete Site probe?" }).getByRole("button", { name: "Delete applet" }).click();
+	await expect(removed(app)).toContainText("Deleted by owner");
+	await expect(appletCard(app)).toHaveCount(0);
+
+	await removed(app).getByRole("button", { name: "Restore" }).click();
+	await expect(appletCard(app).locator(".applet-c-status")).toHaveText("Stopped");
+	await expect(removed(app)).toHaveCount(0);
+	await appletCard(app).click();
+	await expect(header(app).getByRole("button", { name: "Start", exact: true })).toBeVisible();
+});
+
+test("a rejected draft comes back from Recently removed and still needs approval", async ({ app }) => {
+	await saveDraft(app, 1, draft("rejected-mark"));
+	await cards(app).getByTestId("draft-reject").click();
+	await app.getByRole("button", { name: "Yes, reject" }).click();
+	await app.getByTestId("sidebar-applets").click();
+	await expect(removed(app)).toContainText("Rejected by owner");
+	await expect(appletCard(app)).toHaveCount(0);
+
+	await removed(app).getByRole("button", { name: "Restore" }).click();
+	await expect(appletCard(app).locator(".applet-c-status")).toHaveText("Not started");
+	await expect(removed(app)).toHaveCount(0);
+	await toChat(app);
+	await expect(cards(app)).toContainText("needs approval");
+	await review(app);
+	await expect(approveButton(app)).toBeVisible();
+});
+
+test("Delete now asks first, then removes an applet for good", async ({ app }) => {
+	await saveDraft(app, 1, draft("purged-mark"));
+	await cards(app).getByTestId("draft-reject").click();
+	await app.getByRole("button", { name: "Yes, reject" }).click();
+	await app.getByTestId("sidebar-applets").click();
+	const question = app.getByRole("dialog", { name: "Delete Site probe now?" });
+
+	await removed(app).getByRole("button", { name: "Delete now" }).click();
+	await expect(question).toContainText("You cannot undo this.");
+	await question.getByRole("button", { name: "Cancel" }).click();
+	await expect(question).toHaveCount(0);
+	// Still there on the server, not only on this page.
+	await app.reload();
+	await app.getByTestId("sidebar-applets").click();
+	await removed(app).getByRole("button", { name: "Delete now" }).click();
+	await question.getByRole("button", { name: "Delete now" }).click();
+	await expect(question).toHaveCount(0);
+	await expect(removed(app)).toHaveCount(0);
+
+	await app.reload();
+	await app.getByTestId("sidebar-applets").click();
+	await expect(app.locator(".applet-pane")).toContainText("No applets yet");
+	await expect(app.locator(".applet-removed")).toHaveCount(0);
 });

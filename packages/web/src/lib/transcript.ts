@@ -50,6 +50,8 @@ export function isBatchableApproval(a: ApprovalRequest): boolean {
 
 /** What one standing approval would cover: a browser origin, an MCP server, a host, or the tool itself. */
 export function approvalScopeKey(a: ApprovalRequest): string {
+	// Each runbook is read on its own card: no batch folds it away or approves it with another.
+	if (a.tool === "runbook_save") return `call:${a.id}`;
 	if (a.browser?.origin) return `browser:${a.browser.origin}`;
 	const server = /^mcp__(.+?)__/.exec(a.tool)?.[1];
 	if (server) return `mcp:${server}`;

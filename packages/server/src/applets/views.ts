@@ -46,6 +46,7 @@ export function summaryOf(deps: ViewDeps, applet: Applet, versions = deps.applet
 		on: applet.on,
 		...(applet.activeVersion === undefined ? {} : { activeVersion: applet.activeVersion }),
 		...(draft === undefined ? {} : { draftVersion: draft.version }),
+		...(applet.draftRejectedAt === undefined ? {} : { draftRejectedAt: applet.draftRejectedAt }),
 		...(next === undefined ? {} : { nextVersion: next.version }),
 		personal: current.forPerson !== undefined,
 		ai: usesAi(current),

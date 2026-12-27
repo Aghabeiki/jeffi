@@ -324,6 +324,8 @@ export class ApprovalRegistry {
 			summary: this.#guard.redact(stored.summary),
 			...(stored.formatted === undefined ? {} : { formatted: stored.formatted }),
 			...(stored.home === undefined ? {} : { home: stored.home.line === undefined ? stored.home : { ...stored.home, line: this.#guard.redact(stored.home.line) } }),
+			...(stored.changes === undefined ? {} : { changes: stored.changes }),
+			...(stored.changesCut === undefined ? {} : { changesCut: stored.changesCut }),
 			arguments: stored.arguments,
 			verdict: stored.verdict,
 			createdAt: stored.createdAt,

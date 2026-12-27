@@ -1,5 +1,5 @@
-/** The questions before something is lost: stopping with follow-ups due, clearing the store, and deleting. */
-import type { AppletDetail } from "@jeffi/shared/protocol";
+/** The questions before something is lost or removed: stopping with follow-ups due, clearing the store, and deleting. */
+import type { AppletDetail, RemovedApplet } from "@jeffi/shared/protocol";
 import { useState } from "react";
 import { useController, useServerNow } from "../../hooks.ts";
 import { Dialog } from "../Overlays.tsx";
@@ -74,26 +74,41 @@ export function DeleteDialog({ detail, busy, onClose }: { detail: AppletDetail; 
 		const r = await ctl.applets.remove(detail.id);
 		if (r && !r.ok) setError(r.error);
 	};
-	const rows: [string, number | undefined][] = [
-		["Versions", detail.versions.length],
-		["Runs and logs", undefined],
-		// Home Assistant has entities only for an applet that was started.
+	// Home Assistant has entities only for an applet that was started.
+	const rows: [string, number][] = [
+		["Follow-ups", detail.followUps.length],
 		["Home Assistant entities", detail.activeVersion === undefined ? 0 : detail.entities.length],
 	];
 	return (
 		<Dialog title={`Delete ${detail.name}?`} onClose={onClose}>
-			<p>You cannot undo this.</p>
-			<h3 className="side-h applet-label">This removes</h3>
+			<p>The applet and the data people stored in it stay for 30 days, under Recently removed. “Delete now” there removes them at once.</p>
+			<h3 className="side-h applet-label">This goes at once</h3>
 			<ul className="applet-facts-list">
 				{rows.map(([label, count]) => (
 					<li key={label}>
 						<span>{label}</span>
-						{count !== undefined && <span className="dim">{count}</span>}
+						<span className="dim">{count}</span>
 					</li>
 				))}
 			</ul>
 			<p className="dim">Secrets stay, because other applets can use them.</p>
 			<DialogActions error={error} onClose={onClose} busy={busy} label="Delete applet" onConfirm={() => void remove()} />
+		</Dialog>
+	);
+}
+
+export function PurgeDialog({ applet, busy, onClose }: { applet: RemovedApplet; busy: boolean; onClose: () => void }) {
+	const ctl = useController();
+	const [error, setError] = useState<string>();
+	const purge = async () => {
+		const r = await ctl.applets.purge(applet.id);
+		if (r?.ok) onClose();
+		else if (r) setError(r.error);
+	};
+	return (
+		<Dialog title={`Delete ${applet.name} now?`} onClose={onClose}>
+			<p>This removes its code, its runs and the data people stored in it. You cannot undo this.</p>
+			<DialogActions error={error} onClose={onClose} busy={busy} label="Delete now" onConfirm={() => void purge()} />
 		</Dialog>
 	);
 }

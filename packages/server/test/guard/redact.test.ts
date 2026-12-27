@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
-import { REDACTED, redactJson, redactText } from "../../src/guard/redact.ts";
+import { REDACTED, redactJson, redactKeyShapes, redactText, work } from "../../src/guard/redact.ts";
 
 const redact = (text: string) => ({ text: redactText(text), redacted: redactText(text) !== text });
 
@@ -160,4 +160,183 @@ it("keeps everyday words that look like those names", () => {
     "option keyboard 'us'", "\toption encryption 'psk2'", "the option key is optional", "requirepass is not set", "requirepass\n\n",
   ].join("\n");
   assert.equal(redactText(text), text);
+});
+
+it("shows a plain number of tokens, as JSON and as text", () => {
+  for (const name of ["aiTokensToday", "dailyAiTokens", "totalAiTokens", "tokensUsed", "tokens", "daily_ai_tokens"]) {
+    assert.deepEqual(redactJson({ [name]: 200000 }), { [name]: 200000 });
+    for (const text of [`"${name}":200000`, `{"${name}":200000,"a":1}`, `{"${name}": 0}`, `${name}=12`, `${name}: 12; next`, `echo "${name}=12"`, `[${name}=12]`]) {
+      assert.equal(redactText(text), text);
+    }
+  }
+  assert.deepEqual(redactJson([{ op: "replace", path: "/dailyAiTokens", value: 5 }]), [{ op: "replace", path: "/dailyAiTokens", value: 5 }]);
+});
+
+it("keeps hiding what only looks like a number of tokens", () => {
+  for (const name of ["recovery_tokens", "backupTokens", "otp_tokens", "apiTokens", "APITokens", "auth_tokens", "authorization_tokens", "oauth_tokens", "accessTokens", "refresh_tokens", "bearer_tokens", "session_tokens", "secret_tokens", "reset_tokens", "login_tokens", "device_tokens", "secretsTokens", "password_tokens", "cookie_tokens", "token", "aiToken"]) {
+    assert.deepEqual(redactJson({ [name]: 83920174 }), { [name]: REDACTED });
+    assert.equal(redactText(`${name}: 83920174`), `${name}: ${REDACTED}`);
+    assert.equal(redactText(`{"${name}":83920174}`), `{"${name}":${REDACTED}}`);
+  }
+  for (const value of ['"abc"', '"200000"', "123456789:AAHxyz", "12abc", "1234-5678", "abc", "token 12345", "[12,34]", '12"x']) {
+    assert.ok(redactText(`tokens: ${value}`).includes(REDACTED), value);
+  }
+  assert.deepEqual(redactJson({ tokens: "200000", tokensUsed: "12" }), { tokens: REDACTED, tokensUsed: REDACTED });
+  assert.deepEqual(redactJson([{ op: "replace", path: "/apiTokens", value: 5 }, { op: "add", path: "/tokens", value: "abc" }]), [{ op: "replace", path: "/apiTokens", value: REDACTED }, { op: "add", path: "/tokens", value: REDACTED }]);
+});
+
+it("hides the strings and numbers of a list under a credential name, in lists inside it too", () => {
+  assert.deepEqual(redactJson({ secrets: ["a", 7, ["b", [8]], true, null], cookies: ["c"] }), { secrets: [REDACTED, REDACTED, [REDACTED, [REDACTED]], true, null], cookies: [REDACTED] });
+  // An object in such a list keeps its own names' say.
+  assert.deepEqual(redactJson({ secrets: ["a", { name: "kept", token: "t" }] }), { secrets: [REDACTED, { name: "kept", token: REDACTED }] });
+  assert.deepEqual(redactJson({ tokens: [1, 2], apiTokens: [3], names: ["kept"] }), { tokens: [1, 2], apiTokens: [REDACTED], names: ["kept"] });
+});
+
+it("hides a bracketed list over several lines as text", () => {
+  for (const list of [["zq1", "zq2"], ["zq1", ["zq2"]], ["zq]1", "zq2"], [1234567, "zq2"], ["zq1", { a: "zq2" }]]) {
+    const text = redactText(JSON.stringify({ secrets: list, after: "kept" }, null, 2));
+    assert.ok(!/zq|1234567/.test(text), text);
+    assert.ok(text.includes(`"secrets": ${REDACTED},`) && text.includes('"after": "kept"'), text);
+  }
+  assert.equal(redactText("secrets: [zq1,\n  zq2]\nafter: kept"), `secrets: ${REDACTED}\nafter: kept`);
+  assert.equal(redactText('auth: ["a]zq", "b"] done'), `auth: ${REDACTED} done`);
+});
+
+it("leaves a list of objects to their own names, and a list of token counts as it is", () => {
+  const objects = JSON.stringify({ secrets: [{ name: "kept", other: ["also kept"] }] }, null, 2);
+  assert.equal(redactText(objects), objects);
+  const counts = JSON.stringify({ tokens: [12, 34.5, [6]], after: 1 }, null, 2);
+  assert.equal(redactText(counts), counts);
+  assert.ok(redactText(JSON.stringify({ apiTokens: [83920174] }, null, 2)).includes(REDACTED));
+});
+
+it("ends a list that is not closed before what is not indented under it", () => {
+  const cases: [string, string][] = [
+    ['secrets: [\n  "zq1",\n  "zq2"\nafter: kept', `secrets: ${REDACTED}\nafter: kept`],
+    ["secrets: [ # it's long\n  zq1\n", `secrets: ${REDACTED}\n`],
+    ['  secrets: [\n    "zq1",\n\n    kept', `  secrets: ${REDACTED}\n\n    kept`],
+    ['{"cookies": ["sid=zq1", "theme=zq2\nstarted worker 7\n  eth0 up\n[ok] done', `{"cookies": ${REDACTED}\nstarted worker 7\n  eth0 up\n[ok] done`],
+    ['-  "api_keys": [\n+    "zq1",\n@@ -40,3 +40,3 @@\n+  "port": 80,', `-  "api_keys": ${REDACTED}\n@@ -40,3 +40,3 @@\n+  "port": 80,`],
+    ['secrets: [\n  ["zq1",\n    zq2\n  zq3\nkept', `secrets: ${REDACTED}\nkept`],
+    // Closed, so the lines under it do not end it.
+    ['secrets: [\nzq1,\n\n"zq2"\n] kept', `secrets: ${REDACTED} kept`],
+  ];
+  for (const [text, shown] of cases) assert.equal(redactText(text), shown, text);
+});
+
+it("reads a value of its own for a name that stands in the value before it", () => {
+  for (const before of ["Wifi passwords:", "Wifi password:", "see credentials:", "the api_keys:", "psks:"]) {
+    for (const name of ["api_key", "password"]) {
+      const shown = redactText(JSON.stringify({ title: before, [name]: "hunter2xyz", list: ["kept"] }, null, 2));
+      assert.ok(!shown.includes("hunter2xyz"), shown);
+      assert.ok(shown.includes("kept"), shown);
+    }
+  }
+  assert.ok(!redactText("credentials: password: hunter2xyz").includes("hunter2xyz"));
+  // A pair whose open quote runs into the next assignment.
+  assert.ok(!redactText('name: passwords\nvalue: "open,\nexport session="zq1 zq2" ok').includes("zq"));
+  assert.ok(!redactText('login password="hunter-secret":22').includes("hunter"));
+});
+
+it("reads hostile texts no more than a few times their length", () => {
+  const shapes = ['{"note": "key=[x"},\n', ':"key=[x"', "key: [", "key: [\n", "secrets: [{\n", '"cmd": "token=[a",\n', "eyJaaaaaaaa-", "<password><![CDATA[", "password: [a, ", "secrets: [\n  x,\n"];
+  for (const shape of shapes) {
+    const text = shape.repeat(Math.ceil(20_000 / shape.length));
+    work.scanned = 0;
+    redactText(text);
+    assert.ok(work.scanned <= 6 * text.length, `${shape}: ${work.scanned} of ${text.length}`);
+  }
+  // The scans that replaced a pattern that looked again from every start.
+  work.scanned = 0;
+  redactText("eyJaaaaaaaa-".repeat(100));
+  assert.ok(work.scanned > 0);
+  work.scanned = 0;
+  assert.equal(redactText(`<password><![CDATA[<password><![CDATA[zq1]]></password> eyJzdWIxMjM0.eyJzdWIxMjM0.abcdefgh12`), `<password>${REDACTED}</password> ${REDACTED}`);
+  assert.ok(work.scanned > 0);
+});
+
+it("reads no list where no `]` is left on the line and none goes on", () => {
+  // The cut quote ends any scan that runs on, before it could record the list after it.
+  const text = `${'{"note": "key=[a"}\n'.repeat(50)}x, "cut\n{"credentials": [1, 2]}`;
+  assert.ok(redactText(text).endsWith('{"credentials": [1, 2]}'));
+});
+
+it("hides more when the work for lists is spent, never less", () => {
+  const spent = `secrets: [zq1,\n${'"token=[a",\n'.repeat(50)}`;
+  const shown = redactText(`${spent}tokens: [zq2]\ntokens: [7,\n 8]\n`);
+  assert.ok(!shown.includes("zq") && !shown.includes("8]"), shown);
+});
+
+it("ends a one-line value in brackets at its first `]`, inner `[` and all", () => {
+  assert.equal(redactText("--token [a[b[c]] next"), `--token ${REDACTED}] next`);
+  assert.equal(redactText("key: [zq [ [ [ [ zq] next"), `key: ${REDACTED} next`);
+});
+
+it("keeps the server's own code readable where a list stands under such a name", () => {
+  const code = 'const secrets = [\n  "weather_key",\n];';
+  assert.equal(redactKeyShapes(code), code);
+});
+
+it("reads both numbers of a credential name alike", () => {
+  for (const name of ["passwords", "passwds", "passphrases", "apiKeys", "api_keys", "private_keys", "PresharedKeys", "ssh_keys", "db_pwds", "credentials", "db_credential", "aws_credentials", "googleCredentials"]) {
+    assert.deepEqual(redactJson({ [name]: ["zq1", ["zq2"]] }), { [name]: [REDACTED, [REDACTED]] }, name);
+    assert.deepEqual(redactJson({ [name]: "zq1" }), { [name]: REDACTED }, name);
+    for (const text of [`${name}: zq1`, `{"${name}":["zq1"]}`, JSON.stringify({ [name]: ["zq1", "zq2"] }, null, 2)]) {
+      assert.ok(!redactText(text).includes("zq"), text);
+    }
+  }
+  // An object under `credentials` is left to its own names, and what is not a text is shown.
+  for (const item of [{ credentials: { username: "kept", note: ["kept"] } }, { credentials: [{ user: "kept" }] }, { name: "credentials", value: { user: "kept" } }, { credentials: true, credential: 2 }]) {
+    assert.deepEqual(redactJson(item), item);
+    const text = JSON.stringify(item, null, 2);
+    assert.equal(redactText(text), text);
+  }
+  for (const text of ['{"credentials":[{"user":"kept"}]}', "credentials: []"]) assert.equal(redactText(text), text);
+  assert.deepEqual(redactJson({ credentials: { password: "zq1" } }), { credentials: { password: REDACTED } });
+  assert.deepEqual(redactJson([{ op: "add", path: "/credentials", value: ["zq1"] }, { op: "add", path: "/credentials/-", value: "zq2" }, { op: "add", path: "/credentials/user", value: "kept" }]),
+    [{ op: "add", path: "/credentials", value: REDACTED }, { op: "add", path: "/credentials/-", value: REDACTED }, { op: "add", path: "/credentials/user", value: "kept" }]);
+});
+
+it("keeps the vault item a host call names as its `credential`", () => {
+  const call = { host: "ops@10.0.0.5:22", command: "uptime", credential: "web-1 login" };
+  assert.deepEqual(redactJson(call), call);
+  for (const text of [JSON.stringify(call), JSON.stringify(call, null, 2), "Which credential: Jeffi tries its own key"]) assert.equal(redactText(text), text);
+});
+
+it("keeps `keys` alone and ordinary Home Assistant items readable", () => {
+  const item = {
+    keys: ["a", "b"], key_count: 2, passes: 3, credentials_path: "/config/c.json", credential_type: "none",
+    views: [{ title: "Keys", cards: [{ type: "entities", entities: ["lock.front_door_keys", "sensor.passwords_changed"], keys: "1-4" }] }],
+    automation: { alias: "Lost keys", trigger: [{ platform: "state", entity_id: "binary_sensor.keys" }] },
+  };
+  assert.deepEqual(redactJson(item), item);
+  const text = JSON.stringify(item, null, 2);
+  assert.equal(redactText(text), text);
+});
+
+it("keeps applet code and settings readable with those names", () => {
+  const code = 'const credentials = ["weather_key"];\nconst apiKeys = { passwords: inputs.passwords };';
+  assert.equal(redactKeyShapes(code), code);
+});
+
+it("counts tokens only for a name made of words that go with counts", () => {
+  for (const name of ["read_tokens", "writeTokens", "request_tokens"]) {
+    assert.deepEqual(redactJson({ [name]: 83920174 }), { [name]: REDACTED }, name);
+    assert.equal(redactText(`${name}=83920174`), `${name}=${REDACTED}`);
+  }
+  assert.equal(redactText("TOKENS=12345678"), "TOKENS=12345678");
+  for (const name of ["cacheReadTokens", "cache_write_tokens", "cached_read_tokens", "tokens", "maxCachedTokens", "cache_read_tokens", "reasoningTokens", "daily_ai_tokens", "estimated_tokens_per_run", "tokensLeft"]) {
+    assert.deepEqual(redactJson({ [name]: 83920174 }), { [name]: 83920174 }, name);
+  }
+  for (const name of ["totp_tokens", "mfa_tokens", "verification_tokens", "pairing_tokens", "csrf_tokens", "sms_tokens", "invite_tokens"]) {
+    assert.deepEqual(redactJson({ [name]: 83920174 }), { [name]: REDACTED }, name);
+    assert.equal(redactText(`${name}=83920174`), `${name}=${REDACTED}`);
+  }
+});
+
+it("hides what an edit writes at a path ending in /value, unless it is a number, a boolean or null", () => {
+  const edit = (value: unknown) => (redactJson({ edits: [{ op: "replace", path: "/env/0/value", value }] }) as { edits: { value: unknown }[] }).edits[0]!.value;
+  for (const value of ["zq", ["zq"], { current: "zq" }]) assert.equal(edit(value), REDACTED);
+  for (const value of [7, false, null]) assert.equal(edit(value), value);
+  assert.deepEqual(redactJson({ op: "add", path: "/env/0/Value", value: "zq" }), { op: "add", path: "/env/0/Value", value: REDACTED });
 });

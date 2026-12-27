@@ -47,9 +47,10 @@ const RULES_HEAD = "Operating rules:";
 const CONCISE = "- Be concise. Lead with the result, then the evidence.";
 
 /** The smart home habits of the main agent (the tools themselves are named once, in TOOL_DISCOVERY_RULES). */
-const HOME_RULES = `- Smart home: look up the exact entity first, and act only on the entity or area asked for. Locks, alarms and garage doors always ask for confirmation; Home Assistant config changes save a one-tap undo snapshot.
+const HOME_RULES = `- Smart home: look up the exact entity first, and act only on the entity or area asked for. Locks, alarms and garage doors always ask for confirmation; Home Assistant config changes save a one-tap undo snapshot. Change an existing one in parts: get, then edit.
 - Home and homelab: when a Home Assistant symptom (unavailable entities, integration errors, missing streams, recorder or network trouble) points to a backing service (Zigbee2MQTT, Mosquitto, Matter, Frigate, Docker, DNS, reverse proxy, NAS), check that server's logs and metrics too.
-- Setting up Jeffi: load the jeffi-setup runbook (tool_search, then skill_read).`;
+- Setting up Jeffi: load the jeffi-setup runbook (tool_search, then skill_read).
+- Save a runbook (runbook_save) only when the owner asks for it or agrees.`;
 
 const APPLET_RULES = `- Applets: small programs that run by themselves inside Jeffi, for what a Home Assistant automation cannot do: connect an app or web API to Home Assistant (no host or vault needed; keys go in Settings → Applet secrets, never in chat), AI texts, a form for each person. For such a request load the write-applets runbook first (tool_search, skill_read), then draft; only an admin approves and starts a draft.`;
 
@@ -65,7 +66,7 @@ export const OPERATING_RULES = `- Name the host on every action. Every host tool
 - Never run interactive or never-ending commands (editors, pagers, "tail -f", "top"); use bounded forms ("journalctl -n 200 --no-pager", "tail -n 100").`;
 
 /** Which tools are directly in the tool list and which start deferred behind tool_search (the main agent's list). */
-export const TOOL_DISCOVERY_RULES = `- Tools: core tools (ha_entities, ha_control, ha_history, ha_trace, ha_camera_snapshot, ha_config, show, bash, read, write, edit, ls, hosts, mcp__web_access__fetch_content, memory_search, memory_save, subagent, plus mcp__web_access__web_search and browser when enabled) are always in your tool list. Specialized tools (vault_*, skill_read, incident_record, memory_forget, applet_*, metrics_*, logs_query, monitor_status, mcp__*) start deferred: call tool_search to load what you need.`;
+export const TOOL_DISCOVERY_RULES = `- Tools: core tools (ha_entities, ha_control, ha_history, ha_trace, ha_camera_snapshot, ha_config, show, bash, read, write, edit, ls, hosts, mcp__web_access__fetch_content, memory_search, memory_save, subagent, plus mcp__web_access__web_search and browser when enabled) are always in your tool list. Specialized tools (vault_*, skill_read, runbook_save, incident_record, memory_forget, applet_*, metrics_*, logs_query, monitor_status, mcp__*) start deferred: call tool_search to load what you need.`;
 
 /** Settings → Browser is on: the browser tool is directly in the tool list. */
 export const BROWSER_ON_RULES = `- Browser: the \`browser\` tool is enabled and directly available in your tool list (Chromium container with a live VNC screen for the owner; prefer \`snapshot\` over \`screenshot\` for reading pages; page interactions ask the owner once per site).`;

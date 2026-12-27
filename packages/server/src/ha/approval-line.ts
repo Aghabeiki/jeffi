@@ -4,11 +4,13 @@
  * else than, what runs: a call with any part that is not understood gets no line, and data the line does not spell out
  * is announced ("with more settings: …", "new contents below").
  */
-import type { GuardVerdict, HomeApproval, Json } from "@jeffi/shared/protocol";
+import type { ActorView, GuardVerdict, HomeApproval, Json } from "@jeffi/shared/protocol";
 import { haCallClass } from "../guard/actor.ts";
+import type { ToolCard } from "../approvals/gate.ts";
 import type { RunRef } from "../harness/docs.ts";
 import type { HaClient } from "./client.ts";
-import { resolveConfigTarget } from "./config-tool.ts";
+import { type ConfigArgs, configItem, configKind, previewConfigChange } from "./config-tool.ts";
+import { personOf, refuseEntity } from "./scope.ts";
 import { type ConfigKind, parseControl } from "./tool-support.ts";
 import { isObject } from "./undo.ts";
 import type { HaSnapshot } from "./types.ts";
@@ -87,9 +89,6 @@ const PLURALS: Record<string, string> = {
 };
 /** Named as what they are, always quoted: `the scene “Movie”`. */
 const KINDS: ReadonlySet<string> = new Set(["scene", "script", "automation"]);
-/** The registry platform of what Home Assistant's own integration owns, the only items `ha_config` can change. */
-const OWN_PLATFORM: Record<ConfigKind, string> = { automation: "automation", script: "script", scene: "homeassistant" };
-
 /** One line without control or invisible formatting characters. */
 const flat = (text: string): string => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, " ").trim();
 const quoted = (text: string): string => `“${text.replace(/["“”]/g, "'")}”`;
@@ -261,23 +260,14 @@ function controlLine(call: HomeCall, ha: Home, snapshot: HaSnapshot, names: Name
 	return `${service.verb} ${named.what}, which includes ${named.includes.join(", ")}${rest}`;
 }
 
-/**
- * The name of the automation, script or scene a config id stands for; `new` when Home Assistant shows none by it;
- * undefined when unclear, or when another integration owns it (a Hue scene: writing its id would create a second one).
- */
-function configItem(ha: Home, snapshot: HaSnapshot, kind: ConfigKind, target: string, names: Namer): { name: string } | { new: string } | undefined {
-	const { entityId, configId } = resolveConfigTarget(ha as HaClient, kind, target);
-	const claimants = new Set([
-		...snapshot.states.filter((s) => s.entity_id.startsWith(`${kind}.`) && String(s.attributes.id ?? "") === configId).map((s) => s.entity_id),
-		...snapshot.entities.filter((e) => e.entity_id.startsWith(`${kind}.`) && e.unique_id === configId).map((e) => e.entity_id),
-	]);
-	if (claimants.size === 1 && claimants.has(entityId)) {
-		const own = snapshot.entities.find((e) => e.entity_id === entityId)?.platform === OWN_PLATFORM[kind];
-		return own ? { name: names.entity(entityId, true) } : undefined;
-	}
-	const taken = snapshot.states.some((s) => s.entity_id === entityId) || snapshot.entities.some((e) => e.entity_id === entityId);
-	return claimants.size === 0 && !taken ? { new: configId } : undefined;
+/** The name of the automation, script or scene a config id stands for; `new` when Home Assistant shows none by it; undefined when unclear. */
+function itemName(ha: Home, kind: ConfigKind, target: string, names: Namer): { name: string } | { new: string } | undefined {
+	const item = configItem(ha, kind, target);
+	if (item.is === "own") return { name: names.entity(item.entityId, true) };
+	return item.is === "new" ? { new: item.configId } : undefined;
 }
+
+const dashboardName = (target: string): string | undefined => (/^[A-Za-z0-9_-]{1,64}$/.test(target) ? (target === "default" ? "default dashboard" : `dashboard ${quoted(target)}`) : undefined);
 
 function registryLine(args: Record<string, unknown>, ha: Home, snapshot: HaSnapshot, id: string, names: Namer): string | undefined {
 	const entry = snapshot.entities.find((e) => e.entity_id === id);
@@ -306,19 +296,51 @@ function configLine(call: HomeCall, ha: Home, snapshot: HaSnapshot, names: Namer
 	const target = args.target_id.trim();
 	const only = (...keys: string[]) => Object.keys(args).every((k) => k === "action" || k === "target_id" || keys.includes(k));
 	if (action === "entity_update") return only("entity_patch") ? registryLine(args, ha, snapshot, target.toLowerCase(), names) : undefined;
+	const board = dashboardName(target);
 	if (action === "dashboard_set") {
-		if (!only("config") || !isObject(args.config as Json) || !/^[A-Za-z0-9_-]{1,40}$/.test(target)) return undefined;
-		return `Replace the ${target === "default" ? "default dashboard" : `dashboard ${quoted(target)}`} (new contents below)`;
+		return only("config", "revision", "seen") && isObject(args.config as Json) && board !== undefined ? `Replace the ${board} (new contents below)` : undefined;
+	}
+	if (action === "dashboard_create") {
+		return only("title", "icon") && typeof args.title === "string" && board !== undefined ? `Create the ${board} with the title ${names.word(args.title, true)}` : undefined;
+	}
+	if (action === "edit") {
+		if (!only("kind", "revision", "edits") || !Array.isArray(args.edits)) return undefined;
+		const kind = configKind(args as never, target);
+		if (kind === "entity") return undefined;
+		if (kind === "dashboard") return board === undefined ? undefined : `Change the ${board} (changes below)`;
+		const item = itemName(ha, kind, target, names);
+		return item !== undefined && "name" in item ? `Change the ${kind} ${item.name} (changes below)` : undefined;
 	}
 	const match = /^(automation|script|scene)_(set|delete)$/.exec(action);
 	if (match === null) return undefined;
 	const [, kind, verb] = match as unknown as [string, ConfigKind, "set" | "delete"];
 	if (args.kind !== undefined && args.kind !== kind) return undefined;
-	if (verb === "delete" ? !only("kind") : !only("kind", "config") || !isObject(args.config as Json)) return undefined;
-	const item = configItem(ha, snapshot, kind, target, names);
+	if (verb === "delete" ? !only("kind") : !only("kind", "config", "revision", "seen") || !isObject(args.config as Json)) return undefined;
+	const item = itemName(ha, kind, target, names);
 	if (item === undefined) return undefined;
 	if (verb === "delete") return "name" in item ? `Delete the ${kind} ${item.name}` : undefined;
 	return "name" in item ? `Change the ${kind} ${item.name} (new contents below)` : `Create or replace the ${kind} with id ${item.new} (contents below)`;
+}
+
+/**
+ * What the gate needs for the card of a call: its words and, for a change of an existing item, what changes; or the
+ * reason not to ask at all (the call would be refused when it ran). `account` gives the live account behind a user id.
+ */
+export async function homeCard(ha: HaClient, call: HomeCall, redact: (text: string) => string, account: (userId: number) => ActorView | undefined, key: string): Promise<ToolCard> {
+	const preview = call.tool === "ha_config" ? await configPreview(ha, call, redact, account, key) : {};
+	const home = describeHomeCall(ha, call, redact);
+	return { ...preview, ...(home === undefined ? {} : { home }) };
+}
+
+/** The change as the person of the run may see it; nothing for an account that is gone (the tool then says so). */
+async function configPreview(ha: HaClient, call: HomeCall, redact: (text: string) => string, account: (userId: number) => ActorView | undefined, key: string): Promise<ToolCard> {
+	let person;
+	try {
+		person = personOf(call.run, account);
+	} catch {
+		return {}; // No account, so nothing of the item is shown.
+	}
+	return previewConfigChange(ha, call.args as unknown as ConfigArgs, { actor: person.actor, redact, key, may: (entityId) => refuseEntity(person, ha, entityId) });
 }
 
 /** What the card of an `ha_control` or `ha_config` call says; undefined for other tools and when there is nothing to add. */

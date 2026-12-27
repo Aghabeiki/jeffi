@@ -5,7 +5,6 @@ import type { GeneralValues, BrowserValues } from "@jeffi/shared/protocol";
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Extension, Harness, Registry } from "@earendil-works/pi-durable";
-import { createToolSearchExtension } from "@earendil-works/pi-durable/tool-search";
 import { mcpNamespace } from "@earendil-works/pi-mcp";
 import type { AuthStore } from "../auth/store.ts";
 import { BROWSER_SECTION } from "../browser/config.ts";
@@ -15,6 +14,7 @@ import { mcpConfigDir } from "../mcp/child-env.ts";
 import { WEB_ACCESS_SERVER } from "../mcp/config.ts";
 import type { McpManager } from "../mcp/manager.ts";
 import { McpOAuth } from "../mcp/oauth.ts";
+import { type SearchServers, toolSearchExtension } from "../mcp/tool-search.ts";
 import { MCP_SECRET_PREFIX, MCP_SECTION } from "../mcp/ui-store.ts";
 import { buildWebAccessSpec, SEARCH_SECTION, writeWebAccessConfig } from "../mcp/web-access.ts";
 import type { SecretMask } from "../vault/mask.ts";
@@ -66,9 +66,9 @@ export function openMcpOAuthRuntime(options: {
 }
 
 /** Install `tool_search` on `registry` whenever any registered tool is `deferred`, keeping `mcp.recheckDeferral()` in sync. */
-export function installToolSearchWatcher(registry: Registry, mcp: McpManager): () => void {
+export function installToolSearchWatcher(registry: Registry, mcp: McpManager, servers: SearchServers): () => void {
 	let syncing = false;
-	const ext = createToolSearchExtension();
+	const ext = toolSearchExtension(servers);
 	const sync = () => {
 		if (syncing) return;
 		syncing = true;

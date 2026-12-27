@@ -50,6 +50,7 @@ const PRELUDE = `(function (call, input) {
 	const tools = {
 		ha: { read: helper("ha.read"), call: helper("ha.call") },
 		http: (...args) => track(host("http", ...args).then((res) => ({ ...res, json: () => JSON.parse(res.body) }))),
+		time: { local: helper("time.local") },
 	};
 	const ai = { text: helper("ai.text"), json: helper("ai.json"), choose: helper("ai.choose") };
 	const store = { get: helper("store.get"), has: helper("store.has"), set: helper("store.set"), delete: helper("store.delete") };

@@ -174,7 +174,7 @@ export function SettingsTab({ detail, busy, onDelete }: { detail: AppletDetail; 
 				<span className="dim small">
 					Set by v{version.version}. {detail.ai ? "Only the model and the daily limit can be changed here." : limit ? "Only the daily limit can be changed here." : "To change it, ask the agent."}
 				</span>
-				<span className="setting-removes dim small">Removes versions, runs, store and entities.</span>
+				<span className="setting-removes dim small">Kept for 30 days under Recently removed.</span>
 				<button type="button" className="btn btn-danger" onClick={onDelete}>
 					Delete applet
 				</button>

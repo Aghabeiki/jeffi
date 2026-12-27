@@ -159,7 +159,7 @@ export function Transcript() {
 	/*
 	 * Stick-to-bottom follows the user's intent, not just the list's geometry:
 	 * it is released by a user gesture (wheel/touch/keys/scrollbar) or by the
-	 * list moving up, away from the bottom, however it was moved, and re-armed
+	 * list moving up, away from the bottom, at an unchanged height, and re-armed
 	 * when the list reaches the bottom again. A viewport that shrinks (banner,
 	 * phone keyboard) or a growing last row moves nothing up, so never releases it.
 	 */
@@ -184,11 +184,11 @@ export function Transcript() {
 	);
 
 	const scrollerEl = useRef<HTMLElement | null>(null);
-	const scrollMark = useRef(0);
+	const scrollMark = useRef({ top: 0, height: 0 });
 	const onScroll = (e: React.UIEvent) => {
 		const el = scrollerEl.current;
 		if (!el || e.target !== el) return; // a box inside a row scrolled
-		const next = followScroll(scrollMark.current, el.scrollTop, el.scrollHeight - el.clientHeight - el.scrollTop);
+		const next = followScroll(scrollMark.current, el.scrollTop, el.scrollHeight, el.scrollHeight - el.clientHeight - el.scrollTop);
 		scrollMark.current = next.mark;
 		if (next.away && stick.get()) setStick(false);
 	};
@@ -359,7 +359,7 @@ export function Transcript() {
 	}, [ctl]);
 	const setScroller = useCallback((el: HTMLElement | Window | null) => {
 		scrollerEl.current = el instanceof HTMLElement ? el : null;
-		scrollMark.current = 0; // a new list (another chat) has not moved yet
+		scrollMark.current = { top: 0, height: 0 }; // a new list (another chat) has not moved yet
 	}, []);
 	// The rewind dialog is the list's, not its row's: the list removes rows that scroll far away. It closes with its chat.
 	const [rewinding, setRewinding] = useState<UserItem | null>(null);

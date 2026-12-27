@@ -72,6 +72,68 @@
 	}
 }
 
+/* What a call changes: one list that scrolls inside, so the choices stay within reach. */
+.approval-changes {
+	margin: 6px 0;
+}
+.changes-list {
+	max-height: min(45vh, 24em);
+	overflow: auto;
+	overscroll-behavior: contain;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+@media (max-width: 759px) {
+	.changes-list {
+		max-height: 13em;
+	}
+}
+.changes-list > li + li:not(.changes-end) {
+	margin-top: 8px;
+}
+/* The mark whose coming into sight says that the end is reached. */
+.changes-end {
+	height: 1px;
+}
+.changes-more {
+	-webkit-mask-image: linear-gradient(to bottom, black calc(100% - 3em), transparent);
+	mask-image: linear-gradient(to bottom, black calc(100% - 3em), transparent);
+}
+.changes-length {
+	margin-top: 4px;
+}
+.changes-read {
+	visibility: hidden;
+}
+.change-where {
+	color: var(--text-dim);
+	font-size: 0.8125rem;
+	overflow-wrap: anywhere;
+}
+.change-lines {
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--bg-sunken);
+	overflow: hidden;
+}
+.change-lines .diff-line {
+	min-width: 0;
+}
+.change-lines .diff-text {
+	min-width: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.changes-cut {
+	margin-top: 4px;
+}
+.approval-call > summary {
+	cursor: pointer;
+	color: var(--text-dim);
+	font-size: 0.8125rem;
+}
+
 .approval-cmd {
 	margin: 10px 0 8px;
 	background: var(--bg-sunken);

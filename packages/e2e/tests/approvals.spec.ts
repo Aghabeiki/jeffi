@@ -1,5 +1,6 @@
 import { assistant, expect, focusedApproval, send, test, tool } from "../lib/fixtures.ts";
 import { onRig, uniq } from "../lib/rig.ts";
+import { closeSettings, openSettings } from "../lib/settings.ts";
 
 test("approval on rig-prod: allow once", async ({ app, daemon }) => {
 	const tag = uniq();
@@ -150,3 +151,43 @@ test("approval keys follow the highlight: with '1. Yes' focused, down down and E
 	expect(onRig("rig-prod", `test -f /tmp/e2e-${tag} && echo yes`)).toBeNull();
 	expect(daemon.audit().find((r) => r.kind === "approval")).toMatchObject({ decision: "deny" });
 });
+
+const RUNBOOK = { name: "evening-check", description: "When the day ends." };
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+	test(`a runbook the agent writes is read whole on its card, saved only on Yes, at ${viewport.width}px`, async ({ app }) => {
+		await app.setViewportSize(viewport);
+		const steps = Array.from({ length: 60 }, (_, i) => `${i + 1}. Look at door ${i + 1}.`);
+		const body = steps.join("\n");
+		const save = () => send(app, `call runbook_save ${JSON.stringify({ ...RUNBOOK, body })}`);
+
+		await save();
+		let prompt = await focusedApproval(app);
+		await expect(prompt.locator(".change-where")).toHaveText(["Description", "Text"]);
+		await expect(prompt.locator(".diff-text")).toHaveText([RUNBOOK.description, ...steps]);
+		await expect(prompt.locator(".changes-cut")).toHaveCount(0);
+		await expect(prompt.getByRole("option", { name: /don't ask again/ })).toHaveCount(0);
+		// A long text says that it goes on, and goes quiet once its end is in sight.
+		const length = prompt.getByText("61 lines, scroll to read all");
+		await expect(length).toBeVisible();
+		await prompt.locator(".changes-list").evaluate((list) => list.scrollTo(0, list.scrollHeight));
+		await expect(length).toBeHidden();
+		expect(await app.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+
+		await prompt.getByRole("option", { name: /3\. No/ }).click();
+		await prompt.getByLabel("Note for the agent").press("Enter");
+		await expect(assistant(app, "runbook_save: error")).toBeVisible();
+		let screen = await openSettings(app, "runbooks");
+		await expect(screen.getByTestId("runbooks-custom-empty")).toBeVisible();
+		await closeSettings(app);
+
+		await save();
+		prompt = await focusedApproval(app);
+		await prompt.getByRole("option", { name: /1\. Yes$/ }).click();
+		await expect(assistant(app, `Saved the runbook ${RUNBOOK.name} (new).`)).toBeVisible();
+		screen = await openSettings(app, "runbooks");
+		await screen.getByTestId(`runbook-row-custom-${RUNBOOK.name}`).click();
+		await expect(screen.getByTestId("runbook-description")).toHaveValue(RUNBOOK.description);
+		await expect(screen.getByTestId("runbook-body")).toHaveValue(body);
+	});
+}

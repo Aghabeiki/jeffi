@@ -245,7 +245,7 @@ describe("origin and the vault across sub-agents", () => {
  * this test until it is added here with a deliberate label (src/tools/labels.ts, or the guard's
  * own host-tool rules). MCP tools are deliberately unlabelled (`unknown`: they ask) unless Settings → Policy classes them.
  */
-const TOOL_CLASSES: Record<string, { class: string; args?: Record<string, unknown> }> = {
+const TOOL_CLASSES: Record<string, { class: string; args?: Record<string, unknown>; asAdmin?: true }> = {
 	bash: { class: "read", args: { host: "lab", command: "uptime" } },
 	read: { class: "read", args: { host: "lab", path: "/srv/app/config/app.conf" } },
 	write: { class: "write", args: { host: "lab", path: "/tmp/x", content: "x" } },
@@ -266,6 +266,7 @@ const TOOL_CLASSES: Record<string, { class: string; args?: Record<string, unknow
 	episode_recall: { class: "read" },
 	show: { class: "read" },
 	skill_read: { class: "read" },
+	runbook_save: { class: "destructive", asAdmin: true },
 	incident_record: { class: "read" },
 	applet_draft: { class: "read" },
 	applet_list: { class: "read" },
@@ -287,7 +288,7 @@ describe("guard labels", () => {
 		names.delete("tool_search");
 		expect([...names].sort()).toEqual(Object.keys(TOOL_CLASSES).sort());
 		for (const [tool, spec] of Object.entries(TOOL_CLASSES)) {
-			const verdict = b.guard.evaluate({ tool, arguments: (spec.args ?? {}) as never, origin: "interactive", primary: true, conversationId: "1", callId: `c-${tool}`, ...(spec.args?.host ? { host: { name: "lab", tier: "lab", tags: [] } } : {}) });
+			const verdict = b.guard.evaluate({ tool, arguments: (spec.args ?? {}) as never, origin: "interactive", primary: true, conversationId: "1", callId: `c-${tool}`, ...(spec.asAdmin ? { userId: 1 } : {}), ...(spec.args?.host ? { host: { name: "lab", tier: "lab", tags: [] } } : {}) });
 			expect({ tool, class: verdict.class }).toEqual({ tool, class: spec.class });
 		}
 		expect(b.guard.evaluate({ tool: "episode_recall", arguments: {}, origin: "interactive", conversationId: "2", callId: "ep-nonprimary" })).toMatchObject({ action: "deny", class: "unknown" });

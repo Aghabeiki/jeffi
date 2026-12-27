@@ -69,7 +69,7 @@ const guard = { audit() {}, redact: (s: string) => s, evaluate: () => ({ rule: "
 function boot(installRun?: CommandRunner, installGitMirror?: (url: string) => string) {
 	settings = SettingsStore.open(dir);
 	const store = new McpUiStore(settings);
-	mcp = new McpManager({ config: { toolSearchAbove: 0, servers: [] }, registry, uiServers: store.servers().map((s) => store.spec(s)), baseToolCount: () => 0, dataDir: dir, ...(installRun ? { installRun } : {}), ...(installGitMirror ? { installGitMirror } : {}), backoff: { baseMs: 20, maxMs: 40 } });
+	mcp = new McpManager({ redact: (text) => text, config: { toolSearchAbove: 0, servers: [] }, registry, uiServers: store.servers().map((s) => store.spec(s)), baseToolCount: () => 0, dataDir: dir, ...(installRun ? { installRun } : {}), ...(installGitMirror ? { installGitMirror } : {}), backoff: { baseMs: 20, maxMs: 40 } });
 	mcp.start();
 	const runtime = { brain: { mcp, mcpUi: store }, guard, settings } as unknown as AgentRuntime;
 	const sent: McpServerFrame[] = [];
@@ -102,7 +102,7 @@ describe("the environment of a local MCP server", () => {
 		const dump = join(dir, "env.json");
 		const spec: McpServerSpec = { name: "envcheck", kind: "stdio", enabled: true, config: { command: process.execPath, args: [script], env: { DUMP_TO: dump, OWN_VALUE: "mine" } } as never };
 		settings = SettingsStore.open(dir);
-		mcp = new McpManager({ config: { toolSearchAbove: 0, servers: [spec] }, registry, baseToolCount: () => 0, dataDir: dir });
+		mcp = new McpManager({ redact: (text) => text, config: { toolSearchAbove: 0, servers: [spec] }, registry, baseToolCount: () => 0, dataDir: dir });
 		mcp.start();
 		await mcp.ready();
 		expect(mcp.list()[0]).toMatchObject({ status: "connected", tools: 1 });
@@ -119,7 +119,7 @@ describe("the environment of a local MCP server", () => {
 		const installed = new Map<string, { tools: { name: string; execute: (args: unknown, api: unknown, context: unknown) => Promise<{ output: { text: string }[] }> }[] }>();
 		const capture = { install: (e: { name: string }) => installed.set(e.name, e as never), uninstall() {} } as never;
 		const spec: McpServerSpec = { name: "web_access", kind: "stdio", enabled: true, eager: true, config: { command: process.execPath, args: [fixture] } as never };
-		mcp = new McpManager({ config: { toolSearchAbove: 0, servers: [] }, registry: capture, baseToolCount: () => 0, dataDir: dir });
+		mcp = new McpManager({ redact: (text) => text, config: { toolSearchAbove: 0, servers: [] }, registry: capture, baseToolCount: () => 0, dataDir: dir });
 		mcp.start();
 		const pid = async () => {
 			await mcp!.ready();

@@ -35,6 +35,10 @@ export interface ApprovalRequest {
 	 * The card then shows the whole call from `arguments`, not the shortened `summary`.
 	 */
 	home?: HomeApproval;
+	/** What the call changes, made by the server from what is there now; redacted and bounded. */
+	changes?: ApprovalChange[];
+	/** A long text in `changes` had to be shortened. */
+	changesCut?: boolean;
 	/** Full arguments for the detail view, redacted. */
 	arguments: Json;
 	verdict: GuardVerdict;
@@ -72,6 +76,15 @@ export interface ApprovalRequest {
 	 * remember the credential that works, and runs the call. Never a standing approval.
 	 */
 	firstContact?: FirstContactApproval;
+}
+
+/** One changed place: where it is, what was there (absent: nothing) and what comes there (absent: it goes). */
+export interface ApprovalChange {
+	where: string;
+	before?: string;
+	after?: string;
+	/** Shown for completeness: it stays as it is. */
+	unchanged?: true;
 }
 
 /** A Home Assistant call in words. */

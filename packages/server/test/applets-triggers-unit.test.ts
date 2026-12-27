@@ -352,7 +352,7 @@ describe("listening", () => {
 		rig.approved(content({ change: "Three", triggers: [{ kind: "event", event: "zha_event" }, { kind: "schedule", every: "10s" }] }), id);
 		rig.service.start(id, 3);
 		expect([rig.timers.size, rig.home.subscriptions.size]).toEqual([1, 1]);
-		rig.service.delete(id);
+		rig.service.delete(id, "Owner");
 		expect([rig.timers.size, rig.home.subscriptions.size]).toEqual([0, 0]);
 	});
 

@@ -10,7 +10,7 @@ export const CONFIG_ID = /^[A-Za-z0-9_-]{1,128}$/;
 export const CONFIG_KINDS = { automation: "automation", script: "script", scene: "scene" } as const;
 export type ConfigKind = keyof typeof CONFIG_KINDS;
 
-const TEXT_MAX = 14_000;
+export const TEXT_MAX = 14_000;
 
 export class Refusal extends Error {}
 

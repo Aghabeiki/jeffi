@@ -66,7 +66,7 @@ export function approveNote(detail: Pick<AppletDetail, "activeVersion" | "on">, 
 }
 
 export const rejectQuestion = (detail: Pick<AppletDetail, "versions">, version: number): string =>
-	detail.versions.length === 1 ? `Reject v${version}? The applet goes with it.` : `Reject the draft v${version}?`;
+	detail.versions.length === 1 ? `Reject v${version}? The applet moves to Recently removed.` : `Reject the draft v${version}?`;
 
 export const secretState = (name: string, list: readonly AppletSecretView[] | undefined): "set" | "not set" | undefined =>
 	list === undefined ? undefined : list.some((s) => s.name === name && s.set) ? "set" : "not set";

@@ -5,6 +5,7 @@ import { formatCountdown, grantOfferText } from "../lib/format.ts";
 import { isTextField, overlayOpen, TOGGLE_ATTR } from "../lib/focus.ts";
 import { toolLabel } from "../lib/tools.ts";
 import { approvalScopeKey } from "../lib/transcript.ts";
+import { ApprovalChanges } from "./ApprovalChanges.tsx";
 import { HostBadge, Kbd } from "./bits.tsx";
 import { multiLine, RowCommand } from "./ShellCommand.tsx";
 
@@ -139,7 +140,7 @@ export function ApprovalBatchPrompt({ approvals, active }: { approvals: readonly
 								{a.home ? (
 									<span className="batch-summary">
 										{a.home.line && <span className="batch-line">{a.home.line}</span>}
-										<code className="batch-call">{`${a.tool} ${JSON.stringify(a.arguments)}`}</code>
+										{!a.changes && <code className="batch-call">{`${a.tool} ${JSON.stringify(a.arguments)}`}</code>}
 									</span>
 								) : fmt && open ? <span className="batch-summary" /> : <code className={`batch-summary ${fmt ? "batch-summary-one" : ""}`}>{a.summary}</code>}
 								<span className={`cls cls-${a.verdict.class}`}>{a.verdict.class}</span>
@@ -150,6 +151,15 @@ export function ApprovalBatchPrompt({ approvals, active }: { approvals: readonly
 								</button>
 							)}
 							{open && a.formatted && <RowCommand formatted={a.formatted} id={cmdId} />}
+							{a.changes && (
+								<>
+									<ApprovalChanges changes={a.changes} cut={a.changesCut === true} />
+									<details className="approval-call">
+										<summary {...{ [TOGGLE_ATTR]: "" }}>Whole call</summary>
+										<pre className="approval-cmd"><code>{`${a.tool} ${JSON.stringify(a.arguments)}`}</code></pre>
+									</details>
+								</>
+							)}
 						</li>
 					);
 				})}

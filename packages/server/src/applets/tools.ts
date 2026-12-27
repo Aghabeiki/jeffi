@@ -4,7 +4,7 @@
  * shared by all admins, so they never read as a person: of people's parts they show counts only. What an applet or Home
  * Assistant produced is fenced as untrusted data.
  */
-import type { AppletDetail, AppletVersion, ToolInfo } from "@jeffi/shared/protocol";
+import type { AppletTrigger, AppletDetail, AppletVersion, ToolInfo } from "@jeffi/shared/protocol";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { defineExtension, defineTool, type Extension, type ToolRegistration } from "@earendil-works/pi-durable";
 import { int, map, obj, opt, str, unknown } from "@earendil-works/pi-schema";
@@ -20,6 +20,7 @@ import type { Viewer } from "./views.ts";
 const NOBODY: Viewer = { userId: 0, admin: true, wholeHome: true };
 const FENCE_MAX_BYTES = 8 * 1024;
 const RUN_PAGE = 10;
+const REMOVED_SHOWN = 20;
 
 export interface AppletToolOptions {
 	applets: AppletService;
@@ -31,6 +32,12 @@ const info = (value: ToolInfo) => ({ info: value as unknown as JsonValue });
 const fenced = (source: string, value: unknown) => wrapUntrusted(source, capUtf8Bytes(JSON.stringify(value), FENCE_MAX_BYTES, "… (cut)"));
 const iso = (at: number | undefined) => (at === undefined ? undefined : new Date(at).toISOString());
 const appletId = () => int({ minimum: 1, description: "The applet's id" });
+
+/** A trigger as the model reads it, its key under its kind (`button`, `input`): under `key`, the redaction would take each name for a credential. */
+const namedTrigger = (trigger: AppletTrigger) => {
+	if (trigger.kind === "button") return { kind: trigger.kind, button: trigger.key, name: trigger.name };
+	return trigger.kind === "input" ? { kind: trigger.kind, input: trigger.key } : trigger;
+};
 
 export function createAppletTools({ applets, ha }: AppletToolOptions): ToolRegistration[] {
 	function detail(id: number): AppletDetail {
@@ -85,21 +92,30 @@ export function createAppletTools({ applets, ha }: AppletToolOptions): ToolRegis
 		return services.length === 0 ? "Home Assistant has no notify service." : `Home Assistant's notify services:\n${fenced("home-assistant:notify-services", services)}`;
 	}
 
+	/** What was rejected or deleted, so that the agent does not look for it or think it never was. */
+	function removedNote(): string[] {
+		const removed = applets.removed();
+		if (removed.length === 0) return [];
+		const rows = removed.slice(0, REMOVED_SHOWN).map(({ id, name, how, removedBy, removedAt, daysLeft }) => ({ id, name, how, by: removedBy, at: iso(removedAt), daysLeft }));
+		const more = removed.length > rows.length ? [`and ${removed.length - rows.length} older.`] : [];
+		return ["Removed applets (an admin can restore them in the app, you cannot):", JSON.stringify(rows), ...more];
+	}
+
 	const list = defineTool({
 		name: "applet_list",
 		deferred: true,
-		description: "List the applets (whether each is on, its versions, triggers and last run) and Home Assistant's notify services.",
+		description: "List the applets (whether each is on, its versions, triggers and last run), the removed ones, and Home Assistant's notify services.",
 		parameters: obj({}),
 		replay: "safe",
 		async execute() {
 			const found = applets.list(NOBODY) as AppletDetail[];
-			if (found.length === 0) return { output: text(`There are no applets.\n${notifyNote()}`) };
-			const rows = found.map(({ id, name, on, activeVersion, draftVersion, nextVersion, personal, running, waiting, dropped, triggers, lastRun }) => ({
-				id, name, on, activeVersion, draftVersion, nextVersion, personal, running, waiting, dropped, triggers,
+			if (found.length === 0) return { output: text(["There are no applets.", ...removedNote(), notifyNote()].join("\n")) };
+			const rows = found.map(({ id, name, on, activeVersion, draftVersion, draftRejectedAt, nextVersion, personal, running, waiting, dropped, triggers, lastRun }) => ({
+				id, name, on, activeVersion, draftVersion, lastDraftRejected: iso(draftRejectedAt), nextVersion, personal, running, waiting, dropped, triggers: triggers.map(namedTrigger),
 				lastRun: lastRun === undefined ? undefined : { startedAt: iso(lastRun.startedAt), ok: lastRun.ok },
 			}));
-			const broken = found.flatMap((a) => a.notConnected.map(({ trigger, reason }) => ({ applet: a.id, trigger, reason })));
-			return { output: text([JSON.stringify(rows), ...(broken.length === 0 ? [] : ["Triggers that cannot fire now:", fenced("applet-triggers", broken)]), notifyNote()].join("\n")) };
+			const broken = found.flatMap((a) => a.notConnected.map(({ trigger, reason }) => ({ applet: a.id, trigger: namedTrigger(trigger), reason })));
+			return { output: text([JSON.stringify(rows), ...(broken.length === 0 ? [] : ["Triggers that cannot fire now:", fenced("applet-triggers", broken)]), ...removedNote(), notifyNote()].join("\n")) };
 		},
 	});
 
@@ -111,15 +127,15 @@ export function createAppletTools({ applets, ha }: AppletToolOptions): ToolRegis
 		replay: "safe",
 		async execute(args) {
 			const found = detail(args.id);
-			const { id, name, on, activeVersion, draftVersion, nextVersion, running, waiting, dropped, ownModel, ownThinking, dailyAiTokens, aiTokensToday, filledIn, personalStore } = found;
+			const { id, name, on, activeVersion, draftVersion, draftRejectedAt, nextVersion, running, waiting, dropped, ownModel, ownThinking, dailyAiTokens, aiTokensToday, filledIn, personalStore } = found;
 			const wanted = args.version === undefined ? [activeVersion ?? found.versions.find((v) => v.approvedAt !== undefined)?.version, draftVersion] : [args.version];
 			const shown = found.versions.filter((v) => wanted.includes(v.version));
 			if (shown.length === 0) throw new Error(`there is no v${args.version}`);
 			const state = {
-				id, name, on, activeVersion, draftVersion, nextVersion, running, waiting, dropped,
+				id, name, on, activeVersion, draftVersion, lastDraftRejected: iso(draftRejectedAt), nextVersion, running, waiting, dropped,
 				model: ownModel?.name ?? "default", thinking: ownThinking ?? "default", dailyAiTokens, aiTokensToday,
 				versions: found.versions.map((v) => ({ version: v.version, approved: v.approvedAt !== undefined, pinned: v.pinned, change: v.settings.change })),
-				followUps: found.followUps.map((f) => ({ ...f, dueAt: iso(f.dueAt) })),
+				followUps: found.followUps.map(({ key, ...f }) => ({ followUp: key, ...f, dueAt: iso(f.dueAt) })),
 				peopleWhoFilledIn: filledIn,
 				personalStore,
 			};
@@ -137,8 +153,8 @@ export function createAppletTools({ applets, ha }: AppletToolOptions): ToolRegis
 			const produced = [
 				["applet-entities", found.entities],
 				["applet-inputs", found.inputs],
-				["applet-store-keys", found.store],
-				["applet-triggers-not-connected", found.notConnected],
+				["applet-store-keys", found.store.map(({ key, ...entry }) => ({ name: key, ...entry }))],
+				["applet-triggers-not-connected", found.notConnected.map(({ trigger, reason }) => ({ trigger: namedTrigger(trigger), reason }))],
 			] as const;
 			// Only the settings and bodies are the server's code to the redaction; the rest keeps the full one.
 			return { output: [...text(JSON.stringify(state)), ...versions, ...text(produced.map(([source, value]) => `\n\n${fenced(source, value)}`).join(""))] };

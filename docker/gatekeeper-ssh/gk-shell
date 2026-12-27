@@ -42,6 +42,12 @@ decode_name() {
 	printf '%s' "$decoded"
 }
 
+# One request to the gatekeeper and its answer, waiting at most $1 seconds. `-t` too: without it socat leaves half a second
+# after the request is sent, and a slower answer is lost with exit code 0.
+ask() {
+	printf '%s\n' "$2" | socat -t "$1" -T "$1" - "UNIX-CONNECT:$GK_SOCK"
+}
+
 cmd="${SSH_ORIGINAL_COMMAND:-}"
 # Every argument is plain printable text: no control character (newline, tab, escape, ...) anywhere in the command.
 case "$cmd" in
@@ -56,19 +62,19 @@ set +f
 case "${1:-}:$#" in
 	gk:2)
 		[ "$2" = "list" ] || fail "forbidden command"
-		printf 'list\n' | socat -T 10 - "UNIX-CONNECT:$GK_SOCK"
+		ask 10 list
 		;;
 	gk:3)
 		[ "$2" = "stop" ] || fail "forbidden command"
 		valid_session "$3" || fail "bad session"
-		printf 'stop %s\n' "$3" | socat -T 65 - "UNIX-CONNECT:$GK_SOCK"
+		ask 65 "stop $3"
 		;;
 	gk:5)
 		[ "$2" = "start" ] || fail "forbidden command"
 		valid_session "$3" || fail "bad session"
 		valid_time_zone "$4" || fail "bad time zone"
 		valid_language "$5" || fail "bad language"
-		printf 'start %s %s %s\n' "$3" "$4" "$5" | socat -T 65 - "UNIX-CONNECT:$GK_SOCK"
+		ask 65 "start $3 $4 $5"
 		;;
 	prep:2)
 		s="$2"

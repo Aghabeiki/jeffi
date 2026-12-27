@@ -19,6 +19,7 @@ const NAMES: Record<string, string> = {
 	memory_forget: "Forget",
 	episode_recall: "Recall",
 	skill_read: "Runbook",
+	runbook_save: "Save runbook",
 	incident_record: "Incident",
 	tool_search: "ToolSearch",
 	browser: "Browser",
@@ -66,6 +67,8 @@ export function toolSummary(name: string, args: Json): string {
 		return undefined;
 	};
 	switch (name) {
+		case "runbook_save":
+			return pick("name") ?? "";
 		// The card below names it.
 		case "show":
 			return "";

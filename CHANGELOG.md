@@ -2,6 +2,35 @@
 
 Versions are `major.minor.patch`: a patch fixes, a minor adds, a major needs you to do something.
 
+## 2.3.0
+
+- Changing an automation, script, scene or dashboard no longer loses what Jeffi could not see. A long dashboard or a
+  hidden password stays as it is: Jeffi changes only the parts it means to.
+- The approval card shows what changes, before and after. Removals come first, and a long list says how much there is
+  to read. A change of more than 50 places is refused, so nothing is approved that the card does not show.
+- Secrets are hidden more thoroughly: in lists, under plural names, and in every part of a Home Assistant item.
+- Many edits of a large dashboard no longer hold up Jeffi while the approval card is made.
+- MCP results saved before the update are removed once.
+- Jeffi can list your dashboards and create an empty one.
+- Items defined in YAML are now refused with the reason, instead of being created a second time.
+- A long MCP result can now be read to the end, also when it is one very long line. Before, parts were lost while the
+  agent was told it had read everything.
+- Tool search finds the right server: name an MCP server and its tools are found first. If that server is not connected,
+  switched off or needs a sign-in, the answer says so. It loads 5 tools at a time instead of 8.
+- MCP tools whose description starts with an empty line no longer look blank in search.
+- A deleted applet, or one rejected before any approval, now stays for 30 days under **Recently removed** on the Applets
+  page. Restore it there, or delete it now. The agent can see what was removed.
+- Applets know the local time: `ctx.local` and `tools.time.local(at)`, with summer time handled.
+- The agent sees the names of what an applet stored, which were hidden before. The same now for follow-ups, buttons
+  and inputs.
+- Jeffi can save a runbook when you ask for one. You read the whole text and approve it first.
+- The approval card no longer marks the joiners that Persian and Indic words are spelled with.
+- Numbers of AI tokens, such as `dailyAiTokens`, are no longer hidden as secrets.
+- Fewer wrong "similar entry" hints when Jeffi saves a memory.
+- A chat no longer stops following new messages by itself while it is still loading.
+- A browser on another machine starts and stops reliably when that machine is slow. For this, update the
+  `gatekeeper-ssh` image there too.
+
 ## 2.2.0
 
 - **Continue in private** in the ⋯ menu of a household chat makes a private copy for you to go on in. The household chat

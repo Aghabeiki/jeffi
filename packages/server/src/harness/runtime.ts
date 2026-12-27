@@ -351,6 +351,7 @@ export class AgentRuntime {
 			env,
 			version: VERSION,
 			overrides: { ...options.brain, searchActive },
+			redact: (text) => guard.redact(text),
 			looksSecret: (text) => guard.redact(text) !== text,
 			diagnostics: options.diagnostics,
 			episodes: episodeHooks,
@@ -382,6 +383,7 @@ export class AgentRuntime {
 			searchActive,
 			live,
 			applets,
+			mcpOAuth,
 		});
 
 		closers.add(unwatchToolSearch, (stop) => stop());

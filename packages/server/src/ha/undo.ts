@@ -4,14 +4,16 @@
  * the row is pending (`undone_at = -1`, not undoable) until the write succeeds, and deleted if it fails. So a change is
  * never live without its undo row. `undo` puts the "before" state back in Home Assistant, once, for an admin or for the
  * member who made it, and refuses (409) when someone changed the item again since: it never overwrites a later edit.
+ * Every change of one item, and its Undo, run one after the other (`locked`).
  */
 import { randomBytes } from "node:crypto";
 import type { Json, UserRole } from "@jeffi/shared/protocol";
 import type { DatabaseSync } from "node:sqlite";
 import { SettingsDb } from "../store/db.ts";
 import type { HaClient } from "./client.ts";
+import { dashboardEntry, removeDashboard } from "./dashboards.ts";
 
-export type HaUndoKind = "automation" | "script" | "scene" | "entity_registry" | "dashboard";
+export type HaUndoKind = "automation" | "script" | "scene" | "entity_registry" | "dashboard" | "dashboard_entry";
 
 export class HaUndoError extends Error {
 	readonly status: number;
@@ -136,7 +138,7 @@ export function jsonDiff(before: Json, after: Json, maxCells = DIFF_MAX_CELLS): 
 export const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** JSON with sorted keys (and sorted alias lists), so equal documents compare equal whatever order Core keeps. */
-function canonical(value: unknown, key = ""): string {
+export function canonical(value: unknown, key = ""): string {
 	if (Array.isArray(value)) {
 		const items = value.map((v) => canonical(v));
 		return `[${(key === "aliases" ? items.sort() : items).join(",")}]`;
@@ -146,12 +148,18 @@ function canonical(value: unknown, key = ""): string {
 }
 
 /** Core writes the config key into a stored automation or scene as `id`: not part of what anyone changed. */
-function comparable(kind: HaUndoKind, value: unknown): string {
+export function comparable(kind: HaUndoKind, value: unknown): string {
 	if ((kind === "automation" || kind === "scene") && isObject(value)) {
 		const { id: _id, ...rest } = value;
 		return canonical(rest);
 	}
 	return canonical(value);
+}
+
+/** The area Home Assistant has a device in now. */
+async function deviceArea(ha: HaClient, deviceId: string): Promise<string | null> {
+	const devices = await ha.wsCommand<{ id: string; area_id?: string | null }[] | null>({ type: "config/device_registry/list" });
+	return (devices ?? []).find((d) => d.id === deviceId)?.area_id ?? null;
 }
 
 const registryValue = (field: string, value: unknown): unknown => value ?? (field === "aliases" ? [] : null);
@@ -161,6 +169,7 @@ export class HaUndoStore {
 	readonly #db: DatabaseSync;
 	readonly #now: () => number;
 	readonly #keep: number;
+	readonly #locks = new Map<string, Promise<unknown>>();
 
 	constructor(dataDir: string, now: () => number = Date.now, keep = KEEP_ROWS) {
 		this.#handle = SettingsDb.open(dataDir);
@@ -173,6 +182,36 @@ export class HaUndoStore {
 		this.#handle.close();
 	}
 
+	/** Runs `work` after whatever is already running on the same item; a dashboard's entry and contents are one item. */
+	async locked<T>(kind: HaUndoKind, targetId: string, work: () => Promise<T>): Promise<T> {
+		const dashboard = kind === "dashboard" || kind === "dashboard_entry";
+		const key = dashboard ? `dashboard:${targetId === "lovelace" ? "default" : targetId}` : `${kind}:${targetId}`;
+		const run = (this.#locks.get(key) ?? Promise.resolve()).then(work);
+		const tail = run.catch(() => undefined); // The next one runs whether this one failed or not; the caller gets the error.
+		this.#locks.set(key, tail);
+		try {
+			return await run;
+		} finally {
+			if (this.#locks.get(key) === tail) this.#locks.delete(key);
+		}
+	}
+
+	/**
+	 * After a write that got no answer: is the item as the change wanted, as it was before, or neither (or unreadable)?
+	 * With `device`, an entity that reads as before is so only if the device it could have moved is where it was.
+	 */
+	async outcome(id: string, ha: HaClient, device?: { id: string; area: string | null }): Promise<"wanted" | "before" | "unknown"> {
+		const entry = this.get(id)!;
+		try {
+			const live = await this.#live(entry, ha);
+			if (live === comparable(entry.kind, entry.after)) return "wanted";
+			if (live !== comparable(entry.kind, entry.before)) return "unknown";
+			return device === undefined || (await deviceArea(ha, device.id)) === device.area ? "before" : "unknown";
+		} catch {
+			return "unknown"; // Unreadable: nothing can be said about it.
+		}
+	}
+
 	/** Store the pre-change state before the write; the row is not undoable until `finalize`. Prunes the oldest rows. */
 	reserve(input: HaUndoRecordInput): string {
 		const id = `ha-undo-${randomBytes(6).toString("hex")}`;
@@ -183,10 +222,9 @@ export class HaUndoStore {
 		return id;
 	}
 
-	/** The write succeeded: make the row undoable, with what Home Assistant actually did (when it differs), and its diff. */
-	finalize(id: string, before: Json, after: Json): string {
+	/** The write succeeded: make the row undoable, with what Home Assistant actually did (when it differs). */
+	finalize(id: string, before: Json, after: Json): void {
 		this.#db.prepare("UPDATE ha_undo_log SET before_json = ?, after_json = ?, undone_at = NULL WHERE id = ?").run(before === null ? null : JSON.stringify(before), JSON.stringify(after), id);
-		return jsonDiff(before, after);
 	}
 
 	/** The write failed: nothing changed, so there is nothing to undo. */
@@ -211,9 +249,15 @@ export class HaUndoStore {
 	}
 
 	async undo(id: string, ha: HaClient, actor: { userId: number; role: UserRole; canAutomations: boolean }): Promise<{ id: string; kind: HaUndoKind; targetId: string; summary: string }> {
+		const found = this.get(id);
+		if (found === undefined) throw new HaUndoError("no such change", 404);
+		return this.locked(found.kind, found.targetId, () => this.#undoLocked(id, ha, actor));
+	}
+
+	async #undoLocked(id: string, ha: HaClient, actor: { userId: number; role: UserRole; canAutomations: boolean }): Promise<{ id: string; kind: HaUndoKind; targetId: string; summary: string }> {
 		const entry = this.get(id);
 		if (entry === undefined) throw new HaUndoError("no such change", 404);
-		if (entry.pending) throw new HaUndoError("this change never finished applying, so there is nothing to undo", 409);
+		if (entry.pending) throw new HaUndoError("this change never finished applying (it failed, or its result is unknown), so it cannot be undone here", 409);
 		if (entry.undoneAt !== null) throw new HaUndoError("already undone", 409, true);
 		if (!(actor.role === "admin" || (actor.canAutomations && entry.actorUserId === actor.userId))) throw new HaUndoError("not allowed to undo this change", 403);
 		// Claim first, restore second: two taps never both write; a refused or failed restore releases the claim.
@@ -230,6 +274,13 @@ export class HaUndoStore {
 		if (current !== comparable(entry.kind, entry.after)) {
 			release();
 			throw new HaUndoError(`${entry.targetId} was changed again in Home Assistant after this change; Undo would overwrite that, so it was refused`, 409);
+		}
+		if (entry.kind === "dashboard_entry") {
+			const contents = await ha.readDashboard(entry.targetId).catch((error: Error) => error);
+			if (contents !== null) {
+				release();
+				throw new HaUndoError(contents instanceof Error ? `could not check the dashboard's contents: ${contents.message}` : `the dashboard ${entry.targetId} has contents of its own now, so Undo will not remove it`, contents instanceof Error ? 502 : 409);
+			}
 		}
 		try {
 			await this.#restore(entry, ha);
@@ -249,15 +300,14 @@ export class HaUndoStore {
 		if (kind === "dashboard") {
 			return comparable(kind, await ha.readDashboard(targetId));
 		}
+		if (kind === "dashboard_entry") return comparable(kind, await dashboardEntry(ha, targetId));
 		const want = isObject(after) ? after : {};
 		const reg = await ha.getEntityRegistry(targetId);
 		const live: Record<string, unknown> = {};
 		for (const field of REGISTRY_FIELDS) if (field in want) live[field] = registryValue(field, reg?.[field]);
 		const device = want[DEVICE_KEY];
 		if (isObject(device) && typeof device.device_id === "string") {
-			const devices = await ha.wsCommand<{ id: string; area_id?: string | null }[] | null>({ type: "config/device_registry/list" });
-			const found = (devices ?? []).find((d) => d.id === device.device_id);
-			live[DEVICE_KEY] = { device_id: device.device_id, area_id: found?.area_id ?? null };
+			live[DEVICE_KEY] = { device_id: device.device_id, area_id: await deviceArea(ha, device.device_id) };
 		}
 		return canonical(live);
 	}
@@ -276,6 +326,8 @@ export class HaUndoStore {
 			if (isObject(device) && typeof device.device_id === "string") {
 				await ha.wsCommand({ type: "config/device_registry/update", device_id: device.device_id, area_id: device.area_id ?? null });
 			}
+		} else if (kind === "dashboard_entry") {
+			await removeDashboard(ha, targetId);
 		} else {
 			await (before === null ? ha.deleteDashboard(targetId) : ha.saveDashboard(targetId, before));
 		}

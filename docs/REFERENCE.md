@@ -421,13 +421,18 @@ and the reason says what is unusual. Unattended runs (runs nobody watches) get
 nothing but reads, and an `ask` becomes `deny` with a hint to propose the fix instead. A sub-agent inherits its
 parent's origin, and read-only roles always run as unattended. Tool results, web pages, search and MCP results
 reach the model as untrusted data. Secrets the daemon knows (model keys, vault values) are masked in
-every sink; the guard redacts secret-looking text in output, transcript, UI, audit log and notifications. The calls of an
+every sink; the guard redacts secret-looking text in output, transcript, UI, audit log and notifications. A credential
+name counts in the singular and the plural (`password`, `passwords`); `keys` alone does not, nor does `credential`
+alone, under which a host call names a vault item. A list under such a name is
+hidden with its entries. Under `credentials` only a text or a list of texts is hidden; in an object, its own names decide. A number under a name with `tokens` is shown only when the other words are
+ones of a count (`dailyAiTokens`); `read` and `write` count only beside `cache` or `cached`. In the audit log and stored arguments, what an edit writes at a path ending in
+`/value` is hidden unless it is a number, a boolean or null. The calls of an
 approved [applet](#applets) are the exception: they do not go through the guard.
 
 ### Approval cards for the home
 
 The card of an `ha_control` or `ha_config` call starts with what will happen, for example `Unlock Front door (Hallway)`
-or `Delete the scene “Movie”`; the call itself is shown under it. The server makes that line from the arguments the
+or `Delete the scene “Movie”`; the call itself is shown with it. The server makes that line from the arguments the
 guard judged and Home Assistant's own names and areas, never from the model's text, when it first asks. There is no
 line when any part of the call is not understood (an unknown service or entity, a generic group, more than eight
 targets); then read the call. Settings the line does not spell out are announced (`with more settings: effect`,
@@ -437,6 +442,52 @@ automation, script or scene gets one only when Home Assistant's own integration 
 alarm or door, and deletions, say `Always asks` or `Deletes`. A batch with such a card shows every call. The `data.code`
 of a lock or alarm call reads `[REDACTED]` on the card, in the stored approval and in the audit log; the call that runs
 keeps it, and so does the chat's own transcript. Notifications still carry the call as before.
+
+A change of an existing automation, script, scene or dashboard also lists what changes: each place (a JSON Pointer with
+the tab title, card type or alias) with the text before and after. The server makes the list from what Home Assistant
+holds when it first asks; the whole call is folded under it. A list that goes on below says how many lines there are.
+For an edit of several places, the states between two edits are
+judged from each place and the names above it; if a text in the item or the edits could make more hidden than that (the
+start of a private key, a `password=` with nothing after it), those values read `[REDACTED]`. Removals come first. A change of more than 50 places does not fit on a card and is refused, to be made in smaller edits;
+replacing one part that was read whole counts as one change. A long text that is shortened is marked. Short texts get
+their room first; if a text would get none, the change is refused too. Characters that show nothing or
+reorder text (direction marks, zero-width characters) appear as `⟨U+202E⟩`; those that emoji are made of stay, and so do the joiners Persian and Indic words are spelled with. A change
+that cannot run (the item changed since it was read, no `seen`, a YAML item, nothing would change, or the item cannot be
+read from Home Assistant) is refused without asking. An account that
+may not make the change gets no list and no such reason; the tool refuses it when the call runs.
+
+### Changing Home Assistant configuration
+
+A change never overwrites what the model was not shown.
+
+What is hidden is decided from the whole item, so a part, an outline, a card and a diff never show what the whole hides:
+everything under a credential name (lists and objects too), the `value` beside such a `name`, and what the redaction
+takes out of the text, numbers in a hidden list included. `revision` and `seen` are keyed with a secret of this
+install, so they tell nothing about a hidden value.
+
+- `ha_config get` takes an optional `path` (JSON Pointer) and returns that part with the item's `revision`. It adds a
+  `seen` only when the part is shown whole and unchanged: nothing cut, nothing hidden. A part too long to show comes as
+  an outline of its children.
+- `ha_config edit` adds, replaces or removes places of the live item and keeps everything else. It needs the `revision`,
+  and the `seen` of what it replaces or removes if that is an object, a list, or a text of several lines or more than
+  200 characters. Such a text cannot be replaced or removed when it is too long to show or part of it is hidden. A shorter
+  text or a number that is hidden, fully or partly (a password), is written over only with `replace_hidden: true` on the
+  edit; what was hidden in it is lost. An edit with a `remove` is asked about every time.
+- Replacing a whole existing item needs its `revision` and `seen`.
+- A change returns the new `revision` only if the item then reads back as what was written. If it does not, the answer
+  says to read it again.
+- A redaction marker (`[REDACTED]` or `***`) is never written, unless that exact text is already at that place. This
+  includes a Markdown `***` rule.
+- An item Home Assistant knows but does not store for the editor (YAML, packages, another integration's scene) and a
+  YAML dashboard cannot be changed here.
+- Changes and Undo of one item run one at a time, and each is checked again after the approval. A change made in Home
+  Assistant in the same instant is very unlikely to slip in between.
+- If a save gets no answer, the item is read again: the change stands, or nothing changed, or Jeffi says the result is
+  unknown.
+- `dashboard_list` and `dashboard_create` list dashboards and make an empty one. Undo removes a created dashboard only
+  while it is still empty.
+
+Household members keep the actions they had. `edit` and the dashboard actions are for admins.
 
 ## Features
 
@@ -702,14 +753,21 @@ The last 3 approved versions are kept, plus the active one and those you **Pin**
 draft, which needs approval. **Test run** (called **Run now** while the applet is on) runs an approved version once, also
 while the applet is off. It is not a dry run: it makes real calls and writes the sensors and the store. **Stop** ends the
 triggers, drops waiting runs and cancels follow-ups; a run that is going finishes, and the Home Assistant device stays.
-**Delete** removes the versions, runs, store and entities, not the secrets.
+**Delete** takes the applet off the list at once, with its follow-ups and its Home Assistant entities.
+
+**Recently removed.** A deleted applet, and one you reject before it was ever approved, stays for 30 days with its
+versions, runs, store and what people stored in it. Admins find it under *Recently removed* on the Applets page, with
+who removed it and how. **Restore** brings it back, off; what was never approved still needs approval. If another applet
+took its name meanwhile, its entity ids change. **Delete now** removes it for good. Jeffi deletes what is older than 30
+days when it starts and whenever another applet is removed, so on a server that runs for long it can stay a while longer.
+Secrets are not removed either way.
 
 **Triggers.** A schedule (every 10 s or slower, or daily at a time, in Home Assistant's time zone); a state change of
 an entity, or a number crossing a limit, optionally only in part of the day; a named Home Assistant event; another
 applet finishing (`jeffi_applet_finished`, which Jeffi delivers itself, with or without MQTT); the applet's own button
 or input; a call from an automation; and a follow-up the code sets for later.
 
-**What the code can use.** Home Assistant states and service calls, HTTP requests, AI text and choices (the AI has no
+**What the code can use.** The local date, time and weekday in Home Assistant's time zone, Home Assistant states and service calls, HTTP requests, AI text and choices (the AI has no
 tools), its own store, follow-ups, sensors, secrets and a log. It has no SSH, host files, MCP servers or the agent's memory. The
 helpers are described in the [guide the agent reads](../packages/server/skills/write-applets/SKILL.md).
 
@@ -848,13 +906,19 @@ approve it is the protection.
   streamable HTTP servers (none, bearer/headers, or per-person OAuth), reconnecting with backoff. Their secrets are
   write-only values in the `0600` settings database (redacted, not encrypted). Tools are `mcp__<server>__<tool>` and
   start deferred behind `tool_search` alongside specialized built-in tools (`vault_*`, `skill_read`,
-  `incident_record`, `memory_forget`, `metrics_*`/`logs_query`/`monitor_status`, `mcp_output_read`), while core tools
+  `runbook_save`, `incident_record`, `memory_forget`, `metrics_*`/`logs_query`/`monitor_status`, `mcp_output_read`), while core tools
   (`bash`, `read`, `write`, `edit`, `ls`, `hosts`, `mcp__web_access__fetch_content`, `memory_search`, `memory_save`,
   `subagent`, `show`, plus `mcp__web_access__web_search` and `browser` when enabled) stay directly visible; once `tool_search`
   loads a tool, it
   stays directly visible in that conversation. In member-sandboxed chats, `tool_search` can only see and load the
   person's own OAuth MCP tools and `mcp_output_read` (never admin tools; stdio
-  MCP servers and shared-credential HTTP MCP servers only in a household chat, while **Available in household chats** is on). Unlabelled MCP tools ask (and are refused unattended); label safe ones in Settings → Policy → Tools.
+  MCP servers and shared-credential HTTP MCP servers only in a household chat, while **Available in household chats** is on).
+  `tool_search` loads 5 tools unless asked for more. A query that names an MCP server (`calc-mcp`, `calc mcp`,
+  `mcp__calc_mcp`) finds that server's tools, lists its further tool names, and first says when the server is connecting,
+  reconnecting, failed, switched off or needs a sign-in. It knows only servers the person behind the message may use in
+  that chat; an admin's own chat knows all of them, and a run with no person knows none. The search stays within the named
+  server, except for a name of one word without `mcp__` (a server called `search`): that may be a plain word, so the
+  server's matching tools come first and the free places are filled from all tools. Unlabelled MCP tools ask (and are refused unattended); label safe ones in Settings → Policy → Tools.
   `host:` (start a stdio server on a managed host) is experimental and untested against a real host.
 - **Drawings.** `show` puts an SVG or HTML+CSS drawing (at most 40 KB, no scripts) into the chat. An SVG's box follows
   its `viewBox`; an HTML drawing may ask for a `height` (80 to 600 px, default 280). Maximise opens the full view, with
@@ -881,10 +945,16 @@ approve it is the protection.
   edit (your save marks it reviewed), archive, restore, approve or delete entries. It is part of the settings export.
   Runbooks: five built-in ones ship in `packages/server/skills/`; **Settings → Runbooks** shows them read-only and
   holds your own (a name, a one-line description and markdown text up to 256 KiB, stored in `<data>/jeffi.sqlite`; one
-  with a built-in's name replaces it; applies from the next message); the agent loads them with `skill_read` and cannot
-  write them. The prompt lists which hosts have notes and the runbook index, never note contents. What an unattended run writes, a read-only sub-agent under your own chat included, is kept as **unverified** rows in `<data>/jeffi.sqlite` (memory entries with status `unverified`): the agent reads them only as fenced, untrusted data, never in the
+  with a built-in's name replaces it; applies from the next message); the agent loads them with `skill_read`.
+  It saves one with `runbook_save` when you ask or agree: see *Runbooks the agent saves* below. The prompt lists which hosts have notes and the runbook index, never note contents. What an unattended run writes, a read-only sub-agent under your own chat included, is kept as **unverified** rows in `<data>/jeffi.sqlite` (memory entries with status `unverified`): the agent reads them only as fenced, untrusted data, never in the
   prompt's index, and you *Keep* (promote to reviewed) or *Discard* (delete) them in `/approvals` (the top bar shows
   "N to review") or Settings → Memory. Such runs cannot change or forget reviewed memory.
+- **Runbooks the agent saves.** `runbook_save` asks every time, whatever the policy allows; a policy that denies
+  destructive calls denies it. It is refused for unattended runs, sub-agents, household chats, voice and anyone but an
+  active admin. The card shows the description and the whole text, before and after, as plain text. Built-in and
+  package names are refused, as are a text over 16 KB (also the one being replaced), anything that reads as a secret and
+  invisible characters; edit such a runbook in Settings. If the runbook changes while the card waits, nothing is saved.
+  Each save is in the audit log with the person's name.
 
 ### Notifications
 
@@ -930,8 +1000,11 @@ read-only user that is a member of each system.
   server, not from the files on the machine. **Send test** sends one record to the typed address.
 
 **Long MCP results.** A result over 20 KB is cut in the middle for the model, but the full text is saved under
-`<data>/outputs/mcp/` (0600, a day or the newest 100 kept) and the note names the path. The agent reads it in parts with
-`mcp_output_read` (path, offset, limit), which reads only those saved files. It is a read tool; the agent's `read` tool
+`<data>/outputs/mcp/` (0600, a day or the newest 100 kept) and the note names the path. Secrets are redacted (the
+built-in patterns and the vault's values) before the text is cut or saved. Results saved by a version before 2.3.0 are
+removed at the first start. The agent reads it in parts with
+`mcp_output_read` (path, offset, limit; offset and limit count characters, offset starts at 0, at most 20,000 a time),
+which reads only those saved files. It is a read tool; the agent's `read` tool
 cannot be used because it runs on remote hosts.
 
 ### Packages (skills and Pi extensions)
@@ -1012,7 +1085,7 @@ shown once and stored nowhere. Keep the file and the code apart. Not in the file
 programs and diagnostic logs. The server deletes its copy of the file after a complete download.
 
 *Import your data* (below it, and linked in the empty first chat) takes that file on a new, empty Jeffi: no host, no
-applet, no chat message. Choose the file, enter the code. The whole file is checked before anything is unpacked, and
+applet (removed ones do not count, and the import replaces them), no chat message. Choose the file, enter the code. The whole file is checked before anything is unpacked, and
 it is refused if the code is wrong, the file is damaged, it comes from a newer version, or you could not sign in as an
 admin afterwards (the same Home Assistant person, or without Home Assistant an admin with a password). A refusal
 changes nothing. Jeffi then restarts and puts the data in place; if it does not come back by itself, start it. It

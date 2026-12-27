@@ -254,8 +254,8 @@ describe("the words beside the buttons", () => {
 		expect(approvedText({ on: true, activeVersion: 2 }, 3)).toEqual(["Approved.", "v2 is still on."]);
 	});
 
-	it("says that rejecting the only draft takes the applet with it", () => {
-		expect(rejectQuestion(detail([draft(1)]), 1)).toBe("Reject v1? The applet goes with it.");
+	it("says that rejecting the only draft removes the applet", () => {
+		expect(rejectQuestion(detail([draft(1)]), 1)).toBe("Reject v1? The applet moves to Recently removed.");
 		expect(rejectQuestion(detail([draft(2), version(1)]), 2)).toBe("Reject the draft v2?");
 	});
 

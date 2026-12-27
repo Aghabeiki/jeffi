@@ -54,15 +54,23 @@ export function createLatch<T>(initial: T, apply: (value: T) => void): Latch<T> 
 /** This close to the bottom still counts as being at the bottom. */
 export const BOTTOM_THRESHOLD_PX = 64;
 
+/** Where the way up is measured from, and how high the list was there. */
+export interface ScrollMark {
+	top: number;
+	height: number;
+}
+
 /**
- * Whether a scroll of the list takes the reader away from the bottom, whatever moved it (focus, scrollIntoView, find, a
- * screen reader: none of them sends a gesture). Both the way up and the gap to the bottom must pass the threshold: the
- * list itself nudges up a few px while new content has already put the bottom far off, and folding a tall row moves it
- * far up while it stays at the bottom. `mark` is the position the way up is measured from, so small steps add up.
+ * Whether a scroll of the list takes the reader away from the bottom without a gesture having said so (focus,
+ * scrollIntoView, find, a screen reader). A move up that comes with a changed height is the list's own correction: it
+ * measures or loads rows above and moves itself, so the mark starts anew there. At the same height both the way up and
+ * the gap to the bottom must pass the threshold: the list itself nudges up a few px while new content has already put the
+ * bottom far off, and folding a tall row moves it far up while it stays at the bottom. Small steps add up from the mark.
  */
-export function followScroll(mark: number, top: number, fromBottom: number): { mark: number; away: boolean } {
-	if (top >= mark || fromBottom <= BOTTOM_THRESHOLD_PX) return { mark: top, away: false };
-	return mark - top > BOTTOM_THRESHOLD_PX ? { mark: top, away: true } : { mark, away: false };
+export function followScroll(mark: ScrollMark, top: number, height: number, fromBottom: number): { mark: ScrollMark; away: boolean } {
+	const here = { top, height };
+	if (top >= mark.top || height !== mark.height || fromBottom <= BOTTOM_THRESHOLD_PX) return { mark: here, away: false };
+	return mark.top - top > BOTTOM_THRESHOLD_PX ? { mark: here, away: true } : { mark, away: false };
 }
 
 /** The new stick-to-bottom value after Virtuoso reports `atBottom`, or undefined to leave it alone. */

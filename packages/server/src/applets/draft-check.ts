@@ -6,7 +6,7 @@
 import { REDACTED } from "../guard/redact.ts";
 
 /** The helpers whose promise is of no use as a value. */
-const VALUE_HELPERS: ReadonlySet<string> = new Set(["store.get", "store.has", "secrets.get", "tools.http", "tools.ha.read", "tools.ha.call", "ai.text", "ai.json", "ai.choose", "later.cancel"]);
+const VALUE_HELPERS: ReadonlySet<string> = new Set(["store.get", "store.has", "secrets.get", "tools.http", "tools.ha.read", "tools.ha.call", "tools.time.local", "ai.text", "ai.json", "ai.choose", "later.cancel"]);
 /** A call right after one of these takes the promise itself. */
 const TAKES_VALUE: ReadonlySet<string> = new Set(["!", "=", "+=", "-=", "*=", "/=", "%=", "**=", "==", "===", "!=", "!==", "<", ">", "<=", ">=", "+", "-", "*", "/", "%", "**", "${"]);
 /** After these the promise can still be handed on (`return a ?? store.get(…)`): see `consumed`. */

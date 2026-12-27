@@ -15,8 +15,9 @@ import { memoizedRun } from "../approvals/run-ref.ts";
 import { redactText } from "../guard/redact.ts";
 import type { HaClient } from "./client.ts";
 import { resolveConfigTarget, runConfig } from "./config-tool.ts";
+import { EDITS_MAX } from "./document.ts";
 import { type ConfigKind, ENTITY_ID, fence, ids, infoOf, makeResult, parseControl, Refusal } from "./tool-support.ts";
-import { mayUseArea, mayUseDomain, mayUseEntity } from "./scope.ts";
+import { mayUseArea, mayUseDomain, mayUseEntity, type Person, personOf, refuseEntity } from "./scope.ts";
 import { type HaUndoStore, isObject } from "./undo.ts";
 import {
 	areaLabel, describeChange, type EntityRow, entityRows, type HistoryPoint, keyAttributes, oneLine, pillOf, rankRows,
@@ -30,6 +31,8 @@ export interface HaToolsOptions {
 	/** The live account behind a user id; undefined for none (a record without a user belongs to the admin: no actor sandbox). */
 	actor: (userId: number) => ActorView | undefined;
 	redact?: (text: string) => string;
+	/** The install's key for the `revision` and `seen` of `ha_config` (config-tool.ts). */
+	key: string;
 	/** How long `ha_control` waits for the new state to show (default 600 ms). */
 	settleMs?: number;
 }
@@ -40,20 +43,13 @@ const TOP_PILLS = 12;
 const SETTLE_MS = 600;
 const TIMELINE_MAX = 30;
 
-/** Who a tool call acts for (no actor: the admin, no sandbox); `voice` for a room speaker's run. */
-interface Caller {
+/** Who a tool call acts for. */
+interface Caller extends Person {
 	ha: HaClient;
-	actor: ActorView | undefined;
 	userId: number | undefined;
-	voice: boolean;
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-/** A physical voice satellite: confined to its own area like a restricted account, no locks or automations (guard/actor.ts satellitePolicy). */
-function satelliteView(areaId: string): ActorView {
-	return { userId: 0, username: "voice-satellite", displayName: "Voice satellite", hasPassword: false, role: "restricted", allowedAreas: [areaId], allowedDomains: [], canLocks: false, canAutomations: false };
-}
 
 export function createHaTools(options: HaToolsOptions): ToolRegistration[] {
 	const redact = options.redact ?? redactText;
@@ -72,18 +68,9 @@ export function createHaTools(options: HaToolsOptions): ToolRegistration[] {
 			throw new Refusal(`Home Assistant is not connected${why}. Ask an admin to check Settings → Home Assistant.`);
 		}
 		const run = await memoizedRun(api, context);
-		const userId = run?.userId;
-		const voice = run?.satelliteAreaId !== undefined;
-		if (run?.satelliteAreaId !== undefined) return { ha, actor: satelliteView(run.satelliteAreaId), userId, voice };
-		const actor = userId === undefined ? undefined : options.actor(userId);
-		if (userId !== undefined && actor === undefined) throw new Refusal("this account no longer exists or is disabled");
-		return { ha, actor, userId, voice };
+		return { ha, userId: run?.userId, ...personOf(run, options.actor) };
 	}
-	/** Refuses an entity the caller's account may not use, or, by voice, one the owner hid from Assist. */
-	const may = ({ ha, actor, voice }: Caller, entityId: string): void => {
-		if (actor !== undefined && !mayUseEntity(actor, ha, entityId)) throw new Refusal(`\`${entityId}\` is not available to this account (its area or domain is not allowed).`);
-		if (voice && ha.isUnexposed(entityId)) throw new Refusal(`\`${entityId}\` is not exposed to Assist, so voice cannot use it.`);
-	};
+	const may = (who: Caller, entityId: string): void => refuseEntity(who, who.ha, entityId);
 	const guarded = <A>(kind: string, run: (args: A, api: ToolExecutionApi, context: Context) => Promise<ReturnType<typeof result>>) =>
 		async (args: A, api: ToolExecutionApi, context: Context) => {
 			try {
@@ -334,19 +321,25 @@ export function createHaTools(options: HaToolsOptions): ToolRegistration[] {
 	const config = defineTool({
 		name: "ha_config",
 		description:
-			"Read or change Home Assistant configuration. action: get {kind?, target_id} | config_check (validate the YAML) | automation_set | automation_delete | script_set | script_delete | scene_set | scene_delete {target_id, config} | entity_update {target_id: entity_id, entity_patch} | dashboard_set {target_id: dashboard url_path or 'default', config}. Config ids are used exactly as given (case and hyphens kept). Every change records the state before it and returns a diff and an `undoId` (the owner's Undo button restores it); run config_check after a change. Look at the current config with `get` first.",
+			"Read or change Home Assistant configuration. get {kind?, target_id, path?} returns the item or the part at the JSON Pointer `path`, with `revision`, and `seen` if all of it is shown (a long part comes as an outline: read deeper). Change what exists with edit {kind?, target_id, revision, edits: [{op: add|replace|remove, path, value?, seen?, replace_hidden?}]} (automation, script, scene, dashboard): the rest is kept; replacing or removing an object, list or long or multi-line text needs that path's `seen`, and a hidden short value `replace_hidden: true`. automation_set | script_set | scene_set | dashboard_set {target_id, config} create; over an existing one they need the whole item's revision and seen. Also: automation_delete | script_delete | scene_delete | dashboard_list | dashboard_create {target_id: url path with a hyphen, title, icon?} (empty) | entity_update {target_id: entity_id, entity_patch} | config_check. A dashboard is a url path or 'default'. A change returns a diff, the new revision and an `undoId` (the owner's Undo button); run config_check after it.",
 		parameters: obj({
-			action: oneOf(["get", "config_check", "automation_set", "automation_delete", "script_set", "script_delete", "scene_set", "scene_delete", "entity_update", "dashboard_set"] as const),
-			kind: opt(oneOf(["automation", "script", "scene", "entity", "dashboard"] as const, { description: "get: what to read (default: from the target_id's domain)" })),
+			action: oneOf(["get", "config_check", "edit", "automation_set", "automation_delete", "script_set", "script_delete", "scene_set", "scene_delete", "entity_update", "dashboard_list", "dashboard_create", "dashboard_set"] as const),
+			kind: opt(oneOf(["automation", "script", "scene", "entity", "dashboard"] as const, { description: "get, edit: what target_id is (default: from its domain; a bare name is a dashboard)" })),
 			target_id: opt(str({ description: "Config id, entity id (automation.x accepted), or dashboard url_path" })),
+			path: opt(str({ description: "get: a JSON Pointer such as /views/0/cards/1" })),
+			revision: opt(str({ description: "edit and *_set on an existing item: from get" })),
+			seen: opt(str({ description: "*_set on an existing item: the seen of the whole item, from get" })),
+			edits: opt(arr(obj({ op: oneOf(["add", "replace", "remove"] as const), path: str(), value: opt(unknown()), seen: opt(str()), replace_hidden: opt(bool()) }), { minItems: 1, maxItems: EDITS_MAX })),
 			config: opt(map(unknown())),
 			entity_patch: opt(obj({ name: opt(nullable(str())), area_id: opt(nullable(str())), disabled_by: opt(nullable(oneOf(["user"] as const))), hidden_by: opt(nullable(oneOf(["user"] as const))), aliases: opt(arr(str())) })),
+			title: opt(str({ description: "dashboard_create" })),
+			icon: opt(str({ description: "dashboard_create, e.g. mdi:home" })),
 		}),
 		replay: "unsafe",
 		execute: guarded("config", async (args, api, context) => {
 			const who = await caller(api, context);
 			const { ha, actor, userId } = who;
-			return runConfig({ ha, actor, userId, conversationId: String(api.conversationId), undo: options.undo(), result, may: (entityId) => may(who, entityId) }, args);
+			return runConfig({ ha, actor, userId, conversationId: String(api.conversationId), undo: options.undo(), result, redact, key: options.key, may: (entityId) => may(who, entityId) }, args);
 		}),
 	});
 

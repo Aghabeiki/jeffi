@@ -137,6 +137,8 @@ export interface AppletSummary {
 	on: boolean;
 	activeVersion?: number;
 	draftVersion?: number;
+	/** Of an approved applet: its last draft was rejected then, and there is no newer one. */
+	draftRejectedAt?: number;
 	/** The version that starts when the current run ends. */
 	nextVersion?: number;
 	personal: boolean;
@@ -189,6 +191,18 @@ export interface MemberApplet {
 	result?: { value: Json; at: number };
 }
 
+/** A rejected or deleted applet, kept for a while so that an admin can bring it back. */
+export interface RemovedApplet {
+	id: number;
+	name: string;
+	removedAt: number;
+	/** The account's name when it was removed. */
+	removedBy: string;
+	how: "rejected" | "deleted";
+	/** Until it is deleted for good. */
+	daysLeft: number;
+}
+
 /** A secret an admin set, or one an applet declares. Never a value. */
 export interface AppletSecretView {
 	name: string;
@@ -216,6 +230,11 @@ export type AppletClientFrame = { reqId?: string } & (
 	/** An old version as a new draft. */
 	| { type: "applet_restore"; id: number; version: number }
 	| { type: "applet_delete"; id: number }
+	| { type: "applet_removed_list" }
+	/** Bring a removed applet back, off. */
+	| { type: "applet_undelete"; id: number }
+	/** Delete a removed applet and everything under it, now. */
+	| { type: "applet_purge"; id: number }
 	/** Delete what `run` stored; refused while a run goes. */
 	| { type: "applet_clear_store"; id: number }
 	/** Absent leaves it, null goes back to the default. */
@@ -232,7 +251,7 @@ export type AppletClientFrame = { reqId?: string } & (
 
 export const APPLET_FRAME_TYPES: ReadonlySet<string> = new Set([
 	"applet_list", "applet_read", "applet_fields", "applet_approve", "applet_reject", "applet_start", "applet_stop", "applet_switch", "applet_test", "applet_pin",
-	"applet_restore", "applet_delete", "applet_clear_store", "applet_model", "applet_limit", "applet_input", "applet_runs", "applet_run", "applet_secret_list", "applet_secret_set", "applet_secret_delete",
+	"applet_restore", "applet_delete", "applet_removed_list", "applet_undelete", "applet_purge", "applet_clear_store", "applet_model", "applet_limit", "applet_input", "applet_runs", "applet_run", "applet_secret_list", "applet_secret_set", "applet_secret_delete",
 ]);
 
 /** The applet frames everyone signed in may send; the rest are an admin's. */

@@ -12,6 +12,7 @@ import type { AgentRuntime } from "../harness/runtime.ts";
 import { mcpNamespace } from "@earendil-works/pi-mcp";
 import { MCP_SECTION, type StoredMcpServer, validateStoredServer } from "../mcp/ui-store.ts";
 import { MODELS_SECTION, type StoredEndpoint } from "../models/store.ts";
+import { ITEM_KEY_SECRET } from "../ha/config-tool.ts";
 import { VAPID_SECRET } from "../notify/webpush.ts";
 import { applyImport, type ExportableSection, exportSettings, ImportError, planImport, plainUrl, type SecretNote, describeSecret, type SettingsExport } from "../store/export.ts";
 import { SETTINGS_SPECS } from "./settings-sections.ts";
@@ -192,7 +193,7 @@ export function buildExport(runtime: AgentRuntime, agentVersion: string): Settin
 	const hosts = runtime.hosts.list().map((h) => h.name);
 	const file = exportSettings(runtime.settings, EXPORT_SECTIONS, {
 		agentVersion,
-		skipSecrets: [VAPID_SECRET],
+		skipSecrets: [VAPID_SECRET, ITEM_KEY_SECRET],
 		notIncluded: [...NOT_INCLUDED, ...(hosts.length > 0 ? [`Hosts in use here (add them first if the file refers to them): ${hosts.join(", ")}`] : [])],
 	});
 	return { ...file, memory: { entries: exportMemory(runtime.brain.memory) } };

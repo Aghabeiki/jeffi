@@ -3,7 +3,8 @@
  * body = the runbook), optionally with more files, shipped in `packages/server/skills/`. The owner's own runbooks live in
  * the settings database (`runbooks` section, Settings → Runbooks): a name, a description and a markdown body; a custom
  * runbook with a built-in's name replaces it. Custom runbooks are read live, so the prompt's index and `skill_read` follow
- * a save from the next model request on. The agent has no tool that writes a runbook.
+ * a save from the next model request on. The agent saves one only through `runbook_save` (memory/runbook-save.ts), which
+ * asks first every time.
  */
 import { existsSync, readdirSync, readFileSync, type Stats, statSync } from "node:fs";
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
@@ -89,6 +90,7 @@ export class SkillsLibrary {
 	/** Skills of the enabled installed packages (src/packages/manager.ts), replaced on every package reload. */
 	#packages = new Map<string, Skill>();
 	readonly #listeners = new Set<() => void>();
+	readonly #savedListeners = new Set<() => void>();
 	/** Problems found while loading the built-ins (bad front matter), for the boot log. */
 	readonly problems: string[] = [];
 
@@ -127,6 +129,27 @@ export class SkillsLibrary {
 
 	custom(): CustomRunbook[] {
 		return this.#store?.value(RUNBOOKS_SECTION).runbooks ?? [];
+	}
+
+	/** Whether a built-in or package runbook has this name. */
+	ships(name: string): boolean {
+		return this.#builtin.has(name) || this.#packages.has(name);
+	}
+
+	/** Add one of the owner's runbooks, or replace the one of that name; the others stay as they are. */
+	save(book: Omit<CustomRunbook, "updatedAt">): void {
+		if (this.#store === undefined) throw new RunbookError("there is nowhere to save a runbook");
+		this.#store.update(RUNBOOKS_SECTION, ({ runbooks }) => {
+			const entry = { ...book, updatedAt: Date.now() };
+			return { runbooks: runbooks.some((b) => b.name === book.name) ? runbooks.map((b) => (b.name === book.name ? entry : b)) : [...runbooks, entry] };
+		});
+		for (const fn of this.#savedListeners) fn();
+	}
+
+	/** Told after a `save` (not after one in Settings, which tells the open pages itself). */
+	onSave(fn: () => void): () => void {
+		this.#savedListeners.add(fn);
+		return () => this.#savedListeners.delete(fn);
 	}
 
 	/** Replace the package skills (a package reload) and tell the listeners. */

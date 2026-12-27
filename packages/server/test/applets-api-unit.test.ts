@@ -15,7 +15,7 @@ const PERSONAL = { personalFields: [{ type: "text", key: "station", name: "Stati
 const NOTHING = "there is no such applet";
 const NOT_STARTED = (id: number) => ({ type: "applet_switch_failed", id, name: "Bin day", message: "v2 was not started: the applet was stopped." });
 
-const actor = (userId: number, role: UserRole, allowedAreas: string[] = []) => ({ userId, role, allowedAreas }) as unknown as Actor;
+const actor = (userId: number, role: UserRole, allowedAreas: string[] = []) => ({ userId, role, allowedAreas, displayName: `User ${userId}` }) as unknown as Actor;
 const OWNER = actor(1, "admin");
 const SAM = actor(2, "member");
 /** Kim, three ways. */
@@ -374,7 +374,7 @@ describe("live changes", () => {
 		await rig.idle(id);
 		await new Promise((wake) => setTimeout(wake, 2));
 		expect(changes).toBeGreaterThan(before);
-		changed("delete", () => rig.service.delete(id));
+		changed("delete", () => rig.service.delete(id, "Owner"));
 
 		// Idle, with the clock awake every minute for a schedule that is far off.
 		rig.home.connect();
