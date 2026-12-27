@@ -44,7 +44,8 @@ describe("a list of runs", () => {
 		expect(runs[4]!.returned).toBe("quiet");
 	});
 
-	it("runs a waiting follow-up with its data, also a person's, and refuses one that does not wait", async () => {
+	/** A draft whose `run` and whose part for each person leave a follow-up `off`. */
+	function followUpRig() {
 		const rig = trialRig();
 		const id = rig.draft(
 			{ followUps: [{ key: "off", name: "Off" }], personalFields: [{ type: "text", key: "note", name: "Note" }] },
@@ -52,17 +53,29 @@ describe("a list of runs", () => {
 			'if (ctx.trigger.kind === "follow_up") return ["person", person.name, ctx.trigger.data, shared]; await later("1m", { key: "off", data: person.fields.note })',
 		);
 		const off = (person?: number) => by("follow_up", { followUp: "off", ...(person === undefined ? {} : { person }) });
-		const { runs } = await rig.go(id, [{}, off(), off(), off(2)], { people: [{ note: "a" }, { note: "b" }] });
+		return { off, go: (list: TrialRun[]) => rig.go(id, list, { people: [{ note: "a" }, { note: "b" }] }) };
+	}
+
+	it("runs a waiting follow-up with its data, and refuses one that does not wait", async () => {
+		const { off, go } = followUpRig();
+		const { runs } = await go([{}, off(), off()]);
 		expect(runs[0]!.followUps.map((f) => f.person)).toEqual(["Alex", "Robin", undefined]);
 		expect(runs[1]).toMatchObject({ ok: true, returned: ["run", { followUp: "off", data: 7 }] });
 		expect(runs[1]!.people.map((p) => p.person)).toEqual(["Alex", "Robin"]);
 		expect(runs[2]).toMatchObject({ ok: false, error: 'No follow-up "off" waits, so it did not run.' });
-		const { runs: again } = await rig.go(id, [{}, off(2), off(2)], { people: [{ note: "a" }, { note: "b" }] });
-		expect(again[1]).toMatchObject({ ok: true, returned: null, people: [{ person: "Robin", returned: ["person", "Robin", { followUp: "off", data: "b" }, null] }] });
-		expect(again[2]).toMatchObject({ ok: false, error: 'No follow-up "off" of Robin waits, so it did not run.', people: [] });
 	});
 
-	it("sets ctx.test as a real run does, for every trigger", async () => {
+	it("runs a person's waiting follow-up for that person only, once", async () => {
+		const { off, go } = followUpRig();
+		const { runs } = await go([{}, off(2), off(2)]);
+		expect(runs[1]).toMatchObject({ ok: true, returned: null, people: [{ person: "Robin", returned: ["person", "Robin", { followUp: "off", data: "b" }, null] }] });
+		expect(runs[2]).toMatchObject({ ok: false, error: 'No follow-up "off" of Robin waits, so it did not run.', people: [] });
+	});
+
+	it.each<[string, [number, number?]]>([
+		["for Run now, a schedule, a state and their follow-ups", [0, 5]],
+		["for an event, a button, an input and a call", [5]],
+	])("sets ctx.test as a real run does, %s", async (_what, part) => {
 		const rig = trialRig();
 		const id = rig.draft(
 			{
@@ -80,10 +93,13 @@ describe("a list of runs", () => {
 			'if (ctx.trigger.kind !== "follow_up") await later("1m", { key: "next" }); return [ctx.test, ctx.inputs.n]',
 		);
 		const next = by("follow_up", { followUp: "next" });
-		const triggers: TrialRun[] = [{}, next, by("schedule"), next, by("state", { entity: "light.a", to: "on" }), by("event", {}), by("button", { button: "go" }), by("input", { input: "n", value: 5 }), by("call"), {}];
-		const { runs } = await rig.go(id, triggers);
-		expect(runs.map((r) => (r.returned as [boolean])[0])).toEqual([true, true, false, false, false, false, false, false, false, true]);
-		expect(runs.map((r) => (r.returned as [boolean, number])[1])).toEqual([1, 1, 1, 1, 1, 1, 1, 5, 5, 5]);
+		const lists: [TrialRun, unknown][] = [
+			[{}, [true, 1]], [next, [true, 1]], [by("schedule"), [false, 1]], [next, [false, 1]], [by("state", { entity: "light.a", to: "on" }), [false, 1]],
+			[by("event", {}), [false, 1]], [by("button", { button: "go" }), [false, 1]], [by("input", { input: "n", value: 5 }), [false, 5]], [by("call"), [false, 5]], [{}, [true, 5]],
+		];
+		const half = lists.slice(...part);
+		const { runs } = await rig.go(id, half.map(([run]) => run));
+		expect(runs.map((r) => r.returned)).toEqual(half.map(([, returned]) => returned));
 	});
 
 	it("goes on after a run that failed", async () => {
