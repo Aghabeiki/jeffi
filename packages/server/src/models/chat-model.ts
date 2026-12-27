@@ -4,7 +4,7 @@
  * the chats that have none (at boot too). A sub-agent chat keeps what it was started with. A request already in flight
  * keeps its model; the next one uses the new one. A chat's own model is never replaced, also when it cannot run.
  */
-import type { ModelPick, ThinkingLevelName } from "@jeffi/shared/protocol";
+import type { ModelPick, ModelThinkingLevel } from "@jeffi/shared/protocol";
 import type { Context } from "@earendil-works/chord/context";
 import { configure, type Conversation, type Harness, type ModelRef } from "@earendil-works/pi-durable";
 import { scanAllConversations } from "../harness/conversations.ts";
@@ -15,7 +15,7 @@ import type { ModelManager } from "./manager.ts";
 type OwnPick = Pick<ConversationMeta, "ownModel" | "ownThinking">;
 
 /** A chat's model and effort: its own, else the default's. A chat's own model without an own effort uses the model's. */
-export function agentModel(manager: Pick<ModelManager, "choice">, meta?: OwnPick): { model: ModelRef; thinkingLevel?: ThinkingLevelName } {
+export function agentModel(manager: Pick<ModelManager, "choice">, meta?: OwnPick): { model: ModelRef; thinkingLevel?: ModelThinkingLevel } {
 	const fallback = manager.choice;
 	const { provider, modelId } = meta?.ownModel ?? fallback;
 	const thinkingLevel = meta?.ownThinking ?? (meta?.ownModel ? undefined : fallback.thinking);
@@ -28,7 +28,7 @@ function change(manager: ModelManager, meta: ConversationMeta) {
 }
 
 /** The own pick after a change of it (null: back to Default), checked. Throws ModelError. */
-export async function pickOwnModel(manager: Pick<ModelManager, "choice" | "checkChoice">, current: OwnPick | undefined, pick: { model?: ModelPick | null; thinking?: ThinkingLevelName | null }): Promise<OwnPick> {
+export async function pickOwnModel(manager: Pick<ModelManager, "choice" | "checkChoice">, current: OwnPick | undefined, pick: { model?: ModelPick | null; thinking?: ModelThinkingLevel | null }): Promise<OwnPick> {
 	let ownModel = pick.model === null ? undefined : current?.ownModel;
 	const ownThinking = pick.thinking === undefined ? current?.ownThinking : (pick.thinking ?? undefined);
 	if (pick.model || pick.thinking) {

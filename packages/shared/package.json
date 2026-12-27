@@ -5,5 +5,6 @@
   "type": "module",
   "exports": { ".": "./src/index.ts", "./protocol": "./src/protocol.ts", "./drawing": "./src/drawing.ts", "./drawing-size": "./src/drawing-size.ts" },
   "scripts": { "typecheck": "tsgo --noEmit -p tsconfig.json" },
+  "dependencies": { "@earendil-works/pi-ai": "^1.12.0" },
   "devDependencies": { "typescript": "^5.9.3" }
 }

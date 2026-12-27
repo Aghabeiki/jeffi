@@ -465,6 +465,18 @@ describe("model", () => {
 	});
 });
 
+describe("a failed AI step", () => {
+	it("stores the run as failed with its text, and counts the tokens", async () => {
+		const { service, started, lastRun, faux } = runsRig();
+		faux.setResponses([{ ...answer("half"), stopReason: "length" }]);
+		const id = started({ name: "Cut", limits: { aiTokens: 1000 } }, AI);
+		service.trigger(id, "schedule");
+		const run = await lastRun(id);
+		expect(run).toMatchObject({ ok: false, error: expect.stringMatching(/^The answer was cut off: the applet had \d+ tokens left/) });
+		expect(run.totalAiTokens).toBeGreaterThan(0);
+	});
+});
+
 describe("daily AI limit", () => {
 	it("stops the applet and says so once; Start is refused until the limit is raised", async () => {
 		const { service, started, detail, lastRun, faux, limitReached, restart } = runsRig();

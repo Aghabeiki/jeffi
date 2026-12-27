@@ -1,11 +1,12 @@
 /** The model and thinking effort of one applet's `ai` calls: the default, or its own. */
-import type { AppletDetail, ModelPick, ThinkingLevelName } from "@jeffi/shared/protocol";
+import type { AppletDetail, ModelPick, ModelThinkingLevel } from "@jeffi/shared/protocol";
 import { useState } from "react";
 import { useAppState, useController } from "../../hooks.ts";
 import { ModelPicker } from "../settings/ModelPicker.tsx";
 import { modelChange } from "../settings/models-lib.ts";
+import { ThinkingSelect } from "../settings/ModelShared.tsx";
 import "../settings/settings.css";
-import { effortChange, modelView } from "./model-lib.ts";
+import { modelView } from "./model-lib.ts";
 
 export function AppletModelRow({ detail, busy }: { detail: AppletDetail; busy: boolean }) {
 	const ctl = useController();
@@ -14,7 +15,7 @@ export function AppletModelRow({ detail, busy }: { detail: AppletDetail; busy: b
 	const [error, setError] = useState<string>();
 	if (!chatModels) return <p className="dim">…</p>;
 	const view = modelView(detail, chatModels);
-	const save = async (change: { model?: ModelPick | null; thinking?: ThinkingLevelName | null }) => {
+	const save = async (change: { model?: ModelPick | null; thinking?: ModelThinkingLevel | null }) => {
 		setError(undefined);
 		const r = await ctl.applets.setModel(detail.id, change);
 		if (r && !r.ok) setError(r.error);
@@ -27,19 +28,7 @@ export function AppletModelRow({ detail, busy }: { detail: AppletDetail; busy: b
 					{view.name}
 					{view.gone && <span className="sr-only"> (not available)</span>}
 				</span>
-				{view.levels.length > 0 && (
-					<label className="role-thinking">
-						<span className="dim">thinking</span>
-						<select value={detail.ownThinking ?? ""} aria-label="Thinking level" disabled={busy} onChange={(e) => void save(effortChange(e.target.value))}>
-							<option value="">default</option>
-							{view.levels.map((level) => (
-								<option key={level} value={level}>
-									{level}
-								</option>
-							))}
-						</select>
-					</label>
-				)}
+				<ThinkingSelect levels={view.levels} value={detail.ownThinking} first={view.unset} label="Thinking level" disabled={busy} onChange={(thinking) => void save({ thinking })} />
 				<button type="button" className="btn setting-action" aria-expanded={picking} aria-label="Change the model" disabled={busy} onClick={() => setPicking(!picking)}>
 					Change
 				</button>

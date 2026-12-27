@@ -28,12 +28,12 @@ FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
 # digests GitHub shows on the release's assets), then `npm run notices`.
 FROM node:24-slim AS bw
 ARG TARGETARCH
-ARG BW_CLI_VERSION=2026.11.1
+ARG BW_CLI_VERSION=2026.11.2
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl unzip \
  && case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
-      amd64) NAME=bw-oss-linux SUM=242d77fa741230cbc2f4972eecfc709c73e431cb46adfbd6dade1f367e5a5262 ;; \
-      arm64) NAME=bw-oss-linux-arm64 SUM=02682ca2198ebe10072e33e27964bf33a964c53910657a568ebcf419c3800f3f ;; \
+      amd64) NAME=bw-oss-linux SUM=c03ed7f6612a39e9850b53db9154358e301679a162b06f31acd428be3fa6bd88 ;; \
+      arm64) NAME=bw-oss-linux-arm64 SUM=77edb199cba34305152e1d145704d44d64e175870c67872a054ab4e041e48ebb ;; \
       *) echo "unsupported architecture" >&2; exit 1 ;; \
     esac \
  && curl -fsSL -o /tmp/bw.zip "https://github.com/bitwarden/clients/releases/download/cli-v${BW_CLI_VERSION}/${NAME}-${BW_CLI_VERSION}.zip" \

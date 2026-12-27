@@ -1,4 +1,4 @@
-import type { AssistantItem, EpisodeFoldItem, NoticeItem, UserItem } from "@jeffi/shared/protocol";
+import { type AssistantItem, type EpisodeFoldItem, type NoticeItem, type RunFailureInfo, runFailureWords, type UserItem } from "@jeffi/shared/protocol";
 import { memo, useState } from "react";
 import { fileNames } from "./attachments/files.ts";
 import { SentFiles } from "./attachments/SentFiles.tsx";
@@ -79,7 +79,7 @@ const AssistantRow = memo(function AssistantRow({ item }: { item: AssistantItem 
 					<span className="connector">⎿</span> Cut off: output length limit
 				</div>
 			)}
-			{(item.stop === "error" || item.errorText) && (
+			{item.stop !== "aborted" && (item.stop === "error" || item.errorText) && (
 				<div className="stopped red">
 					<span className="connector">⎿</span> {item.errorText ?? "The model returned an error."}
 				</div>
@@ -198,36 +198,53 @@ function OutgoingRow({ msg }: { msg: OutgoingMessage }) {
 	);
 }
 
-function FailureRow({ reason, detail }: { reason: string; detail?: string }) {
+function FailureRow({ failure }: { failure: RunFailureInfo }) {
 	const ctl = useController();
 	const auth = useAuth();
-	// Retry resumes the failed run: the server allows it only to the person who started that run.
-	const mayRetry = useAppState((s) => runAccess(s.conv?.live.runOwner, auth.role).steer);
+	// Continue and Retry resume the run: the server allows that only to the person who started it.
+	const mayResume = useAppState((s) => runAccess(s.conv?.live.runOwner, auth.role).steer);
 	const [busy, setBusy] = useState(false);
+	const { title, hint, fault, action } = runFailureWords(failure, auth.role === "admin");
+	const actions = action && (
+		<div className="failure-actions">
+			{mayResume && (
+				<button
+					type="button"
+					className="btn btn-small"
+					disabled={busy}
+					onClick={async () => {
+						setBusy(true);
+						await ctl.continueRun();
+						setBusy(false);
+					}}
+				>
+					{busy ? (action === "Retry" ? "Retrying…" : "Continuing…") : action}
+				</button>
+			)}
+			<span className="dim">{mayResume ? "or send a new message" : `only the person who started it can ${action.toLowerCase()}`}</span>
+		</div>
+	);
+	if (!fault) {
+		return (
+			<div className="row row-failure row-notice">
+				<span className="notice-glyph" aria-hidden="true">
+					※
+				</span>
+				<div>
+					<div>{title}</div>
+					{hint && <div>{hint}</div>}
+					{actions}
+				</div>
+			</div>
+		);
+	}
 	return (
 		<div className="row row-failure" role="alert">
 			<div className="failure-box">
-				<div>
-					<span className="red">✗ Run failed</span> <span className="dim">· {reason}</span>
-				</div>
-				{detail && <div className="failure-detail">{detail}</div>}
-				<div className="failure-actions">
-					{mayRetry && (
-						<button
-							type="button"
-							className="btn btn-small"
-							disabled={busy}
-							onClick={async () => {
-								setBusy(true);
-								await ctl.continueRun();
-								setBusy(false);
-							}}
-						>
-							{busy ? "Retrying…" : "Retry"}
-						</button>
-					)}
-					<span className="dim">{mayRetry ? "or send a new message" : "only the person who started it can retry"}</span>
-				</div>
+				<div className="red">✗ {title}</div>
+				{hint && <div>{hint}</div>}
+				{failure.detail && <div className="failure-detail">{failure.detail}</div>}
+				{actions}
 			</div>
 		</div>
 	);
@@ -263,7 +280,16 @@ export function RowView({ row, activeApprovalId, onRewind }: { row: Row; activeA
 					)}
 				</div>
 			);
+		case "summary_failed":
+			return (
+				<div className="row row-notice">
+					<span className="notice-glyph" aria-hidden="true">
+						⧉
+					</span>
+					<span>The older part of this chat could not be summarized. Jeffi tries again later.</span>
+				</div>
+			);
 		case "failure":
-			return <FailureRow reason={row.reason} detail={row.detail} />;
+			return <FailureRow failure={row.failure} />;
 	}
 }

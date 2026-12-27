@@ -1,7 +1,12 @@
-import type { CatalogModel, EndpointModelInfo, ModelsView, ServerFrame } from "@jeffi/shared/protocol";
+import type { CatalogModel, ChatModels, ConversationSummary, EndpointModelInfo, ModelsView, ServerFrame } from "@jeffi/shared/protocol";
+import { createElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { ControllerContext } from "../../hooks.ts";
 import { MockModels } from "../../mock/models.ts";
+import { Controller } from "../../state/controller.ts";
 import { initialState, reduce } from "../../state/store.ts";
+import { ChatModelPanel } from "../ChatModel.tsx";
 import {
 	canConnect,
 	changedTarget,
@@ -20,7 +25,9 @@ import {
 	pinDraft,
 	pinsPayload,
 	pinsProblem,
+	reportedEfforts,
 } from "./models-lib.ts";
+import { RolesSection } from "./ModelRoles.tsx";
 
 const view = (revision: number, mainModel = "m1"): ModelsView => ({
 	revision,
@@ -119,7 +126,7 @@ describe("endpoint editor rules", () => {
 			{ id: "b", reported: {}, pins: {} },
 		];
 		const drafts = draftsFor(models);
-		expect(drafts.a).toEqual({ context: "", maxTokens: "4096", reasoning: "off", image: "", costInput: "", costOutput: "" });
+		expect(drafts.a).toEqual({ context: "", maxTokens: "4096", reasoning: "off", image: "", efforts: "", costInput: "", costOutput: "" });
 		expect(pinsPayload(drafts)).toEqual({ a: { maxTokens: 4096, reasoning: false } });
 		drafts.b = { ...pinDraft(undefined), context: " 8192 ", image: "on", costInput: "0.5", costOutput: "0" };
 		drafts.a = pinDraft(undefined);
@@ -129,6 +136,18 @@ describe("endpoint editor rules", () => {
 		expect(pinsProblem({ b: { ...drafts.b!, costInput: "-1" } })).toMatch(/dollars/);
 		expect(limitSources(models[0]!, drafts.a!)).toBe("Context: reported 65536 · Output: fallback 8192");
 		expect(limitSources(models[1]!, drafts.b!)).toBe("Context: user pin · Output: fallback 8192");
+	});
+
+	it("sends the owner's thinking levels, and shows the reported ones as they would be typed", () => {
+		const pins = { efforts: ["none", "low"] };
+		const draft = pinDraft(pins);
+		expect(draft.efforts).toBe("none, low");
+		expect(pinsPayload({ a: draft })).toEqual({ a: pins });
+		expect(pinsPayload({ a: { ...draft, efforts: " high max,high " } })).toEqual({ a: { efforts: ["high", "max"] } });
+		expect(pinsPayload({ a: { ...draft, efforts: " " } })).toEqual({});
+		expect(reportedEfforts({})).toBe("");
+		expect(reportedEfforts({ thinking: { efforts: ["low", "high"] } })).toBe("low, high");
+		expect(reportedEfforts({ thinking: { efforts: ["low"], format: "chat-template" } })).toBe("none, low");
 	});
 
 	it("parses typed model ids", () => {
@@ -148,6 +167,61 @@ describe("model picker", () => {
 			["anthropic", 2],
 			["lab", 1],
 		]);
+	});
+});
+
+describe("the thinking menu of a chat and of the default model", () => {
+	const option = { provider: "a", providerLabel: "A", id: "big", name: "Big", contextWindow: 1, maxTokens: 1, reasoning: true, image: true, thinkingLevels: ["low" as const] };
+	const NOT_OFFERED = '<option value="high" selected="">high (not offered)</option>';
+	const shown = (element: ReactNode, frames: ServerFrame[] = [], open?: string) => {
+		const ctl = new Controller({ createSocket: () => { throw new Error("no socket in this test"); } });
+		for (const frame of frames) ctl.store.dispatch({ type: "frame", frame });
+		if (open) ctl.store.dispatch({ type: "select", conversationId: open });
+		return renderToStaticMarkup(createElement(ControllerContext.Provider, { value: ctl }, element));
+	};
+
+	it("shows a chat's level that is not offered, and names the default's level when the chat follows it", () => {
+		const chatModels: ChatModels = { default: { provider: "a", modelId: "big", name: "Big", ready: true, image: true, thinking: "low" }, catalog: [option] };
+		const chat = (own: Partial<ConversationSummary>) => {
+			const summary = { id: "c1", kind: "chat", title: "", ...own } as ConversationSummary;
+			const hello: ServerFrame = { type: "hello", agent: { name: "jeffi", version: "1", protocol: 1, modelReady: true, vault: "absent" }, hosts: [], conversations: [summary], rootConversationId: "c1", serverTime: 0 };
+			return shown(createElement(ChatModelPanel, { onClose: () => {} }), [hello, { type: "chat_models", chatModels }], "c1");
+		};
+		expect(chat({ ownThinking: "high" })).toContain(`<option value="">default (low)</option><option value="low">low</option>${NOT_OFFERED}`);
+		expect(chat({ ownModel: { provider: "a", modelId: "big", name: "Big" }, ownThinking: "high" })).toContain(`<option value="">default</option><option value="low">low</option>${NOT_OFFERED}`);
+	});
+
+	it("says that nothing chosen means off, only where the chat's model can be switched off", () => {
+		const first = (thinkingLevels: ("off" | "low")[]) => {
+			const chatModels: ChatModels = { default: { provider: "a", modelId: "big", name: "Big", ready: true, image: true }, catalog: [{ ...option, thinkingLevels }] };
+			const summary = { id: "c1", kind: "chat", title: "" } as ConversationSummary;
+			const hello: ServerFrame = { type: "hello", agent: { name: "jeffi", version: "1", protocol: 1, modelReady: true, vault: "absent" }, hosts: [], conversations: [summary], rootConversationId: "c1", serverTime: 0 };
+			return shown(createElement(ChatModelPanel, { onClose: () => {} }), [hello, { type: "chat_models", chatModels }], "c1");
+		};
+		expect(first(["off", "low"])).toContain('<option value="" selected="">default (off)</option>');
+		expect(first(["low"])).toContain('<option value="" selected="">default</option>');
+	});
+
+	it("shows the default model's level that is not offered, also when the model has no level at all", () => {
+		const roles = (thinkingLevels: "low"[]) =>
+			shown(createElement(RolesSection, { view: { ...view(1, "big"), catalog: [{ ...option, thinkingLevels }], default: { effective: { provider: "a", modelId: "big", thinking: "high" }, ready: true } } }));
+		expect(roles(["low"])).toContain(`<option value="">default</option><option value="low">low</option>${NOT_OFFERED}`);
+		expect(roles([])).toContain(`<option value="">default</option>${NOT_OFFERED}`);
+	});
+
+	it("says in one line that a model is too small for chats, in both places", () => {
+		const NOTE = "Too small for chats.";
+		const sized = (contextWindow: number) => {
+			const chatModels: ChatModels = { default: { provider: "a", modelId: "big", name: "Big", ready: true, image: true }, catalog: [{ ...option, contextWindow }] };
+			const summary = { id: "c1", kind: "chat", title: "" } as ConversationSummary;
+			const hello: ServerFrame = { type: "hello", agent: { name: "jeffi", version: "1", protocol: 1, modelReady: true, vault: "absent" }, hosts: [], conversations: [summary], rootConversationId: "c1", serverTime: 0 };
+			return [
+				shown(createElement(RolesSection, { view: { ...view(1, "big"), catalog: [{ ...option, contextWindow }], default: { effective: { provider: "a", modelId: "big" }, ready: true } } })),
+				shown(createElement(ChatModelPanel, { onClose: () => {} }), [hello, { type: "chat_models", chatModels }], "c1"),
+			];
+		};
+		for (const html of sized(31_999)) expect(html).toContain(NOTE);
+		for (const html of sized(32_000)) expect(html).not.toContain(NOTE);
 	});
 });
 

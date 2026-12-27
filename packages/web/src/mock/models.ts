@@ -2,22 +2,23 @@
  * Settings → Models in the in-browser mock: a realistic view (keys from env and saved here, a LAN llama.cpp box, a
  * gateway) and the same frame semantics as src/models on the server. Keys never enter the view; only their last four.
  */
-import type { CatalogModel, ChatModels, ClientFrame, EndpointInfo, EndpointModelInfo, Json, KeyStatus, ModelChoice, ModelsClientFrame, ModelsView, ModelTestResult, ThinkingLevelName } from "@jeffi/shared/protocol";
+import type { CatalogModel, ChatModels, ClientFrame, EndpointInfo, EndpointModelInfo, Json, KeyStatus, ModelChoice, ModelsClientFrame, ModelsView, ModelTestResult, ModelThinkingLevel } from "@jeffi/shared/protocol";
 import { MODEL_FRAME_TYPES } from "@jeffi/shared/protocol";
-
-const LEVELS: ThinkingLevelName[] = ["off", "minimal", "low", "medium", "high"];
 
 interface MockProvider {
 	id: string;
 	label: string;
 	key: KeyStatus;
-	models: Omit<CatalogModel, "provider" | "providerLabel" | "thinkingLevels">[];
+	models: Omit<CatalogModel, "provider" | "providerLabel">[];
 }
 
-const m = (id: string, name: string, contextWindow: number, maxTokens: number, costInput: number, costOutput: number, reasoning = true, image = true) => ({ id, name, contextWindow, maxTokens, costInput, costOutput, reasoning, image });
+const m = (id: string, name: string, contextWindow: number, maxTokens: number, costInput: number, costOutput: number, reasoning = true, image = true, ...more: ModelThinkingLevel[]) => {
+	const thinkingLevels: ModelThinkingLevel[] = reasoning ? ["off", "minimal", "low", "medium", "high", ...more] : [];
+	return { id, name, contextWindow, maxTokens, costInput, costOutput, reasoning, image, thinkingLevels };
+};
 
 const CATALOG: Record<string, MockProvider["models"]> = {
-	anthropic: [m("claude-opus-5-6", "Claude Opus 5.6", 1_000_000, 64000, 5, 25), m("claude-sonnet-5-6", "Claude Sonnet 5.6", 1_000_000, 64000, 3, 15), m("claude-haiku-5-5", "Claude Haiku 5.5", 200_000, 32000, 1, 5)],
+	anthropic: [m("claude-opus-5-6", "Claude Opus 5.6", 1_000_000, 64000, 5, 25, true, true, "xhigh", "max"), m("claude-sonnet-5-6", "Claude Sonnet 5.6", 1_000_000, 64000, 3, 15, true, true, "xhigh", "max"), m("claude-haiku-5-5", "Claude Haiku 5.5", 200_000, 32000, 1, 5)],
 	openai: [m("gpt-5.4", "GPT-5.4", 400_000, 128000, 1.25, 10), m("gpt-5.4-mini", "GPT-5.4 mini", 400_000, 128000, 0.25, 2)],
 	openrouter: [m("deepseek/deepseek-v4", "DeepSeek V4", 163_840, 32768, 0.27, 1.1), m("moonshotai/kimi-k3", "Kimi K3", 262_144, 32768, 0.6, 2.5, true, false), m("qwen/qwen3-coder-plus", "Qwen3 Coder Plus", 262_144, 65536, 0.4, 1.6, false, false)],
 	groq: [m("openai/gpt-oss-120b", "GPT OSS 120B", 131_072, 32766, 0.15, 0.6, true, false), m("moonshotai/kimi-k2-instruct", "Kimi K2 Instruct", 131_072, 16384, 1, 3, false, false)],
@@ -61,7 +62,7 @@ export class MockModels {
 			discoveredAt: Date.now() - 3_600_000 * 26,
 			models: [
 				epModel("qwen3-coder-30b-a3b-instruct-q5_k_m.gguf", { contextWindow: 65536 }, { maxTokens: 8192 }),
-				epModel("gpt-oss-20b-mxfp4.gguf", { contextWindow: 131072, reasoning: true }, { costInput: 0, costOutput: 0 }),
+				epModel("gpt-oss-20b-mxfp4.gguf", { contextWindow: 131072, reasoning: true, thinking: { efforts: ["low", "medium", "high"], format: "chat-template" } }, { costInput: 0, costOutput: 0 }),
 			],
 		},
 		{
@@ -96,10 +97,10 @@ export class MockModels {
 	/** What everyone is told: the default and the models a chat can pick. */
 	chatModels(): ChatModels {
 		const catalog = this.catalog();
-		const { provider, modelId } = this.choice;
+		const { provider, modelId, thinking } = this.choice;
 		const found = catalog.find((x) => x.provider === provider && x.id === modelId);
 		return {
-			default: { provider, modelId, name: found?.name ?? modelId, ready: found !== undefined, image: found?.image ?? true },
+			default: { provider, modelId, name: found?.name ?? modelId, ready: found !== undefined, image: found?.image ?? true, ...(thinking ? { thinking } : {}) },
 			catalog: catalog.map(({ maxTokens: _m, costInput: _in, costOutput: _out, ...rest }) => rest),
 		};
 	}
@@ -107,10 +108,11 @@ export class MockModels {
 	private catalog(): CatalogModel[] {
 		const out: CatalogModel[] = [];
 		for (const p of this.providers)
-			for (const x of p.models) out.push({ ...x, provider: p.id, providerLabel: p.label, thinkingLevels: x.reasoning ? (p.id === "anthropic" ? [...LEVELS, "xhigh"] : LEVELS) : [] });
+			for (const x of p.models) out.push({ ...x, provider: p.id, providerLabel: p.label });
 		for (const e of this.endpoints) {
 			if (e.auth === "apiKey" && !e.key.set) continue;
 			for (const x of e.models) {
+				const efforts = x.pins.efforts ?? x.reported.thinking?.efforts ?? ["low", "medium", "high"];
 				const reasoning = x.pins.reasoning ?? x.reported.reasoning ?? false;
 				const ctx = x.pins.contextWindow ?? x.reported.contextWindow ?? 32768;
 				out.push({
@@ -122,7 +124,7 @@ export class MockModels {
 					maxTokens: Math.min(ctx, x.pins.maxTokens ?? x.reported.maxTokens ?? 8192),
 					reasoning,
 					image: x.pins.image ?? x.reported.image ?? false,
-					thinkingLevels: reasoning ? LEVELS : [],
+					thinkingLevels: reasoning ? (efforts.map((word) => (word === "none" ? "off" : word)) as ModelThinkingLevel[]) : [],
 					...(x.pins.costInput !== undefined ? { costInput: x.pins.costInput } : {}),
 					...(x.pins.costOutput !== undefined ? { costOutput: x.pins.costOutput } : {}),
 				});

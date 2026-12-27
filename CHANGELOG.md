@@ -2,6 +2,23 @@
 
 Versions are `major.minor.patch`: a patch fixes, a minor adds, a major needs you to do something.
 
+## 2.5.1
+
+- An applet's AI step now fails with the reason when the answer is cut off or empty, or the request is too large for the model.
+- With no thinking level chosen, applets no longer switch the model's thinking off.
+- The thinking menu now offers "max" for models that have it.
+- Custom endpoints offer only the levels the server reports (OpenRouter style and llama.cpp). Connect each endpoint once more so that Jeffi reads them.
+- You can type a custom model's thinking levels yourself, under its limits.
+- On a custom endpoint whose model can switch thinking off, a chat with no level chosen now switches it off.
+- A saved level a model no longer offers is shown as such, and you can clear it.
+- A settings import now checks the limits of custom models.
+- Summaries of long chats no longer fail because the model's thinking used up their room.
+- Chats on models with a small context window are no longer summarized over and over.
+- Models under 32,000 tokens of context are marked as too small for chats, and a chat on one is no longer summarized during a run.
+- For idle chats, "At least % full" now counts only the room beside the prompt and tools.
+- Updated the Pi libraries, the Bitwarden CLI and the base of the `gatekeeper-ssh` image.
+- A run that ends without an answer now says why in plain words, and a stop no longer looks like an error.
+
 ## 2.5.0
 
 - Jeffi can try any saved version of an applet, not only a draft, and says which one ran.

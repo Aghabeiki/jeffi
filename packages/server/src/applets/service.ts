@@ -3,7 +3,7 @@
  * what a run leaves behind. A run starts when `trigger` or `testRun` is called, and after `listen` also by itself. That
  * the admin's calls come from an admin is the caller's to check; what a member reads or saves takes the viewer.
  */
-import type { AppletDetail, AppletRunPage, AppletRunView, AppletSecretView, AppletSummary, AppletVersion, MemberApplet, ModelPick, RemovedApplet, ThinkingLevelName } from "@jeffi/shared/protocol";
+import type { AppletDetail, AppletRunPage, AppletRunView, AppletSecretView, AppletSummary, AppletVersion, MemberApplet, ModelPick, RemovedApplet, ModelThinkingLevel } from "@jeffi/shared/protocol";
 import { redactJson } from "../guard/redact.ts";
 import { agentModel, pickOwnModel } from "../models/chat-model.ts";
 import type { SettingsStore } from "../store/settings.ts";
@@ -350,7 +350,7 @@ export class AppletService {
 	// ---- settings of the applet, not of a version: they count from the next run ----
 
 	/** The applet's own model and effort, by the rules of a chat's (null: back to Default). Throws ModelError. */
-	async setModel(id: number, pick: { model?: ModelPick | null; thinking?: ThinkingLevelName | null }): Promise<void> {
+	async setModel(id: number, pick: { model?: ModelPick | null; thinking?: ModelThinkingLevel | null }): Promise<void> {
 		this.#applets.setModel(id, await pickOwnModel(this.#runner.models, this.#applet(id), pick));
 		this.#changed();
 	}

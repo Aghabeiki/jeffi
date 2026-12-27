@@ -391,6 +391,7 @@ button.out-more:hover {
 }
 
 .failure-detail {
+	font-size: 0.75rem;
 	color: var(--text-dim);
 	margin-top: 2px;
 	overflow-wrap: anywhere;

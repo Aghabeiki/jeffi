@@ -9,12 +9,12 @@
  *
  * One `update` writes the section and the keys in one transaction. Key values never appear in errors, logs or audits.
  */
-import type { EndpointApi, EndpointModelPins, ModelChoice } from "@jeffi/shared/protocol";
+import type { EndpointApi, EndpointModelPins, EndpointReported, ModelChoice } from "@jeffi/shared/protocol";
 import { defineSection, SettingsError, SettingsStore } from "../store/settings.ts";
 
 export interface StoredEndpointModel {
 	id: string;
-	reported: { contextWindow?: number; maxTokens?: number; reasoning?: boolean; image?: boolean };
+	reported: EndpointReported;
 	pins: EndpointModelPins;
 	manual?: boolean;
 }

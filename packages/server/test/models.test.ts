@@ -1,18 +1,22 @@
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { UserRole } from "@jeffi/shared/protocol";
-import type { Model } from "@earendil-works/pi-ai";
+import type { ModelThinkingLevel, UserRole } from "@jeffi/shared/protocol";
+import { getSupportedThinkingLevels, type Model, normalizeContext } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
-import { createProvider } from "@earendil-works/pi-ai/models";
+import { createModels, createProvider } from "@earendil-works/pi-ai/models";
+import { fauxProvider } from "@earendil-works/pi-ai/providers/faux";
 import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BUILTIN_ROLES, selectTools } from "../src/agents/roles.ts";
 import type { HostConfig } from "../src/config/index.ts";
 import { type ConversationMeta, grantCovers, grantScopeFor, sandboxOf, type StandingGrant } from "../src/harness/docs.ts";
 import { createPromptExtension, DISCOVERY_RULES, MEMBER_RULES, type PromptOptions, SHORT_HOST_RULES } from "../src/harness/prompt.ts";
-import { discoverModels, extractModels, mergeManualModels } from "../src/models/discovery.ts";
+import { buildExport, importSettings } from "../src/api/export-api.ts";
+import type { AgentRuntime } from "../src/harness/runtime.ts";
+import { discoverModels, DISCOVERY_TIMEOUT_MS, extractModels, mergeManualModels } from "../src/models/discovery.ts";
 import { ModelManager } from "../src/models/manager.ts";
-import { KEY_PROVIDERS } from "../src/models/providers.ts";
+import { checkPins, compactionFor, KEY_PROVIDERS, toPiModel } from "../src/models/providers.ts";
+import type { StoredEndpointModel } from "../src/models/store.ts";
 import { SettingsStore } from "../src/store/settings.ts";
 import { checkBaseUrl, isPrivateAddress, normalizeBaseUrl } from "../src/models/url.ts";
 import { fauxModels, removeDir, tempDir } from "./helpers.ts";
@@ -44,6 +48,23 @@ describe("provider table", () => {
 			models.setProvider(provider);
 			const auth = await models.getAuth(p.id);
 			expect(auth, `${p.id} via a saved key`).toBeDefined();
+		}
+	});
+});
+
+describe("compaction limits", () => {
+	it("follow the model's window", () => {
+		const limits = (reserveTokens: number, keepRecentTokens: number) => ({ reserveTokens, keepRecentTokens, backgroundTokens: 0 });
+		expect([8_192, 16_384, 31_999].map(compactionFor)).toEqual([{ enabled: false }, { enabled: false }, { enabled: false }]);
+		expect([32_000, 32_768, 65_536, 127_999].map(compactionFor)).toEqual([limits(8_000, 2_000), limits(8_192, 2_048), limits(16_384, 4_096), limits(16_384, 7_999)]);
+		expect([128_000, 200_000].map(compactionFor)).toEqual([undefined, undefined]);
+	});
+
+	it("leave room below the limit after a summary, on every window a chat is summarized on", () => {
+		for (let window = 32_000; window <= 127_999; window += window === 127_900 ? 99 : 100) {
+			const { reserveTokens, keepRecentTokens } = compactionFor(window)!;
+			const afterSummary = 12_500 + keepRecentTokens! + 4_000;
+			expect(window - reserveTokens! - afterSummary, `a ${window} window`).toBeGreaterThanOrEqual(4_000);
 		}
 	});
 });
@@ -159,6 +180,28 @@ describe("ModelManager", () => {
 		contextWindow: 1000,
 		maxTokens: 100,
 	};
+
+	it("keeps what the base setup says of a model's compaction, over what its window says", () => {
+		const faux = fauxProvider({ models: [{ id: "small", contextWindow: 32_000 }, { id: "other", contextWindow: 32_000 }] });
+		const models = createModels();
+		models.setProvider(faux.provider);
+		const setup = { ...fauxModels().setup, models, harnessSettings: { compaction: { modelOverrides: { "faux/small": { keepRecentTokens: 200 } } } } };
+		const overrides = new ModelManager({ dataDir: dir, env, resolve: noDns, base: setup }).harnessSettings.compaction!.modelOverrides!;
+		expect(overrides["faux/small"]).toEqual({ reserveTokens: 8_000, keepRecentTokens: 200, backgroundTokens: 0 });
+		expect(overrides["faux/other"]).toEqual({ reserveTokens: 8_000, keepRecentTokens: 2_000, backgroundTokens: 0 });
+	});
+
+	it("says at once how a chat on a changed window is summarized", async () => {
+		stub = await startOpenAIStub({ models: DEFAULT_STUB_MODELS });
+		const m = manager(false);
+		const { endpointId } = await m.saveEndpoint({ name: "Lab", baseUrl: stub.baseUrl, api: "openai-completions", auth: "keyless", allowInsecure: true, manualModels: [] });
+		const limits = () => m.harnessSettings.compaction!.modelOverrides![`${endpointId}/stub-large`];
+		expect(limits()).toBeUndefined();
+		await m.setEndpointLimits(endpointId, { "stub-large": { contextWindow: 32_000 } });
+		expect(limits()).toEqual({ reserveTokens: 8_000, keepRecentTokens: 2_000, backgroundTokens: 0 });
+		await m.setEndpointLimits(endpointId, { "stub-large": { contextWindow: 16_000 } });
+		expect(limits()).toEqual({ enabled: false });
+	});
 
 	it("gives every caller a package's models when they ask at the same time", async () => {
 		let answer = (_: Model<"openai-completions">[]) => {};
@@ -391,6 +434,262 @@ describe("ModelManager", () => {
 		await expect(m.select({ provider: "anthropic", modelId: "claude-sonnet-5-5" })).rejects.toThrow(/no key/);
 		await m.select({ provider: "faux", modelId: "faux-1" });
 		expect(m.choice).toEqual({ provider: "faux", modelId: "faux-1" });
+	});
+});
+
+// ------------------------------------------------------------------ how a model thinks
+
+const LEVELS_TEMPLATE = { chat_template: "{{ reasoning_effort }}", chat_template_caps: { reasoning_effort_levels: ["low", "medium", "high"] } };
+const SWITCH_TEMPLATE = { chat_template: "{% if enable_thinking %}{% endif %}" };
+const PLAIN_TEMPLATE = { chat_template: "{{ messages }}", chat_template_caps: {} };
+const llamaRow = (id: string, status?: string) => ({ id, owned_by: "llamacpp", ...(status ? { status: { value: status } } : {}) });
+
+/** A server that answers from a table by URL; anything else is 404. Records what was asked and with which key. */
+function fakeServer(routes: Record<string, () => Response | Promise<Response>>) {
+	const asked: { url: string; auth: string | null; redirect: string | undefined }[] = [];
+	const fetchImpl = (async (input: string, init?: RequestInit) => {
+		asked.push({ url: input, auth: new Headers(init?.headers).get("authorization"), redirect: init?.redirect });
+		return (await routes[input]?.()) ?? new Response("", { status: 404 });
+	}) as typeof fetch;
+	return { asked, fetchImpl };
+}
+
+const propsUrl = (root: string, id: string) => `${root}/props?model=${id}&autoload=false`;
+const json = (body: unknown) => () => Response.json(body);
+
+describe("thinking levels a server reports", () => {
+	afterEach(() => void vi.useRealTimers());
+
+	it("reads OpenRouter's reasoning object; mandatory reasoning cannot be switched off", () => {
+		expect(
+			extractModels({
+				data: [
+					{ id: "a", reasoning: { supported_efforts: ["low", "high", "max"] } },
+					{ id: "b", reasoning: { supported_efforts: ["none", "high"], mandatory: true } },
+					{ id: "c", reasoning: { supported_efforts: null } },
+					{ id: "d", reasoning: { supported_efforts: ["very high", "low"] } },
+					{ id: "e", reasoning: { supported_efforts: ["none"], mandatory: true } },
+				],
+			}),
+		).toEqual([
+			{ id: "a", reasoning: true, thinking: { efforts: ["none", "low", "high", "max"] } },
+			{ id: "b", reasoning: true, thinking: { efforts: ["high"] } },
+			{ id: "c" },
+			{ id: "d", reasoning: true, thinking: { efforts: ["none", "low"] } },
+			{ id: "e" },
+		]);
+	});
+
+	it.each(["http://llama.lan:8080/v1", "http://llama.lan:8080"])("asks llama.cpp's /props at the server root of %s, with the key", async (base) => {
+		const root = "http://llama.lan:8080";
+		const rows = [llamaRow("levels", "loaded"), llamaRow("switch", "sleeping"), llamaRow("plain"), llamaRow("cold", "unloaded")];
+		const server = fakeServer({
+			[`${base}/models`]: json({ data: rows }),
+			[propsUrl(root, "levels")]: json(LEVELS_TEMPLATE),
+			[propsUrl(root, "switch")]: json(SWITCH_TEMPLATE),
+			[propsUrl(root, "plain")]: json(PLAIN_TEMPLATE),
+		});
+		const r = await discoverModels(base, "sk-llama-key", server.fetchImpl);
+		expect(r).toEqual({
+			ok: true,
+			models: [
+				{ id: "cold", llama: "unloaded" },
+				{ id: "levels", llama: "ready", reasoning: true, thinking: { efforts: ["low", "medium", "high"], format: "chat-template" } },
+				{ id: "plain", llama: "ready" },
+				{ id: "switch", llama: "ready", reasoning: true, thinking: { efforts: ["none", "medium"], format: "qwen-chat-template" } },
+			],
+		});
+		expect(server.asked.map((a) => a.url).sort()).toEqual([`${base}/models`, propsUrl(root, "levels"), propsUrl(root, "plain"), propsUrl(root, "switch")].sort());
+		for (const a of server.asked) expect([a.auth, a.redirect]).toEqual(["Bearer sk-llama-key", "manual"]);
+	});
+
+	it("a /props that fails, redirects or is odd leaves the model as listed, and no key leaves the origin", async () => {
+		const root = "https://llm.example.com";
+		const ids = ["broken", "denied", "moved", "odd", "text", "good"];
+		const server = fakeServer({
+			[`${root}/v1/models`]: json({ data: ids.map((id) => llamaRow(id)) }),
+			[propsUrl(root, "broken")]: () => Promise.reject(new Error("reset")),
+			[propsUrl(root, "denied")]: () => new Response("no", { status: 401 }),
+			[propsUrl(root, "moved")]: () => new Response(null, { status: 302, headers: { location: "https://elsewhere.example/props" } }),
+			[propsUrl(root, "odd")]: json([1]),
+			[propsUrl(root, "text")]: () => new Response("<html>"),
+			[propsUrl(root, "good")]: json(SWITCH_TEMPLATE),
+		});
+		const r = await discoverModels(`${root}/v1`, "sk-llama-key", server.fetchImpl);
+		expect(r.ok && r.models.filter((m) => m.thinking).map((m) => m.id)).toEqual(["good"]);
+		expect(r.ok && r.models.length).toBe(ids.length);
+		expect(server.asked.filter((a) => a.url.startsWith(`${root}/props`))).toHaveLength(ids.length);
+		expect(server.asked.every((a) => new URL(a.url).origin === root && a.redirect === "manual")).toBe(true);
+	});
+
+	it("asks a few models at a time and ends within the discovery's time limit", async () => {
+		vi.useFakeTimers();
+		let hanging = 0;
+		const fetchImpl = (async (url: string, init?: RequestInit) => {
+			if (url.endsWith("/models")) return Response.json({ data: Array.from({ length: 30 }, (_, i) => llamaRow(`m${i}`)) });
+			hanging++;
+			return new Promise<Response>((_, reject) => init!.signal!.addEventListener("abort", () => reject(new Error("aborted"))));
+		}) as typeof fetch;
+		const running = discoverModels("http://llama.lan/v1", undefined, fetchImpl);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(hanging).toBe(4);
+		await vi.advanceTimersByTimeAsync(DISCOVERY_TIMEOUT_MS);
+		const r = await running;
+		expect(r.ok && r.models.length).toBe(30);
+		expect(hanging).toBe(4);
+	});
+});
+
+describe("thinking levels of a custom endpoint", () => {
+	let dir: string;
+	let stub: Stub | undefined;
+	beforeEach(async () => {
+		dir = await tempDir("jeffi-thinking-");
+	});
+	afterEach(async () => {
+		await stub?.close();
+		stub = undefined;
+		await removeDir(dir);
+	});
+
+	const manager = () => new ModelManager({ dataDir: dir, env: {}, resolve: noDns });
+	const draft = (baseUrl: string) => ({ name: "Lab", baseUrl, api: "openai-completions" as const, auth: "keyless" as const, allowInsecure: true, manualModels: [] });
+	const levelsOf = async (m: ModelManager, id: string) => (await m.view()).catalog.find((c) => c.provider === "lab" && c.id === id)?.thinkingLevels;
+
+	/** The body the real pi-ai client sends for one request. */
+	async function sent(m: ModelManager, id: string, reasoning?: ModelThinkingLevel) {
+		const model = m.models.getModel("lab", id)!;
+		const context = { messages: [{ role: "user" as const, content: "hi", timestamp: 1 }] };
+		await m.models.completeSimple(model, context, reasoning === undefined ? {} : ({ reasoning } as object));
+		const body = stub!.requests.at(-1)!.body!;
+		return { effort: body.reasoning_effort, kwargs: body.chat_template_kwargs };
+	}
+
+	it("sends each server's levels the way it takes them, for off, medium and nothing chosen", async () => {
+		const rows = [llamaRow("levels"), llamaRow("switch"), llamaRow("plain"), { id: "router", reasoning: { supported_efforts: ["low", "medium"] } }, { id: "bare", supported_parameters: ["reasoning"] }];
+		stub = await startOpenAIStub({ models: { data: rows }, props: { levels: LEVELS_TEMPLATE, switch: SWITCH_TEMPLATE, plain: PLAIN_TEMPLATE } });
+		const m = manager();
+		await m.saveEndpoint(draft(stub.baseUrl));
+		expect(await levelsOf(m, "levels")).toEqual(["off", "low", "medium", "high"]);
+		expect(await levelsOf(m, "switch")).toEqual(["off", "medium"]);
+		expect(await levelsOf(m, "plain")).toEqual([]);
+		expect(await levelsOf(m, "router")).toEqual(["off", "low", "medium"]);
+		expect(await levelsOf(m, "bare")).toEqual(["off", "minimal", "low", "medium", "high"]);
+
+		const expected = {
+			levels: { off: { kwargs: { enable_thinking: false } }, medium: { kwargs: { enable_thinking: true, reasoning_effort: "medium" } } },
+			switch: { off: { kwargs: { enable_thinking: false, preserve_thinking: true } }, medium: { kwargs: { enable_thinking: true, preserve_thinking: true } } },
+			router: { off: { effort: "none" }, medium: { effort: "medium" } },
+			bare: { off: undefined, medium: { effort: "medium" } },
+		};
+		for (const [id, want] of Object.entries(expected)) {
+			const off = { effort: undefined, kwargs: undefined, ...(want.off ?? {}) };
+			expect(await sent(m, id), `${id}, nothing chosen`).toEqual(off);
+			// "off" is a choice only where it is offered.
+			if (want.off) expect(await sent(m, id, "off"), `${id}, off`).toEqual(off);
+			expect(await sent(m, id, "medium"), `${id}, medium`).toEqual({ effort: undefined, kwargs: undefined, ...want.medium });
+		}
+	});
+
+	it("keeps what an unloaded llama.cpp model said while it ran, at the same URL only", async () => {
+		const state = { status: "loaded" };
+		const fetchImpl = (async (url: string) => {
+			if (url.endsWith("/models")) return Response.json({ data: [llamaRow("m", state.status)] });
+			return Response.json(LEVELS_TEMPLATE);
+		}) as typeof fetch;
+		const m = new ModelManager({ dataDir: dir, env: {}, resolve: noDns, fetch: fetchImpl });
+		const connect = (id: string | undefined, url: string) => m.saveEndpoint({ ...draft(url), ...(id ? { id } : {}) });
+		await connect(undefined, "https://a.example/v1");
+		state.status = "unloaded";
+		await connect("lab", "https://a.example/v1");
+		expect(await levelsOf(m, "m")).toEqual(["off", "low", "medium", "high"]);
+		await connect("lab", "https://b.example/v1");
+		expect(m.store.settings.endpoints[0]!.models[0]!.reported).toEqual({});
+	});
+
+	it("an endpoint saved by an earlier version keeps its levels", () => {
+		const old: StoredEndpointModel = { id: "m", reported: { reasoning: true }, pins: {} };
+		const levels = (api: "openai-completions" | "anthropic-messages", model = old) => getSupportedThinkingLevels(toPiModel({ id: "lab", baseUrl: "https://x.example/v1", api }, model));
+		expect(levels("openai-completions")).toEqual(["off", "minimal", "low", "medium", "high"]);
+		expect(levels("anthropic-messages")).toEqual(["off", "minimal", "low", "medium", "high"]);
+		// The owner's list wins over the server's, implies reasoning, and ignores words nobody knows.
+		const pinned: StoredEndpointModel = { id: "m", reported: { thinking: { efforts: ["low"] } }, pins: { efforts: ["none", "xhigh", "max", "turbo"] } };
+		expect(levels("openai-completions", pinned)).toEqual(["off", "xhigh", "max"]);
+		expect(levels("anthropic-messages", pinned)).toEqual(["off", "xhigh", "max"]);
+		expect(levels("openai-completions", { ...pinned, pins: { ...pinned.pins, reasoning: false } })).toEqual(["off"]);
+		const llama: StoredEndpointModel = { id: "m", reported: { reasoning: true, thinking: { efforts: ["low"], format: "chat-template" } }, pins: { efforts: ["low"] } };
+		expect(levels("openai-completions", llama), "a llama.cpp template can always be switched off").toEqual(["off", "low"]);
+	});
+
+	it.each([
+		["https://openrouter.ai/api/v1", { reasoning: { effort: "none" } }],
+		["https://api.deepseek.com/v1", { thinking: { type: "disabled" } }],
+	])("switches thinking off at %s with nothing chosen, though the server reported no levels", async (baseUrl, expected) => {
+		const model = toPiModel({ id: "lab", baseUrl, api: "openai-completions" }, { id: "m", reported: { reasoning: true }, pins: {} });
+		let body: unknown;
+		const seen = (payload: unknown) => {
+			body = payload;
+			throw new Error("seen");
+		};
+		await openAICompletionsApi().streamSimple(model, normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: 1 }] }), { apiKey: "k", onPayload: seen }).result();
+		expect(body).toMatchObject(expected);
+	});
+
+	it("carries the owner's list through save, a new connect, export and import, and refuses a malformed one", async () => {
+		stub = await startOpenAIStub({ models: { data: [{ id: "m", reasoning: { supported_efforts: ["low"] } }] } });
+		const settings = SettingsStore.open(dir);
+		try {
+			const m = new ModelManager({ dataDir: dir, settings, env: {}, resolve: noDns });
+			await m.saveEndpoint(draft(stub.baseUrl));
+			await m.setEndpointLimits("lab", { m: { efforts: ["none", "high"] } });
+			await m.saveEndpoint({ ...draft(stub.baseUrl), id: "lab" });
+			expect((await m.view()).endpoints[0]!.models[0]).toMatchObject({ pins: { efforts: ["none", "high"] }, reported: { thinking: { efforts: ["none", "low"] } } });
+			expect(await levelsOf(m, "m")).toEqual(["off", "high"]);
+
+			const bad = [["low", "low"], [""], ["x".repeat(21)], Array.from({ length: 11 }, (_, i) => `e${i}`), "low", [1]];
+			for (const efforts of bad) expect(() => checkPins({ efforts: efforts as string[] }), JSON.stringify(efforts)).toThrow(/Thinking levels/);
+			await expect(m.setEndpointLimits("lab", { m: { efforts: ["a b"] } })).rejects.toThrow(/Thinking levels/);
+			await expect(m.setEndpointLimits("lab", { m: { efforts: ["Low", "high", "on"] } })).rejects.toThrow("Unknown thinking level: Low, on. Use none, minimal, low, medium, high, xhigh, max");
+			expect(checkPins({ efforts: [] })).toEqual({});
+
+			const runtime = {
+				settings,
+				hosts: { list: () => [] },
+				brain: { mcp: { fixedNames: () => new Set() }, mcpUi: { servers: () => [] }, memory: { all: () => [], get: () => undefined } },
+				guard: { audit: () => undefined },
+				modelSetup: m,
+				followDefaultModel: async () => undefined,
+			} as unknown as AgentRuntime;
+			// Only the models: the other sections' checks need a whole runtime.
+			const exported = buildExport(runtime, "1");
+			const file = { ...exported, sections: { models: exported.sections.models } };
+			await m.setEndpointLimits("lab", {});
+			await importSettings(runtime, file, { dryRun: false });
+			expect(await levelsOf(m, "m")).toEqual(["off", "high"]);
+
+			const broken = (change: (model: { pins: unknown; reported: unknown }) => void) => {
+				const copy = structuredClone(file) as unknown as { sections: { models: { endpoints: { models: { pins: unknown; reported: unknown }[] }[] } } };
+				change(copy.sections.models.endpoints[0]!.models[0]!);
+				return importSettings(runtime, copy, { dryRun: true });
+			};
+			await expect(broken((x) => (x.pins = { efforts: "high" }))).rejects.toThrow(/endpoint Lab, model m: Thinking levels/);
+			await expect(broken((x) => (x.pins = { maxTokens: 0 }))).rejects.toThrow(/endpoint Lab, model m: Max output/);
+			await expect(broken((x) => (x.reported = { thinking: { efforts: 5 } }))).rejects.toThrow(/endpoint Lab, model m: Thinking levels/);
+			await expect(broken((x) => (x.reported = { thinking: { efforts: ["low"], format: "other" } }))).rejects.toThrow(/endpoint Lab, model m: the reported thinking levels are malformed/);
+		} finally {
+			settings.close();
+		}
+	});
+
+	it("offers \"max\" where a built-in model has it, and tells chats the default's level", async () => {
+		const m = manager();
+		await m.setProviderKey("anthropic", "sk-ant-0123456789");
+		const builtin = m.models.getModels("anthropic").find((x) => getSupportedThinkingLevels(x).includes("max"))!;
+		expect((await m.view()).catalog.find((c) => c.id === builtin.id)!.thinkingLevels).toContain("max");
+		await m.select({ provider: "anthropic", modelId: builtin.id, thinking: "max" });
+		expect((await m.chatModels()).default.thinking).toBe("max");
+		await m.select({ provider: "anthropic", modelId: builtin.id });
+		expect((await m.chatModels()).default).not.toHaveProperty("thinking");
 	});
 });
 

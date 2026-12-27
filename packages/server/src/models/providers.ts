@@ -1,5 +1,5 @@
 /**
- * Built-in pi-ai 1.8.0 providers that authenticate with one plain API key, saved in Settings → Models (never read
+ * Built-in pi-ai providers that authenticate with one plain API key, saved in Settings → Models (never read
  * from the environment). Pinned by test/models.test.ts against pi-ai's own provider list, so an upgrade that renames or
  * drops one fails loudly.
  *
@@ -12,9 +12,12 @@ import type { Api, Model, Provider, ProviderStreams } from "@earendil-works/pi-a
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
-import type { EndpointApi, EndpointModelPins } from "@jeffi/shared/protocol";
+import { THINKING_LEVELS } from "@earendil-works/pi-ai/providers/model-schema";
+import { type CompactionPolicy, DEFAULT_COMPACTION_POLICY } from "@earendil-works/pi-durable";
+import { type EndpointApi, type EndpointModelPins, MIN_CHAT_WINDOW } from "@jeffi/shared/protocol";
 import { redactText } from "../guard/redact.ts";
 import { MASK, type SecretMask } from "../vault/mask.ts";
+import { EFFORT_MAX_CHARS, EFFORTS_MAX, isEffort } from "./discovery.ts";
 import type { StoredEndpointModel } from "./store.ts";
 
 export interface BuiltinProviderInfo {
@@ -84,6 +87,13 @@ export const RESERVED_PROVIDER_IDS: ReadonlySet<string> = new Set([
 const DEFAULT_CONTEXT_WINDOW = 32_768;
 const DEFAULT_MAX_TOKENS = 8_192;
 
+/** When a chat on a model of this size is summarized; undefined: pi-durable's own values. */
+export function compactionFor(window: number): Partial<CompactionPolicy> | undefined {
+	if (window >= 128_000) return undefined;
+	if (window < MIN_CHAT_WINDOW) return { enabled: false };
+	return { reserveTokens: Math.min(DEFAULT_COMPACTION_POLICY.reserveTokens, Math.floor(window / 4)), keepRecentTokens: Math.floor(window / 16), backgroundTokens: 0 };
+}
+
 export class ModelError extends Error {
 	override name = "ModelError";
 }
@@ -100,9 +110,31 @@ function resolvedLimits(m: StoredEndpointModel): { contextWindow: number; maxTok
 	return {
 		contextWindow,
 		maxTokens: Math.min(m.pins.maxTokens ?? m.reported.maxTokens ?? DEFAULT_MAX_TOKENS, contextWindow),
-		reasoning: m.pins.reasoning ?? m.reported.reasoning ?? false,
+		// A list of the owner's says that the model thinks.
+		reasoning: m.pins.reasoning ?? (m.pins.efforts ? true : m.reported.reasoning) ?? false,
 		image: m.pins.image ?? m.reported.image ?? false,
 	};
+}
+
+/** Template arguments for a llama.cpp template with effort levels, as Pi's llama.cpp provider sends them. */
+const LLAMA_EFFORT_KWARGS = { enable_thinking: { $var: "thinking.enabled" }, reasoning_effort: { $var: "thinking.effort" } } as const;
+
+/** What pi-ai needs to offer and send a thinking model's levels: the owner's list, else the server's. */
+function thinkingFields(api: EndpointApi, { pins, reported }: StoredEndpointModel): Pick<Model<Api>, "thinkingLevelMap" | "compat"> {
+	const efforts = pins.efforts ?? reported.thinking?.efforts;
+	// Without a list pi-ai decides: it knows from the address how some services switch thinking off.
+	if (!efforts) return {};
+	const format = api === "openai-completions" ? reported.thinking?.format : undefined;
+	// A llama.cpp template can always be switched off, but is sent "none" only when it renders that word itself.
+	const canOff = efforts.includes("none") || format !== undefined;
+	const plainOff = format === "chat-template" && !reported.thinking?.efforts.includes("none");
+	const thinkingLevelMap = {
+		...(!canOff ? { off: null } : plainOff ? {} : { off: "none" }),
+		...Object.fromEntries(THINKING_LEVELS.map((level) => [level, efforts.includes(level) ? level : null])),
+	};
+	if (!format) return { thinkingLevelMap };
+	const kwargs = format === "chat-template" ? { chatTemplateKwargs: LLAMA_EFFORT_KWARGS } : {};
+	return { thinkingLevelMap, compat: { supportsReasoningEffort: false, thinkingFormat: format, ...kwargs } };
 }
 
 export function toPiModel(ep: { id: string; baseUrl: string; api: EndpointApi }, m: StoredEndpointModel): Model<Api> {
@@ -114,6 +146,7 @@ export function toPiModel(ep: { id: string; baseUrl: string; api: EndpointApi },
 		provider: ep.id,
 		baseUrl: ep.baseUrl,
 		reasoning: l.reasoning,
+		...(l.reasoning ? thinkingFields(ep.api, m) : {}),
 		input: l.image ? ["text", "image"] : ["text"],
 		cost: { input: m.pins.costInput ?? 0, output: m.pins.costOutput ?? 0, cacheRead: 0, cacheWrite: 0 },
 		contextWindow: l.contextWindow,
@@ -128,6 +161,15 @@ export function cleanError(text: string | undefined, secrets: SecretMask, unsave
 	let t = secrets.apply(redactText((text ?? "unknown error").replace(/\s+/g, " ").trim()));
 	if (typed) t = t.split(typed).join(MASK);
 	return t.length > 400 ? `${t.slice(0, 397)}…` : t;
+}
+
+/** A list of thinking levels in a server's words; an empty one is no list. */
+export function checkEfforts(value: unknown): string[] | undefined {
+	if (value === undefined || value === null) return undefined;
+	if (!Array.isArray(value) || value.length > EFFORTS_MAX || !value.every(isEffort) || new Set(value).size !== value.length) {
+		throw new ModelError(`Thinking levels must be up to ${EFFORTS_MAX} different words of up to ${EFFORT_MAX_CHARS} characters`);
+	}
+	return value.length > 0 ? [...(value as string[])] : undefined;
 }
 
 export function checkPins(pins: EndpointModelPins): EndpointModelPins {
@@ -150,6 +192,11 @@ export function checkPins(pins: EndpointModelPins): EndpointModelPins {
 	if (typeof pins.image === "boolean") out.image = pins.image;
 	const ci = cost(pins.costInput, "Input price");
 	if (ci !== undefined) out.costInput = ci;
+	const efforts = checkEfforts(pins.efforts);
+	const known = ["none", ...THINKING_LEVELS];
+	const unknown = efforts?.filter((word) => !known.includes(word)) ?? [];
+	if (unknown.length > 0) throw new ModelError(`Unknown thinking level: ${unknown.join(", ")}. Use ${known.join(", ")}`);
+	if (efforts) out.efforts = efforts;
 	const co = cost(pins.costOutput, "Output price");
 	if (co !== undefined) out.costOutput = co;
 	return out;

@@ -191,6 +191,7 @@ describe("made-up answers", () => {
 		const failing = rig.draft({}, 'await ai.choose("?", ["a"])');
 		expect((await rig.go(failing, [{ answers: [{ to: "ai", error: "overloaded" }] }])).runs[0]).toMatchObject({ error: "overloaded", failedCall: "ai.choose" });
 		expect((await rig.go(failing)).unanswered).toEqual(["ai"]);
+		expect((await rig.go(failing, [{ answers: [{ to: "ai", value: "" }] }])).runs[0]).toMatchObject({ ok: false, error: "The model gave an empty answer." });
 	});
 
 	it("warns of services and entities Home Assistant does not know, and refuses nothing for it", async () => {

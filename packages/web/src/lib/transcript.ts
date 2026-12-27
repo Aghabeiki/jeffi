@@ -67,7 +67,8 @@ export type Row =
 	| { kind: "streaming"; key: string; text: string; thinking?: string }
 	| { kind: "outgoing"; key: string; msg: OutgoingMessage }
 	| { kind: "approval"; key: string; approval: ApprovalRequest; batch?: readonly ApprovalRequest[] }
-	| { kind: "failure"; key: string; reason: string; detail?: string };
+	| { kind: "failure"; key: string; failure: NonNullable<Live["failure"]> }
+	| { kind: "summary_failed"; key: string };
 
 export function buildRows(
 	items: readonly Item[],
@@ -172,11 +173,13 @@ export function buildRows(
 	for (const q of live?.queue ?? []) if (q.requestId) shown.add(q.requestId);
 	for (const msg of outbox) if (!shown.has(msg.requestId)) rows.push({ kind: "outgoing", key: `out:${msg.requestId}`, msg });
 
+	if (live?.summaryFailed) rows.push({ kind: "summary_failed", key: "live:summary-failed" });
+
 	if (live?.failure && live.status !== "running") {
 		// The failed answer above already shows the provider's error text; do not repeat it.
 		const lastItem = items[items.length - 1];
 		const shown = lastItem?.type === "assistant" && !!lastItem.errorText && lastItem.errorText.trim() === live.failure.detail?.trim();
-		rows.push({ kind: "failure", key: "live:failure", reason: live.failure.reason, detail: shown ? undefined : live.failure.detail });
+		rows.push({ kind: "failure", key: "live:failure", failure: shown ? { ...live.failure, detail: undefined } : live.failure });
 	}
 	return rows;
 }

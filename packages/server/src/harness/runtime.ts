@@ -4,7 +4,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { ConversationKind, ConversationSummary, ConversationVisibility, UserRole, ThinkingLevelName } from "@jeffi/shared/protocol";
+import type { ConversationKind, ConversationSummary, ConversationVisibility, UserRole, ModelThinkingLevel } from "@jeffi/shared/protocol";
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/chord/context";
 import {
 	type Conversation,
@@ -400,11 +400,11 @@ export class AgentRuntime {
 		const harness = closers.add(await Harness.open(
 			storage,
 			{
-				// Read at every use: a model change in Settings → Models applies to the next request.
+				// Both read at every use: a model change in Settings → Models applies to the next request.
 				models: () => modelSetup.models,
 				registry,
 				identity: { attribution: null },
-				settings: { toolExecution: "parallel", ...modelSetup.harnessSettings, ...options.harnessSettings },
+				settings: () => ({ toolExecution: "parallel", ...modelSetup.harnessSettings, ...options.harnessSettings }),
 				conversationCreated: (tx, conversation) => inheritMeta(tx, conversation),
 				...(options.now === undefined ? {} : { now: options.now }),
 				...(options.setTimer === undefined ? {} : { setTimer: options.setTimer }),

@@ -1,12 +1,13 @@
 /** The open chat's model: its name in the status bar, the card that changes it, and the notice when it is gone. */
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { type ChatModelOption, mayChangeChatModel, missingModelText, type ModelPick, type ThinkingLevelName } from "@jeffi/shared/protocol";
+import { type ChatModelOption, mayChangeChatModel, missingModelText, type ModelPick, type ModelThinkingLevel } from "@jeffi/shared/protocol";
 import { useAppState, useController, useMediaQuery } from "../hooks.ts";
 import { useAuth } from "../state/auth.ts";
 import { Dialog } from "./Overlays.tsx";
 import { ModelPicker } from "./settings/ModelPicker.tsx";
-import { modelChange } from "./settings/models-lib.ts";
+import { modelChange, smallWindowNote } from "./settings/models-lib.ts";
+import { ThinkingSelect } from "./settings/ModelShared.tsx";
 import "./settings/settings.css";
 import { useFooterCard } from "./useFooterCard.ts";
 
@@ -94,35 +95,39 @@ export function ChatModelButton({ plain = false }: { plain?: boolean }) {
 }
 
 /** A pick saves at once; the card stays open. */
-function ChatModelPanel({ onClose }: { onClose: () => void }) {
+export function ChatModelPanel({ onClose }: { onClose: () => void }) {
 	const ctl = useController();
 	const { chat, chatModels, own } = useOpenChat();
 	const [error, setError] = useState<string | null>(null);
 	if (!chat || !chatModels) return null;
-	const levels = find(chatModels.catalog, own ?? chatModels.default)?.thinkingLevels ?? [];
+	const model = find(chatModels.catalog, own ?? chatModels.default);
+	const levels = model?.thinkingLevels ?? [];
+	const small = smallWindowNote(model);
 
-	const save = async (change: { model?: ModelPick | null; thinking?: ThinkingLevelName | null }) => {
+	const save = async (change: { model?: ModelPick | null; thinking?: ModelThinkingLevel | null }) => {
 		setError(null);
 		const r = await ctl.conversationUpdate(chat.id, change);
 		if (!r.ok) setError(r.error);
 	};
 	const pick = (m: ChatModelOption | null) => void save(modelChange(m, chat.ownThinking));
+	// Nothing chosen: the default model's level if the chat follows it, else off, where the model can be switched off.
+	const unset = (own ? undefined : chatModels.default.thinking) ?? (levels.includes("off") ? "off" : undefined);
 
 	return (
 		<div className="model-panel">
 			<ModelPicker catalog={chatModels.catalog} current={own} label="this chat" defaultName={chatModels.default.name} onPick={pick} onClose={onClose} />
-			{levels.length > 0 && (
-				<label className="role-thinking model-thinking">
-					<span className="dim">thinking</span>
-					<select value={chat.ownThinking ?? ""} aria-label="Thinking level" onChange={(e) => void save({ thinking: (e.target.value || null) as ThinkingLevelName | null })}>
-						<option value="">default</option>
-						{levels.map((l) => (
-							<option key={l} value={l}>
-								{l}
-							</option>
-						))}
-					</select>
-				</label>
+			<ThinkingSelect
+				className="model-thinking"
+				levels={levels}
+				value={chat.ownThinking}
+				first={unset ? `default (${unset})` : "default"}
+				label="Thinking level"
+				onChange={(thinking) => void save({ thinking })}
+			/>
+			{small && (
+				<div className="role-reason dim" role="note">
+					{small}
+				</div>
 			)}
 			{error && (
 				<div className="role-reason red" role="alert">

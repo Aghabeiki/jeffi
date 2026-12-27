@@ -99,7 +99,7 @@ test("continue after a failed run", async ({ app }) => {
 	await send(app, "break");
 	const failure = app.locator(".row-failure");
 	await expect(failure).toBeVisible({ timeout: 30_000 });
-	await expect(failure).toContainText("Run failed");
+	await expect(failure).toContainText("The model did not answer");
 	await expect(app.locator(".row-assistant .stopped, .row-failure")).toContainText(["scripted failure"]);
 	await failure.getByRole("button", { name: "Retry" }).click();
 	await expect(assistant(app, "Recovered: this answer came from")).toBeVisible({ timeout: 30_000 });

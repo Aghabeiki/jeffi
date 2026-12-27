@@ -35,12 +35,12 @@ import type {
 	ModelsView,
 	ModelTestResult,
 	OwnModel,
-	ThinkingLevelName,
+	ModelThinkingLevel,
 } from "@jeffi/shared/protocol";
-import type { HarnessSettings, ModelRef } from "@earendil-works/pi-durable";
+import type { CompactionPolicy, HarnessSettings, ModelRef } from "@earendil-works/pi-durable";
 import { redactText } from "../guard/redact.ts";
 import { discoverModels, mergeManualModels, type DiscoveredModel } from "./discovery.ts";
-import { apiFor, checkPins, cleanError, keyProvider, keyProviderObjects, ModelError, RESERVED_PROVIDER_IDS, toPiModel } from "./providers.ts";
+import { apiFor, checkPins, cleanError, compactionFor, keyProvider, keyProviderObjects, ModelError, RESERVED_PROVIDER_IDS, toPiModel } from "./providers.ts";
 import { SecretMask } from "../vault/mask.ts";
 import { type ModelSettings, ModelStore, type StoredEndpoint, type StoredEndpointModel } from "./store.ts";
 import type { SettingsStore } from "../store/settings.ts";
@@ -134,8 +134,21 @@ export class ModelManager implements ModelSetup {
 		return this.#base ? { provider: this.#base.ref.provider, modelId: this.#base.ref.modelId } : { ...DEFAULT_MODEL };
 	}
 
-	get harnessSettings(): HarnessSettings | undefined {
-		return this.#base?.harnessSettings;
+	/**
+	 * pi-durable's settings for the models there are now: when a chat on each is summarized. What the base setup says
+	 * wins, field by field. Built at every read, so a changed window or a new endpoint counts at once.
+	 */
+	get harnessSettings(): HarnessSettings {
+		const base = this.#base?.harnessSettings;
+		const { modelOverrides: own = {}, ...general } = base?.compaction ?? {};
+		const modelOverrides: Record<string, Partial<CompactionPolicy>> = {};
+		for (const model of this.#models.getModels()) {
+			const sized = compactionFor(model.contextWindow);
+			// A model's entry beats the general fields in pi-durable, so the base's general ones are laid over it.
+			if (sized) modelOverrides[`${model.provider}/${model.id}`] = { ...sized, ...general };
+		}
+		for (const [key, fields] of Object.entries(own)) modelOverrides[key] = { ...modelOverrides[key], ...fields };
+		return { ...base, compaction: { ...general, modelOverrides } };
 	}
 
 	async status(): Promise<{ ready: boolean; reason?: string }> {
@@ -378,15 +391,23 @@ export class ModelManager implements ModelSetup {
 			const discovery = await discoverModels(url.baseUrl, key, this.#fetch);
 			let models: DiscoveredModel[];
 			let note: string | undefined;
+			// What was reported before counts only at the same URL.
+			const sameUrl = existing && existing.baseUrl === url.baseUrl ? existing.models : [];
 			if (discovery.ok) {
-				models = mergeManualModels(discovery.models, manualModels);
+				// An unloaded llama.cpp model was not asked how it thinks: keep what it said while it ran.
+				const before = new Map(sameUrl.map((m) => [m.id, m.reported]));
+				const listed = discovery.models.map((m) => {
+					const was = m.llama === "unloaded" ? before.get(m.id) : undefined;
+					return { ...m, ...(was?.reasoning ? { reasoning: true } : {}), ...(was?.thinking ? { thinking: was.thinking } : {}) };
+				});
+				models = mergeManualModels(listed, manualModels);
 			} else {
 				const error = cleanError(discovery.error, this.#secrets, key);
 				if (discovery.fatal || manualModels.length === 0) {
 					throw new ModelError(manualModels.length === 0 && !discovery.fatal ? `${error}. Enter model ids if this server has no /models list.` : error);
 				}
 				// Fall back to the typed ids; at the same URL keep what was discovered before.
-				const previous = existing && existing.baseUrl === url.baseUrl ? existing.models.filter((m) => !m.manual).map((m) => ({ id: m.id, ...m.reported })) : [];
+				const previous = sameUrl.filter((m) => !m.manual).map((m) => ({ id: m.id, ...m.reported }));
 				models = mergeManualModels(previous, manualModels);
 				note = `Model list unavailable (${error}); using the ids you typed`;
 			}
@@ -408,6 +429,7 @@ export class ModelManager implements ModelSetup {
 						...(m.maxTokens ? { maxTokens: m.maxTokens } : {}),
 						...(m.reasoning ? { reasoning: true } : {}),
 						...(m.image ? { image: true } : {}),
+						...(m.thinking ? { thinking: m.thinking } : {}),
 					},
 					pins: oldPins.get(m.id) ?? {},
 					...(discoveredIds.has(m.id) ? {} : { manual: true }),

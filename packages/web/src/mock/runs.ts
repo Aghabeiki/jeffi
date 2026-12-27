@@ -1,5 +1,5 @@
 /** The mock's runs: starting and finishing one, and the `RunContext` a scenario drives (sleep, think, say, call, tool, approval...). */
-import type { ApprovalDecision, ApprovalRequest, FormattedShell, GuardVerdict, HostInfo, Item, Json, LiveToolCall, TargetTier, ToolCall, ToolResultItem, VaultApproval } from "@jeffi/shared/protocol";
+import type { ApprovalDecision, ApprovalRequest, FormattedShell, GuardVerdict, HostInfo, Item, Json, LiveToolCall, TargetTier, ToolCall, ToolResultItem, VaultApproval, ModelErrorKind } from "@jeffi/shared/protocol";
 import type { Scenario } from "./scenario.ts";
 import { pickScenario } from "./scenarios.ts";
 import { MockBrowser } from "./browser.ts";
@@ -25,7 +25,9 @@ export interface RunContext {
 	vaultUnlocked(call: ToolCall, summary: string): Promise<void>;
 	notice(level: "info" | "warn" | "error", code: string, text: string): void;
 	retrying(attempt: number, inMs: number, error: string): Promise<void>;
-	fail(reason: string, detail?: string): void;
+	fail(reason: string, detail?: string, modelError?: ModelErrorKind): void;
+	/** A background summary failed; the run goes on. */
+	summaryFailed(): void;
 	queue(text: string, mode?: "follow_up" | "steer"): void;
 	items(items: Item[]): void;
 	usage(input: number, output: number): void;
@@ -116,6 +118,7 @@ export function startRun(server: MockServer, convId: string, text: string, scena
 				const s = live.streaming;
 				server.appendItems(convId, [{ type: "assistant", id: nextId(), at: Date.now(), text: s?.text ?? "", thinking: s?.thinking, toolCalls: [], stop: "aborted", model: MOCK_MODEL }]);
 				live.streaming = undefined;
+				live.failure = { reason: "aborted" };
 				finishRun(server, run, true);
 			} else {
 				console.error("[mock] scenario crashed", err);
@@ -130,7 +133,7 @@ function finishRun(server: MockServer, run: Run, aborted = false): void {
 	c.live.streaming = undefined;
 	c.live.retry = undefined;
 	c.live.startedAt = undefined;
-	server.setStatus(run.convId, c.live.failure ? "failed" : "idle");
+	server.setStatus(run.convId, c.live.failure && !aborted ? "failed" : "idle");
 	server.touch(run.convId);
 	if (aborted) return;
 	const next = c.live.queue.shift();
@@ -352,8 +355,12 @@ function createRunContext(server: MockServer, run: Run, text: string): RunContex
 			c.live.retry = undefined;
 			server.touch(convId);
 		},
-		fail(reason, detail) {
-			c.live.failure = { reason, detail };
+		fail(reason, detail, modelError) {
+			c.live.failure = { reason, detail, modelError };
+			server.touch(convId);
+		},
+		summaryFailed() {
+			c.live.summaryFailed = true;
 			server.touch(convId);
 		},
 		queue(t, mode = "follow_up") {

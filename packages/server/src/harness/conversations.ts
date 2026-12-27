@@ -1,7 +1,7 @@
 /**
  * Scanning and summarizing conversations from pi-durable storage (`AgentRuntime.listConversations`).
  */
-import type { ConversationSummary } from "@jeffi/shared/protocol";
+import { type ConversationSummary, endedInFault } from "@jeffi/shared/protocol";
 import type { Context } from "@earendil-works/chord/context";
 import { type ConversationId, type ConversationRecord, type Harness, LiveDoc } from "@earendil-works/pi-durable";
 import type { ApprovalRegistry } from "../approvals/registry.ts";
@@ -44,7 +44,7 @@ export async function listConversationSummaries(
 				? "waiting_approval"
 				: live?.run !== undefined
 					? "running"
-					: live?.runFailure !== undefined && live.runFailure.reason !== "aborted"
+					: live?.runFailure !== undefined && endedInFault(live.runFailure.reason)
 						? "failed"
 						: "idle";
 		const kind = meta?.kind ?? (record.owner !== undefined ? "subagent" : "chat");

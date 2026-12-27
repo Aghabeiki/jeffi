@@ -5,14 +5,23 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
+type StubReply = string | { tool: string; args: unknown };
+
 export interface StubOptions {
 	/** Required bearer; undefined = keyless. */
 	key?: string;
 	/** The /models payload; undefined = 404 (no model list). */
 	models?: unknown;
-	/** Answer text for a request (default: `stub <model> says: <last user text>`). */
-	reply?: (model: string, lastUser: string) => string;
+	/** Answer for a request (default: `stub <model> says: <last user text>`): text, or one tool call; a promise holds it back. */
+	reply?: (model: string, lastUser: string, body: Record<string, unknown>) => StubReply | Promise<StubReply>;
+	/**
+	 * The context window of every model. Set: usage is counted from the request, and one whose input and allowed output
+	 * do not fit is refused with OpenAI's `context_length_exceeded`.
+	 */
+	window?: number;
 	host?: string;
+	/** llama.cpp's `GET /props?model=…`, by model id. */
+	props?: Record<string, unknown>;
 }
 
 export interface Stub {
@@ -43,6 +52,21 @@ function lastUserText(body: Record<string, unknown>): string {
 	if (Array.isArray(user.content)) return user.content.map((p: { text?: string }) => p.text ?? "").join("");
 	return "";
 }
+
+/** Tokens of a chat completions request: its text, tool calls and tool definitions, at 3.5 characters each. */
+export function requestTokens(body: Record<string, unknown>): number {
+	const messages = (body.messages ?? []) as { content?: unknown; tool_calls?: unknown }[];
+	let chars = body.tools ? JSON.stringify(body.tools).length : 0;
+	for (const { content, tool_calls } of messages) {
+		if (typeof content === "string") chars += content.length;
+		else if (Array.isArray(content)) for (const part of content as { text?: string }[]) chars += part.text?.length ?? 0;
+		if (tool_calls) chars += JSON.stringify(tool_calls).length;
+	}
+	return Math.ceil(chars / 3.5);
+}
+
+/** The most output a request allows. */
+export const allowedOutput = (body: Record<string, unknown>): number => Number(body.max_completion_tokens ?? body.max_tokens ?? 0);
 
 export async function startOpenAIStub(options: StubOptions = {}): Promise<Stub> {
 	const requests: Stub["requests"] = [];
@@ -81,17 +105,34 @@ export async function startOpenAIStub(options: StubOptions = {}): Promise<Stub> 
 			res.end(JSON.stringify(options.models));
 			return;
 		}
+		const props = url.pathname === "/props" ? options.props?.[url.searchParams.get("model") ?? ""] : undefined;
+		if (req.method === "GET" && props !== undefined) {
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end(JSON.stringify(props));
+			return;
+		}
 		if (req.method === "POST" && url.pathname === "/v1/chat/completions" && body) {
 			const model = String(body.model ?? "?");
-			const answer = (options.reply ?? ((m, u) => `stub ${m} says: ${u.slice(0, 60)}`))(model, lastUserText(body));
-			const usage = { prompt_tokens: 12, completion_tokens: 5, total_tokens: 17 };
+			const input = options.window === undefined ? 12 : requestTokens(body);
+			if (options.window !== undefined && input + allowedOutput(body) > options.window) {
+				res.writeHead(400, { "content-type": "application/json" });
+				res.end(JSON.stringify({ error: { message: `This model's maximum context length is ${options.window} tokens.`, type: "invalid_request_error", code: "context_length_exceeded" } }));
+				return;
+			}
+			const reply = await (options.reply ?? ((m, u) => `stub ${m} says: ${u.slice(0, 60)}`))(model, lastUserText(body), body);
+			const answer = typeof reply === "string" ? reply : "";
+			const call = typeof reply === "string" ? undefined : { index: 0, id: `call_${requests.length}`, type: "function", function: { name: reply.tool, arguments: JSON.stringify(reply.args) } };
+			const output = options.window === undefined ? 5 : Math.ceil((answer.length + (call?.function.arguments.length ?? 0)) / 3.5);
+			const usage = { prompt_tokens: input, completion_tokens: output, total_tokens: input + output };
 			if (body.stream === true) {
 				res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
 				const chunk = (delta: Record<string, unknown>, finish: string | null, extra: Record<string, unknown> = {}) =>
 					`data: ${JSON.stringify({ id: "chatcmpl-stub", object: "chat.completion.chunk", created: 0, model, choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`;
 				res.write(chunk({ role: "assistant", content: "" }, null));
-				for (const part of answer.match(/.{1,12}/gs) ?? []) res.write(chunk({ content: part }, null));
-				res.write(chunk({}, "stop"));
+				// Long answers in larger pieces, so a long chat does not take thousands of events.
+				for (const part of answer.match(answer.length > 600 ? /.{1,600}/gs : /.{1,12}/gs) ?? []) res.write(chunk({ content: part }, null));
+				if (call) res.write(chunk({ tool_calls: [call] }, null));
+				res.write(chunk({}, call ? "tool_calls" : "stop"));
 				res.write(`data: ${JSON.stringify({ id: "chatcmpl-stub", object: "chat.completion.chunk", created: 0, model, choices: [], usage })}\n\n`);
 				res.end("data: [DONE]\n\n");
 				return;

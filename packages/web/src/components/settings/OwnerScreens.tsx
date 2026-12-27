@@ -67,7 +67,7 @@ function GeneralBody({ view }: { view: SettingsView<GeneralValues> }) {
 				</label>
 				{d.compactIdle && (
 					<div className="owner-pair">
-						{field("compactIdlePercent", "At least % full", `How full the context must be. Default ${view.defaults!.compactIdlePercent}.`)}
+						{field("compactIdlePercent", "At least % full", `Of the room left beside the prompt and tools. Default ${view.defaults!.compactIdlePercent}.`)}
 						{field("compactIdleMinutes", "Minutes idle", `Time since its last run ended. Default ${view.defaults!.compactIdleMinutes}.`)}
 					</div>
 				)}

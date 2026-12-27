@@ -196,7 +196,7 @@ function surroundings(deps: TrialDeps) {
 	const models = {
 		available: async () => true,
 		models: {
-			getModel: () => ({ maxTokens: Number.MAX_SAFE_INTEGER }),
+			getModel: () => ({ maxTokens: Number.MAX_SAFE_INTEGER, contextWindow: Number.MAX_SAFE_INTEGER }),
 			completeSimple: async (_model: unknown, context: unknown) => {
 				const answer = take("ai");
 				const problem = answer === undefined ? missing("ai") : answer.error;

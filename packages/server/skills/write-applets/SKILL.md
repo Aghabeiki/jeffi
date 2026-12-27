@@ -74,7 +74,8 @@ Every helper except `log`, `console.log` and `ctx` returns a promise.
   text in the call where you can, so that the admin can see it when reading the code.
 - `ai.text(prompt, { data? })` → text. `ai.json(prompt, schema, { data? })` → a value that matches the JSON Schema (one
   retry, which counts as a call). `ai.choose(prompt, options, { data? })` → one of `options`. Put outside content in
-  `data`, not in the prompt. The AI has no tools.
+  `data`, not in the prompt. The AI has no tools. An answer that is cut off or
+  empty, or data too large for the model, is an error.
 - `store.get(key)` (or `null`), `store.has(key)`, `store.set(key, value, { expires: "1d" }?)`, `store.delete(key)`:
   JSON values kept between runs, 1 MB per applet.
 - `later("15m", { key, data? })` runs the applet again after that time (`s`, `m`, `h`, `d`); the same key replaces the

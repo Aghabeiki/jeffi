@@ -1,4 +1,4 @@
-FROM alpine:3.21
+FROM alpine:3.25
 RUN apk add --no-cache openssh-server bash coreutils procps util-linux shadow \
  && adduser -D -s /bin/bash ops \
  && echo "ops:$(head -c 32 /dev/urandom | base64)" | chpasswd \

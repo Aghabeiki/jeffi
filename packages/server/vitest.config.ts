@@ -98,6 +98,7 @@ export const UNIT_TESTS = [
 	"test/data-export-unit.test.ts",
 	"test/data-import-unit.test.ts",
 	"test/drawing-unit.test.ts",
+	"test/run-failure-unit.test.ts",
 ];
 
 export default defineConfig({

@@ -5,7 +5,7 @@
  * value is only ever an argument on its way into a frame: it is never kept, dispatched or put into a text.
  */
 
-import type { AppletDetail, AppletRunPage, AppletRunSummary, AppletRunView, AppletSecretView, ClientFrame, Json, ModelPick, RemovedApplet, ServerFrame, ThinkingLevelName } from "@jeffi/shared/protocol";
+import type { AppletDetail, AppletRunPage, AppletRunSummary, AppletRunView, AppletSecretView, ClientFrame, Json, ModelPick, RemovedApplet, ServerFrame, ModelThinkingLevel } from "@jeffi/shared/protocol";
 import type { AckResult, Client } from "./client.ts";
 import { type AppletPage, type AppletsAction, isAdminDetail, lastEndedRunOf, pageAbove } from "./applets-state.ts";
 import type { Store } from "./store.ts";
@@ -198,7 +198,7 @@ export class AppletsRpc {
 		return this.#act(id, { type: "applet_clear_store", id }, quiet);
 	}
 
-	setModel(id: number, change: { model?: ModelPick | null; thinking?: ThinkingLevelName | null }): Promise<AckResult | undefined> {
+	setModel(id: number, change: { model?: ModelPick | null; thinking?: ModelThinkingLevel | null }): Promise<AckResult | undefined> {
 		return this.#act(id, { type: "applet_model", id, ...change }, quiet);
 	}
 

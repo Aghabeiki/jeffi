@@ -3,11 +3,9 @@
  * Read-only over the model store and the current pi-ai collection (src/models/manager.ts owns both and changes them).
  */
 import { getSupportedThinkingLevels, type Models, type Provider } from "@earendil-works/pi-ai";
-import type { CatalogModel, ChatModels, DefaultModelInfo, EndpointInfo, KeyStatus, ModelChoice, ModelsView, ThinkingLevelName } from "@jeffi/shared/protocol";
+import type { CatalogModel, ChatModels, DefaultModelInfo, EndpointInfo, KeyStatus, ModelChoice, ModelsView } from "@jeffi/shared/protocol";
 import { KEY_PROVIDERS, keyProvider } from "./providers.ts";
 import type { ModelStore, StoredEndpoint } from "./store.ts";
-
-export const THINKING: readonly ThinkingLevelName[] = ["off", "minimal", "low", "medium", "high", "xhigh"];
 
 /** What the view reads from the manager. */
 export interface ViewInput {
@@ -97,7 +95,7 @@ async function buildCatalog({ models, store, extensionProviders }: ViewInput): P
 				maxTokens: m.maxTokens,
 				reasoning: m.reasoning,
 				image: m.input.includes("image"),
-				thinkingLevels: m.reasoning ? getSupportedThinkingLevels(m).filter((l): l is ThinkingLevelName => (THINKING as readonly string[]).includes(l)) : [],
+				thinkingLevels: m.reasoning ? getSupportedThinkingLevels(m) : [],
 				...(priced ? { costInput: m.cost.input, costOutput: m.cost.output } : {}),
 			});
 		}
@@ -127,9 +125,10 @@ export const canSee = (models: ViewInput["models"], provider: string, modelId: s
 export async function buildChatModels(input: ViewInput): Promise<ChatModels> {
 	await refreshExtensions(input);
 	const { effective, ready } = await defaultModelInfo(input);
-	const { provider, modelId } = effective;
+	const { provider, modelId, thinking } = effective;
+	const name = input.models.getModel(provider, modelId)?.name || modelId;
 	return {
-		default: { provider, modelId, name: input.models.getModel(provider, modelId)?.name || modelId, ready, image: canSee(input.models, provider, modelId) },
+		default: { provider, modelId, name, ready, image: canSee(input.models, provider, modelId), ...(thinking ? { thinking } : {}) },
 		catalog: (await buildCatalog(input)).map((m) => ({
 			provider: m.provider,
 			providerLabel: m.providerLabel,
