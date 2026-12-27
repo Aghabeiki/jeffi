@@ -3,6 +3,7 @@
  * settings, fills the default limits and runs the draft check on both bodies.
  */
 import { createHash } from "node:crypto";
+import { createContext, Script } from "node:vm";
 import { arr, bool, compile, int, lit, map, num, obj, oneOf, opt, str, union, unknown } from "@earendil-works/pi-schema";
 import type { AppletSettings, AppletWeekday, Json } from "@jeffi/shared/protocol";
 import { checkBody } from "./prelude.ts";
@@ -13,7 +14,15 @@ const DEFAULT_LIMITS: AppletSettings["limits"] = { timeoutMs: 10_000, memoryMb: 
 const PROBLEM_KEY = "problem";
 const MIN_SCHEDULE_MS = 10_000;
 const MISFITS_NAMED = 10;
+const PERSONAL_TEXT_MAX = 10_000;
 const UNIT_MS: Record<string, number> = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
+/** A schema's `pattern` can take without end on the right text, and it is checked on the server's main thread. */
+const CHECK_MS = 200;
+/** All the schema work of one execution together. */
+const EXECUTION_CHECKS_MS = 1000;
+/** Only here so that a check can be stopped: `vm` can end what runs inside `runInContext`. */
+const checkContext = createContext({ check: undefined });
+const checkScript = new Script("check()");
 
 const name = str({ minLength: 1, maxLength: 60 });
 /** Only keys Home Assistant keeps as they are in an entity id. */
@@ -111,20 +120,61 @@ export function acceptsInput(input: AppletSettings["inputs"][number], value: unk
 	return input.type === "number" ? Number.isFinite(value) : typeof value === "string" && (input.options === undefined || input.options.includes(value));
 }
 
+/** Whether these are values of the declared personal fields; a field may be missing. */
+export function fitsFields(declared: AppletSettings["personalFields"], fields: unknown): boolean {
+	const schema = obj(Object.fromEntries(declared.map((f) => [f.key, opt(f.type === "text" ? str({ maxLength: PERSONAL_TEXT_MAX }) : arr(oneOf(WEEKDAYS), { maxItems: WEEKDAYS.length }))])));
+	return compile(schema).check(fields);
+}
+
 /** The value of every declared input: the saved one if this version still takes it, else the default. */
 export function inputValues(settings: AppletSettings, saved: ReadonlyMap<string, Json>): Record<string, Json> {
 	return Object.fromEntries(settings.inputs.map((i) => [i.key, acceptsInput(i, saved.get(i.key)) ? saved.get(i.key)! : i.default]));
 }
 
+export class CheckTimedOut extends Error {
+	constructor() {
+		super("the format could not be checked in time; its `pattern` is the likely reason");
+	}
+}
+
+/** Schema work of at most `ms`. Every `compile`, check or explanation of an applet's schema goes through here. */
+function bounded<T>(work: () => T, ms: number): T {
+	checkContext.check = work;
+	try {
+		return checkScript.runInContext(checkContext, { timeout: ms }) as T;
+	} catch (error) {
+		if ((error as { code?: string }).code === "ERR_SCRIPT_EXECUTION_TIMEOUT") throw new CheckTimedOut();
+		throw error;
+	} finally {
+		checkContext.check = undefined;
+	}
+}
+
+/** The schema work of one execution: 200 ms a piece and `total` together. What is over that fails at once. */
+export function schemaBudget(total = EXECUTION_CHECKS_MS) {
+	let left = total;
+	return <T>(work: () => T): T => {
+		if (left <= 0) throw new CheckTimedOut();
+		const since = performance.now();
+		try {
+			return bounded(work, Math.min(CHECK_MS, Math.ceil(left)));
+		} finally {
+			left -= performance.now() - since;
+		}
+	};
+}
+
 /**
  * What of `value` does not fit the JSON Schema; undefined if it fits. It names places and what the schema wants there,
- * never a value. Throws for a schema that cannot be used.
+ * never a value. Throws for a schema that cannot be used, and `CheckTimedOut`.
  */
 export function misfit(schema: Record<string, unknown>, value: unknown): string | undefined {
-	const validator = compile(schema);
-	if (validator.check(value)) return undefined;
+	const errors = bounded(() => {
+		const validator = compile(schema);
+		return validator.check(value) ? [] : validator.errors(value);
+	}, CHECK_MS);
+	if (errors.length === 0) return undefined;
 	// Unescaped, so that a field name is masked like any other text.
-	const errors = validator.errors(value);
 	const named = errors.slice(0, MISFITS_NAMED).map((e) => `${e.path.replaceAll("~1", "/").replaceAll("~0", "~") || "value"} ${e.message}`);
 	// A long list of the same mistake would fill the run record and Home Assistant.
 	if (errors.length > named.length) named.push(`and ${errors.length - named.length} more`);

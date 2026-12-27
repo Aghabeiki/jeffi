@@ -255,6 +255,31 @@ it("reads hostile texts no more than a few times their length", () => {
   assert.ok(work.scanned > 0);
 });
 
+it("reads an unclosed quote and an unquoted value once: 16 times the text is not 256 times the work", () => {
+  const fastest = (text: string) => Math.min(...[1, 2, 3].map(() => {
+    const since = performance.now();
+    redactText(text);
+    return performance.now() - since;
+  }));
+  const repeated = (shape: string) => (length: number) => shape.repeat(Math.ceil(length / shape.length));
+  const shapes = [
+    ...['x curl a\\"b ', "\u2028value: x ", "\u2029value: ,x ", '\u2028value: x value: "'].map(repeated),
+    (length: number) => `value: a${" ".repeat(length)}b`,
+  ];
+  for (const [i, shape] of shapes.entries()) {
+    fastest(shape(2_000));
+    const short = fastest(shape(2_000)), long = fastest(shape(32_000));
+    assert.ok(long < 64 * short, `shape ${i}: ${short} ms, then ${long} ms`);
+  }
+});
+
+it("hides a value whole across U+2028, and a value or command that begins inside one already read", () => {
+  assert.equal(r("name: DB_PASSWORD\nvalue: zq1\u2028zq2"), `name: DB_PASSWORD\nvalue: ${REDACTED}`);
+  assert.equal(r("value: zq1\u2028zq2\nname: DB_PASSWORD"), `value: ${REDACTED}\nname: DB_PASSWORD`);
+  assert.equal(r('value: a\u2028value: "zq1\nzq2"\nname: password'), `value: a\u2028value: ${REDACTED}\nname: password`);
+  assert.equal(r('curl "a\\" ; mysql -pzq1 \'b c\' -pzq2'), `curl "a\\" ; mysql -p${REDACTED} 'b c' -p${REDACTED}`);
+});
+
 it("reads no list where no `]` is left on the line and none goes on", () => {
   // The cut quote ends any scan that runs on, before it could record the list after it.
   const text = `${'{"note": "key=[a"}\n'.repeat(50)}x, "cut\n{"credentials": [1, 2]}`;

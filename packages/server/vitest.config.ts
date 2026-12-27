@@ -6,6 +6,7 @@ import { defineConfig } from "vitest/config";
 export const UNIT_TESTS = [
 	"test/guard/**/*.test.ts",
 	"test/applets-api-unit.test.ts",
+	"test/applets-bounds-unit.test.ts",
 	"test/attachments-unit.test.ts",
 	"test/applets-calls-unit.test.ts",
 	"test/applets-mqtt-commands-unit.test.ts",
@@ -18,6 +19,8 @@ export const UNIT_TESTS = [
 	"test/applets-service-unit.test.ts",
 	"test/applets-state-unit.test.ts",
 	"test/applets-tools-unit.test.ts",
+	"test/applets-trial-answers-unit.test.ts",
+	"test/applets-trial-unit.test.ts",
 	"test/applets-triggers-unit.test.ts",
 	"test/notify-service-unit.test.ts",
 	"test/supervisor-unit.test.ts",

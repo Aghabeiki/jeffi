@@ -1,19 +1,20 @@
 /**
- * The agent's chat tools for applets: it writes drafts and reads how applets do. It never approves, starts, stops, tests
- * or deletes. Who has them is decided by the actor sandbox and the member tool lists, like any admin tool. Main is
+ * The agent's chat tools for applets: it writes drafts, tries them with made-up surroundings (trial-thread.ts) and reads how
+ * applets do. It never approves, starts, stops, runs for real or deletes. Who has them is decided by the actor sandbox and the member tool lists, like any admin tool. Main is
  * shared by all admins, so they never read as a person: of people's parts they show counts only. What an applet or Home
  * Assistant produced is fenced as untrusted data.
  */
 import type { AppletTrigger, AppletDetail, AppletVersion, ToolInfo } from "@jeffi/shared/protocol";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { defineExtension, defineTool, type Extension, type ToolRegistration } from "@earendil-works/pi-durable";
-import { int, map, obj, opt, str, unknown } from "@earendil-works/pi-schema";
+import { arr, int, map, obj, oneOf, opt, str, unknown } from "@earendil-works/pi-schema";
 import { codeText } from "../guard/redact.ts";
 import { wrapUntrusted } from "../guard/untrusted.ts";
 import { capUtf8Bytes } from "../memory/memory-fields.ts";
 import type { AppletHa } from "./calls.ts";
 import { checkDraft } from "./draft-check.ts";
 import { type AppletService, NO_APPLET } from "./service.ts";
+import { tryInThread } from "./trial-thread.ts";
 import type { Viewer } from "./views.ts";
 
 /** No account has id 0, so no one's fields, parts or results are "own". */
@@ -24,7 +25,7 @@ const REMOVED_SHOWN = 20;
 
 export interface AppletToolOptions {
 	applets: AppletService;
-	ha: Pick<AppletHa, "subsetOf" | "notifyServices">;
+	ha: Pick<AppletHa, "subsetOf" | "notifyServices" | "homeConfig" | "snapshot" | "serviceNames">;
 }
 
 const text = (t: string) => [{ type: "text" as const, text: t }];
@@ -32,6 +33,23 @@ const info = (value: ToolInfo) => ({ info: value as unknown as JsonValue });
 const fenced = (source: string, value: unknown) => wrapUntrusted(source, capUtf8Bytes(JSON.stringify(value), FENCE_MAX_BYTES, "… (cut)"));
 const iso = (at: number | undefined) => (at === undefined ? undefined : new Date(at).toISOString());
 const appletId = () => int({ minimum: 1, description: "The applet's id" });
+
+const trialRun = obj({
+	trigger: opt(
+		obj({
+			kind: oneOf(["manual", "schedule", "state", "event", "button", "input", "call", "follow_up"]),
+			data: opt(unknown({ description: "As ctx.trigger.data; for follow_up: { followUp, person? }" })),
+		}),
+	),
+	at: opt(str({ description: "ISO time with Z or an offset. Without it: on from the run before, else now" })),
+	states: opt(map(obj({ state: str(), attributes: opt(map(unknown())) }), { description: "Made-up entity states, kept for later runs" })),
+	inputs: opt(map(unknown(), { description: "Values of the applet's inputs, kept for later runs" })),
+	answers: opt(
+		arr(obj({ to: str({ description: '"GET https://host/path", "weather.get_forecasts" or "ai"' }), value: opt(unknown()), status: opt(int()), error: opt(str()) }), {
+			description: "What calls answer, kept for later runs",
+		}),
+	),
+});
 
 /** A trigger as the model reads it, its key under its kind (`button`, `input`): under `key`, the redaction would take each name for a credential. */
 const namedTrigger = (trigger: AppletTrigger) => {
@@ -82,6 +100,23 @@ export function createAppletTools({ applets, ha }: AppletToolOptions): ToolRegis
 				entityNote(version),
 			];
 			return { output: text(lines.filter((line) => line !== undefined).join("\n")), details: info({ applet: { id: saved.id, version: saved.version, revision: saved.revision } }) };
+		},
+	});
+
+	const trying = defineTool({
+		name: "applet_try",
+		deferred: true,
+		description:
+			"Try the saved draft of an applet with made-up answers, to find mistakes. Nothing leaves Jeffi: no service call, request or AI model, and nothing it does is stored. Load the write-applets runbook first.",
+		parameters: obj({
+			id: appletId(),
+			runs: arr(trialRun, { minItems: 1, maxItems: 10, description: "Run one after another; storage, sensors and follow-ups are kept between them" }),
+			store: opt(map(unknown(), { description: "What run's store holds at the start" })),
+			people: opt(arr(map(unknown()), { maxItems: 2, description: "The personal fields of made-up people, for forPerson" })),
+		}),
+		replay: "safe",
+		async execute(args, _api, context) {
+			return { output: text(await tryInThread({ applets, ha }, args, context?.abortSignal)) };
 		},
 	});
 
@@ -198,7 +233,7 @@ export function createAppletTools({ applets, ha }: AppletToolOptions): ToolRegis
 		},
 	});
 
-	return [draft, list, read, runs] as unknown as ToolRegistration[];
+	return [draft, trying, list, read, runs] as unknown as ToolRegistration[];
 }
 
 export function createAppletExtension(options: AppletToolOptions): Extension {

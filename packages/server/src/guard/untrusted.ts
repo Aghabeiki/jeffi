@@ -10,12 +10,12 @@ function attr(value: string): string {
 	return value.replace(/[\r\n]+/g, " ").replace(/"/g, "%22").replace(/</g, "%3C").replace(/>/g, "%3E").slice(0, 300);
 }
 
-/** The tag of the model-visible data fence. */
-const FENCE_TAG = new RegExp(`<\\s*(/?)\\s*(${UNTRUSTED_TAG})`, "gi");
+/** The tag of the model-visible data fence. Blanks are split by the `/` only, so a long row of them is read once. */
+const FENCE_TAG = new RegExp(`<(?:\\s*(/))?\\s*(${UNTRUSTED_TAG})`, "gi");
 
 /** Defuse anything in `body` that looks like a fence's own tags, whatever its case or whitespace (`</ UNTRUSTED`, `< /untrusted`). */
 export function defuse(body: string): string {
-	return body.replace(FENCE_TAG, (_m, slash: string, tag: string) => `&lt;${slash}${tag.toLowerCase()}`);
+	return body.replace(FENCE_TAG, (_m, slash: string | undefined, tag: string) => `&lt;${slash ?? ""}${tag.toLowerCase()}`);
 }
 
 export function wrapUntrusted(source: string, body: string, extra: Record<string, string> = {}): string {

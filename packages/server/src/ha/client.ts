@@ -66,7 +66,8 @@ export class HaClient {
 	#areas = new Map<string, HaArea>();
 	#devices = new Map<string, HaDevice>();
 	#entities = new Map<string, HaEntityReg>();
-	#notify: string[] = [];
+	/** Every service Home Assistant listed at connect, as `domain.service`. */
+	#services: ReadonlySet<string> = new Set();
 	#networkUrls: HaNetworkUrls = {};
 	#serverPort = CORE_PORT;
 	#keepalive: NodeJS.Timeout | undefined;
@@ -151,7 +152,7 @@ export class HaClient {
 		this.#areas = new Map();
 		this.#devices = new Map();
 		this.#entities = new Map();
-		this.#notify = [];
+		this.#services = new Set();
 		this.#networkUrls = {};
 		this.#serverPort = CORE_PORT;
 		this.#stateBuffer = undefined;
@@ -187,7 +188,12 @@ export class HaClient {
 
 	/** The services of the `notify` domain, by name; empty until connected. */
 	notifyServices(): string[] {
-		return [...this.#notify];
+		return [...this.#services].flatMap((name) => (name.startsWith("notify.") ? [name.slice("notify.".length)] : []));
+	}
+
+	/** Every `domain.service` Home Assistant listed when it connected. */
+	serviceNames(): string[] {
+		return [...this.#services];
 	}
 
 	/** Home Assistant's own configuration (time zone, language, ...); empty until connected. */
@@ -631,7 +637,7 @@ export class HaClient {
 		this.#areas = new Map((Array.isArray(areas) ? areas : []).map((a) => [a.area_id, a]));
 		this.#devices = new Map((Array.isArray(devices) ? devices : []).map((d) => [d.id, d]));
 		this.#entities = new Map((Array.isArray(entities) ? entities : []).map((e) => [e.entity_id, e]));
-		this.#notify = Object.keys(services?.notify ?? {});
+		this.#services = new Set(Object.entries(services ?? {}).flatMap(([domain, of]) => Object.keys(of ?? {}).map((name) => `${domain}.${name}`)));
 		this.#networkUrls = urls && typeof urls === "object" ? urls : {};
 		this.#serverPort = coreServerPort(http);
 		await Promise.all(Object.keys(REGISTRY_EVENTS).map((event_type) => this.wsCommand({ type: "subscribe_events", event_type })));

@@ -159,7 +159,8 @@ docker compose up -d                    # one data volume, `agent-data`; open ht
 ```
 
 Turn the browser on in Settings → Browser (see below); with the gatekeeper's socket mounted it uses the gatekeeper. `deploy/swarm-stack.yml` is the same shape for Docker
-Swarm (GitOps). What must be true on the node:
+Swarm (GitOps). Sync it from the branch `stable`, which moves to a release once its images are published. What must be
+true on the node:
 
 - The server, the gatekeeper and the browser containers run on **one node**: the gatekeeper creates plain containers on
   its own Docker, and the three share two node-local volumes (`gatekeeper-control`: only the control socket;
@@ -705,8 +706,8 @@ With Settings → Browser in remote mode the server reaches a gatekeeper on anot
 (`packages/server/src/browser/remote-backend.ts`), with its own key and a pinned host key.
 
 - **Docker Swarm (GitOps, e.g. Arcane `swarm_stack`):** a release publishes `linux/amd64` and `linux/arm64`
-  images of `gatekeeper:1`, `gatekeeper-ssh:1` and `browser:1`. Label the browser node and create the external Swarm secret once, then sync
-  `deploy/remote-browser/swarm-stack.yml`:
+  images of `gatekeeper`, `gatekeeper-ssh` and `browser`, each tagged with the version (and `1`, the newest). Label the browser node and create the external Swarm secret once, then sync
+  `deploy/remote-browser/swarm-stack.yml` from the branch `stable`, which moves to a release once its images are published:
 
   ```sh
   docker node update --label-add jeffi.browser=true <node-hostname>
@@ -743,7 +744,8 @@ web app or API, AI text, memory between runs, or a part for each person. Example
 
 **From request to running.**
 
-1. Ask in chat. The agent saves a **draft**, shown as a card in the chat. It cannot approve, start, stop, test or delete.
+1. Ask in chat. The agent saves a **draft**, shown as a card in the chat. It cannot approve, start, stop or delete. It
+   can try the draft with made-up answers (below).
 2. **Review** shows the settings and all the code; for an update, also what changed. **Approve** or **Reject**.
 3. Approving starts nothing. **Start** it on its page (sidebar → *Applets*).
 
@@ -754,6 +756,14 @@ draft, which needs approval. **Test run** (called **Run now** while the applet i
 while the applet is off. It is not a dry run: it makes real calls and writes the sensors and the store. **Stop** ends the
 triggers, drops waiting runs and cancels follow-ups; a run that is going finishes, and the Home Assistant device stays.
 **Delete** takes the applet off the list at once, with its follow-ups and its Home Assistant entities.
+
+**Trying a draft.** Before an admin approves it, the agent can run the saved draft with made-up surroundings, to find
+mistakes. Nothing leaves Jeffi and nothing is recorded: no service call, web request, AI model, secret or person, and no
+change to what the applet keeps. Entity states are read from Home Assistant as the try begins, with made-up ones on top;
+access tokens in their attributes are hidden. No approval is asked. A try does not show that the applet works: real
+answers, logins and devices can differ. A try runs apart from the rest of Jeffi. All runs of one try have 30 s together,
+the draft at most 128 MB, and one try runs at a time. A try that runs out of time or memory, or breaks off, says so and
+gives no result.
 
 **Recently removed.** A deleted applet, and one you reject before it was ever approved, stays for 30 days with its
 versions, runs, store and what people stored in it. Admins find it under *Recently removed* on the Applets page, with
@@ -780,6 +790,13 @@ helpers are described in the [guide the agent reads](../packages/server/skills/w
   its waiting runs are dropped and you are notified. Follow-ups already set still run, without AI. Start it again after
   raising the limit, or the next day.
 - The store holds 1 MB per applet and 100 KB per person. An HTTP answer is at most 2 MB.
+- A sensor with its attributes is at most 256 KB. What a run or a person's part returns is at most 2 MB, and it makes
+  at most 10,000 helper calls (log and steps do not count). A web request has at most 1,000 query names and 200
+  headers.
+- A run keeps 1,000 steps and a log of 256 KB or 5,000 lines. Step names and reasons are cut at 200 characters, error
+  texts at 4,000. Secrets are hidden in the whole text before it is cut. A text over 256 KB is not shown, only its length.
+- A check of a value against a declared format or an `ai.json` schema stops after 200 ms; a run's checks have 1 s
+  together.
 - A restart forgets waiting runs and marks a running one as failed. Follow-ups survive it.
 
 The applet's *Settings* tab also sets its own model (for applets that use AI). If that model is no longer available, AI
@@ -913,7 +930,10 @@ approve it is the protection.
   stays directly visible in that conversation. In member-sandboxed chats, `tool_search` can only see and load the
   person's own OAuth MCP tools and `mcp_output_read` (never admin tools; stdio
   MCP servers and shared-credential HTTP MCP servers only in a household chat, while **Available in household chats** is on).
-  `tool_search` loads 5 tools unless asked for more. A query that names an MCP server (`calc-mcp`, `calc mcp`,
+  `tool_search` loads 5 tools unless asked for more (at most 20), and shows the first sentence of each one's
+  description. A query has at most 500 characters. Tools whose whole name (with a `_`) is in the query come first; the
+  other words that tell something are searched together with those names. If one of them is an MCP tool and no server is
+  named, only its server is searched, and the answer says so. A query that names an MCP server (`calc-mcp`, `calc mcp`,
   `mcp__calc_mcp`) finds that server's tools, lists its further tool names, and first says when the server is connecting,
   reconnecting, failed, switched off or needs a sign-in. It knows only servers the person behind the message may use in
   that chat; an admin's own chat knows all of them, and a run with no person knows none. The search stays within the named

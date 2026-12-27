@@ -4,12 +4,16 @@
  */
 import type { HaClient } from "../ha/client.ts";
 import { readCapped } from "../ha/rest.ts";
-import type { HaServiceTarget } from "../ha/types.ts";
+import type { HaServiceTarget, HaSnapshot } from "../ha/types.ts";
 
-const ANSWER_MAX_BYTES = 2 * 1024 * 1024;
+export const ANSWER_MAX_BYTES = 2 * 1024 * 1024;
 const HTTP_MAX_REDIRECTS = 5;
+const QUERY_MAX = 1000;
+const HEADERS_MAX = 200;
 
-export type AppletHa = Pick<HaClient, "subsetOf" | "callService" | "homeConfig" | "events" | "notifyServices">;
+/** What a run asks of Home Assistant; the service, the triggers and a try need more. */
+export type RunnerHa = Pick<HaClient, "callService" | "homeConfig"> & { subsetOf(entityIds: Iterable<string>): Pick<HaSnapshot, "connected" | "states"> };
+export type AppletHa = RunnerHa & Pick<HaClient, "events" | "notifyServices" | "snapshot" | "serviceNames">;
 
 export interface HttpOptions {
 	headers?: Record<string, string>;
@@ -18,7 +22,7 @@ export interface HttpOptions {
 	body?: string;
 }
 
-export function haRead(ha: AppletHa, entityId: string) {
+export function haRead(ha: RunnerHa, entityId: string) {
 	const snapshot = ha.subsetOf([entityId]);
 	if (!snapshot.connected) throw new Error("Home Assistant is not connected");
 	const found = snapshot.states[0];
@@ -27,15 +31,22 @@ export function haRead(ha: AppletHa, entityId: string) {
 	return { entity_id, state, attributes, last_changed };
 }
 
-export async function haCall(ha: AppletHa, action: string, data?: Record<string, unknown>, options?: { target?: HaServiceTarget; response?: boolean }) {
+export async function haCall(ha: RunnerHa, action: string, data?: Record<string, unknown>, options?: { target?: HaServiceTarget; response?: boolean }) {
 	const [domain, service, ...rest] = String(action).split(".");
 	if (!domain || !service || rest.length > 0) throw new Error(`tools.ha.call wants "domain.service", not "${action}"`);
 	const result = await ha.callService(domain, service, data, options?.target, options?.response === true);
 	return options?.response === true ? ((result as { response?: unknown } | null)?.response ?? null) : null;
 }
 
+/** Refuses a request with too many query names or headers, before anything is made of them. */
+export function checkHttpSize(options: HttpOptions | undefined): void {
+	if (Object.keys(options?.query ?? {}).length > QUERY_MAX) throw new Error("tools.http takes at most 1,000 query names.");
+	if (Object.keys(options?.headers ?? {}).length > HEADERS_MAX) throw new Error("tools.http takes at most 200 headers.");
+}
+
 /** Any answer but a 2xx throws with `status`. A redirect is followed only on the same host, and never down to http. */
 export async function httpRequest(fetcher: typeof fetch, method: string, url: string, options: HttpOptions | undefined, signal: AbortSignal) {
+	checkHttpSize(options);
 	let target = new URL(url);
 	if (target.protocol !== "http:" && target.protocol !== "https:") throw new Error(`tools.http wants an http or https address, not "${target.protocol}"`);
 	for (const [name, value] of Object.entries(options?.query ?? {})) target.searchParams.set(name, String(value));

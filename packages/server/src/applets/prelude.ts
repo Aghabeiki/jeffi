@@ -95,6 +95,15 @@ const PRELUDE = `(function (call, input) {
 	};
 })`;
 
+/** The body's first line in a stack of the script: after the sandbox's own lines and the frame's. */
+const BODY_STARTS = 65;
+
+/** The line of the body an error was thrown at, by its stack; undefined when no frame of the stack is in the body. */
+export function bodyLine(body: string, stack = ""): number | undefined {
+	const lines = body.split("\n").length;
+	return [...stack.matchAll(/codemode\.js:(\d+):\d+/g)].map((frame) => Number(frame[1]) - BODY_STARTS + 1).find((line) => line >= 1 && line <= lines);
+}
+
 /**
  * The script for one body that passed `checkBody`. `values` are the data parameters: `ctx`, and `person` and `shared`.
  * It returns `{ value }`: a script with no such answer ended through the sandbox's `exit()`, without the frame.

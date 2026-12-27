@@ -363,6 +363,7 @@ export class AgentRuntime {
 			redact: (text) => guard.redact(text),
 			ha,
 			models: modelSetup,
+			fetch,
 			people: () => auth.listUsers().filter((user) => !user.disabled).map((user) => ({ userId: user.userId, name: speakerName(user) })),
 		}), (service) => service.close());
 		const appletsMqtt = closers.add(new AppletMqtt({ ha, applets, settings: settingsStore, install: mqttInstallId(settingsStore.db) }), (mqtt) => mqtt.stop());

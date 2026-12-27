@@ -110,6 +110,20 @@ export class AppletStateStore {
 		return rows.map(({ key, bytes, expires_at }) => ({ key, bytes, ...(expires_at === null ? {} : { expiresAt: expires_at }) }));
 	}
 
+	/** The bytes of every live entry but `key`'s. */
+	bytesBeside(id: number, key: string, userId = SHARED): number {
+		const row = this.#db
+			.prepare("SELECT coalesce(sum(length(CAST(key AS BLOB)) + length(CAST(value AS BLOB))), 0) AS bytes FROM applet_kv WHERE applet_id = ? AND user_id = ? AND key <> ? AND (expires_at IS NULL OR expires_at > ?)")
+			.get(id, userId, key, this.#now()) as { bytes: number };
+		return row.bytes;
+	}
+
+	/** Every live entry: its key and stored JSON text. */
+	values(id: number, userId = SHARED): Map<string, string> {
+		const rows = this.#db.prepare("SELECT key, value FROM applet_kv WHERE applet_id = ? AND user_id = ? AND (expires_at IS NULL OR expires_at > ?)").all(id, userId, this.#now()) as { key: string; value: string }[];
+		return new Map(rows.map((row) => [row.key, row.value]));
+	}
+
 	/** How many people have live entries of their own, and the bytes of all of those. */
 	personalStore(id: number): { people: number; bytes: number } {
 		const row = this.#db

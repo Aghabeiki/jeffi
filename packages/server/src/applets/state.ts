@@ -11,11 +11,18 @@ import type { AppletStore } from "./store.ts";
 const STORE_MAX_BYTES = 1024 * 1024;
 /** Each person's own, so that one cannot fill the store for the others. */
 const PERSON_STORE_MAX_BYTES = 100 * 1024;
+const SENSOR_MAX_BYTES = 256 * 1024;
+
+/** Asked by the runner before it masks the value, which for a large one is the costly part. */
+export function checkSensorSize(value: unknown, attributes?: unknown): void {
+	const bytes = Buffer.byteLength(JSON.stringify(value ?? null)) + Buffer.byteLength(JSON.stringify(attributes ?? {}));
+	if (bytes > SENSOR_MAX_BYTES) throw new Error("the sensor is too large (256 KB with its attributes)");
+}
 
 export interface StateDeps {
 	applets: AppletStore;
 	kept: AppletStateStore;
-	secrets: AppletSecrets;
+	secrets: Pick<AppletSecrets, "get" | "declaredBy">;
 	now: () => number;
 	followUpScheduled: () => void;
 	/** A sensor was written. */
@@ -53,7 +60,7 @@ export function appletState(deps: StateDeps, id: number, settings: AppletSetting
 				const name = String(key);
 				const json = JSON.stringify(value);
 				if (json === undefined) throw new Error("store.set needs a value");
-				const others = kept.keys(id, userId).reduce((total, entry) => total + (entry.key === name ? 0 : entry.bytes), 0);
+				const others = kept.bytesBeside(id, name, userId);
 				if (others + Buffer.byteLength(name) + Buffer.byteLength(json) > (userId === undefined ? STORE_MAX_BYTES : PERSON_STORE_MAX_BYTES)) {
 					throw new Error(userId === undefined ? "the store is full (1 MB per applet)" : "your store is full (100 KB per person)");
 				}

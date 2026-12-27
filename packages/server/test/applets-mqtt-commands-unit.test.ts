@@ -344,6 +344,22 @@ describe("the declared answer format of an automation call", () => {
 		expect(rig.answer("b", "long")!.error).toContain("/9 expected number, got string; and 15 more. Calling it again");
 	});
 
+	it.each(["input", "output"])("gives up on an %s check that takes too long", async (side) => {
+		const rig = mqttRig();
+		const schema = { type: "object", properties: { t: { type: "string", pattern: "^(a+)+$" } } };
+		const bad = `${"a".repeat(27)}!`;
+		const id = rig.started({ triggers: [{ kind: "call", [side]: schema }] }, side === "input" ? "return 1" : "return { t: ctx.trigger.data.t }");
+		await rig.start();
+		await rig.call({ id: "a", input: { t: "aaa" } });
+		await rig.idle(id);
+		expect(rig.answer("a")).toMatchObject({ ok: true });
+		await rig.call({ id: "b", input: { t: bad } });
+		await rig.idle(id);
+		expect(rig.answer("b")).toMatchObject({ ok: false, error: expect.stringContaining("could not be checked in time; its `pattern` is the likely reason") });
+		// A refused input starts no run; an answer is checked after its run.
+		expect(fullRuns(rig.service, id)).toHaveLength(side === "input" ? 1 : 2);
+	});
+
 	it.each(["input", "output"])("refuses a draft whose %s schema cannot be used", (side) => {
 		const rig = mqttRig();
 		for (const schema of [{ type: "object", properties: { n: 5 } }, { type: "string", pattern: "(" }, { $ref: "#/nope" }, { $ref: "#" }]) {

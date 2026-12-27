@@ -7,8 +7,9 @@
 import type { Json } from "@jeffi/shared/protocol";
 import { SecretMask } from "../vault/mask.ts";
 import type { AppletModel } from "./ai.ts";
-import { type AppletContent, misfit } from "./model.ts";
-import { type AppletExecution, type AppletResult, type AppletState, runApplet, type RunnerDeps } from "./runner.ts";
+import { type AppletContent, CheckTimedOut, misfit } from "./model.ts";
+import { shortened } from "./record.ts";
+import { type AppletExecution, type AppletResult, type AppletState, ERROR_MAX, runApplet, type RunnerDeps } from "./runner.ts";
 import { reportProblem } from "../diagnostics/problem.ts";
 
 const MAX_WAITING = 10;
@@ -167,6 +168,8 @@ export interface BegunRun {
 	content: AppletContent;
 	trigger: AppletExecution["trigger"];
 	test: boolean;
+	/** Keep what each call of `run` and of every part sent and was answered. Absent: of `run` in a test run. */
+	contents?: boolean;
 	model: AppletModel;
 	inputs: Record<string, Json>;
 	/** Of `run`. */
@@ -195,6 +198,7 @@ export async function executeRun(deps: RunnerDeps, run: BegunRun): Promise<void>
 				inputs: run.inputs,
 				applet: { name: settings.name, version: run.version },
 				test: run.test,
+				contents: run.contents ?? (run.test && more.person === undefined),
 				runStarted,
 				model: run.model,
 				limits: { timeoutMs: settings.limits.timeoutMs, memoryBytes: settings.limits.memoryMb * 1024 * 1024, aiCalls: ai.aiCalls, aiTokens: Math.min(ai.aiTokens, left) },
@@ -206,7 +210,7 @@ export async function executeRun(deps: RunnerDeps, run: BegunRun): Promise<void>
 		} catch (error) {
 			const mask = new SecretMask();
 			mask.add(state.secrets.values());
-			return { ok: false, error: deps.redact(mask.apply((error as Error).message)), steps: [], calls: [], callsLeftOut: 0, log: [], aiCalls: 0, aiTokens: 0 };
+			return { ok: false, error: shortened((error as Error).message, ERROR_MAX, (text) => deps.redact(mask.apply(text))), steps: [], calls: [], callsLeftOut: 0, log: [], aiCalls: 0, aiTokens: 0 };
 		}
 	}
 
@@ -229,17 +233,21 @@ export async function executeRun(deps: RunnerDeps, run: BegunRun): Promise<void>
 function checkAnswer(deps: RunnerDeps, run: BegunRun, result: AppletResult): AppletResult {
 	if (!result.ok || run.trigger.kind !== "call") return result;
 	const schema = run.content.settings.triggers.find((t) => t.kind === "call")?.output;
-	let wrong: string | undefined;
-	try {
-		wrong = schema === undefined ? undefined : misfit(schema, result.returned);
-	} catch (error) {
-		// A schema the draft check could not see through: the run must still end.
-		wrong = `the format cannot be checked (${(error as Error).message})`;
-	}
-	if (wrong === undefined) return result;
 	const mask = new SecretMask();
 	mask.add(run.state.secrets.values());
-	const error = `The applet did its work, but its answer does not fit the declared format: ${wrong}. Calling it again does the work again.`;
+	const clean = (text: string) => deps.redact(mask.apply(text));
+	let problem: string;
+	try {
+		const wrong = schema === undefined ? undefined : misfit(schema, result.returned);
+		if (wrong === undefined) return result;
+		// Cut here too: a long list of places must not push the rest of the sentence out.
+		problem = `its answer does not fit the declared format: ${shortened(wrong, ERROR_MAX / 2, clean)}`;
+	} catch (error) {
+		// A schema the draft check could not see through: the run must still end.
+		const why = (error as Error).message;
+		problem = error instanceof CheckTimedOut ? `its answer could not be checked: ${why}` : `its answer does not fit the declared format: the format cannot be checked (${why})`;
+	}
+	const error = `The applet did its work, but ${problem}. Calling it again does the work again.`;
 	const { steps, calls, callsLeftOut, log, aiCalls, aiTokens } = result;
-	return { ok: false, error: deps.redact(mask.apply(error)), steps, calls, callsLeftOut, log, aiCalls, aiTokens };
+	return { ok: false, error: shortened(error, ERROR_MAX, clean), steps, calls, callsLeftOut, log, aiCalls, aiTokens };
 }

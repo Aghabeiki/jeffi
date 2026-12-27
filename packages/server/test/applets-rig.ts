@@ -92,7 +92,7 @@ export async function appletRig(options: { fetch?: typeof fetch; secrets?: Recor
 	const models = new ModelManager({ dataDir: dir, settings, env: {}, base });
 	if (options.connect !== false) await ha.reconfigure();
 	const memory = memoryState(options.secrets ?? {});
-	const deps: RunnerDeps = { ha, models, redact: redactText, now: () => Date.parse("2026-12-21T23:30:00Z"), ...(options.fetch === undefined ? {} : { fetch: options.fetch }) };
+	const deps: RunnerDeps = { ha, models, redact: redactText, now: () => Date.parse("2026-12-21T23:30:00Z"), fetch: options.fetch ?? fetch };
 	const execute = (body: string, more: Partial<AppletExecution> = {}) =>
 		runApplet(deps, {
 			body,
@@ -100,6 +100,7 @@ export async function appletRig(options: { fetch?: typeof fetch; secrets?: Recor
 			inputs: {},
 			applet: { name: "Test", version: 1 },
 			test: false,
+			contents: more.test === true && more.person === undefined,
 			model: { provider: "faux", modelId: "faux-1", name: "Faux 1" },
 			limits: { timeoutMs: 5000, memoryBytes: 128 * 1024 * 1024, aiCalls: 5, aiTokens: 20_000 },
 			state: memory.state,

@@ -70,6 +70,8 @@ function fakeHa() {
 		subsetOf: () => ({ connected: home.connected, states: [] }),
 		callService: async () => null,
 		notifyServices: () => [],
+		snapshot: () => ({ connected: home.connected, states: [] }),
+		serviceNames: () => [],
 	} as unknown as AppletHa;
 	const connect = () => {
 		home.connected = true;
