@@ -1,16 +1,18 @@
 /**
- * A try in a thread of its own (trial-worker.ts): the draft is not approved code, so nothing of it runs on the server's
- * main thread. Here only what the thread needs is read, one text or one refusal is taken back, and a thread that does
- * not end by itself is ended. No real secret and no handle to anything real goes in.
+ * A try in a thread of its own (trial-worker.ts): what is tried need not be approved code, so nothing of it runs on the
+ * server's main thread. Here only what the thread needs is read, one text or one refusal is taken back, and a thread that
+ * does not end by itself is ended. No real secret and no handle to anything real goes in: of a copied store, secrets are
+ * hidden before it crosses.
  */
 import { Worker } from "node:worker_threads";
 import type { AppletVersion } from "@jeffi/shared/protocol";
 import type { HaConfigInfo, HaEntityState } from "../ha/types.ts";
 import type { AppletHa } from "./calls.ts";
+import type { StoreCopy } from "./state.ts";
 import { STOPPED, type TrialDeps, type TrialParams, TRY_MS } from "./trial.ts";
 
 /** How long after its own limit, and after an abort of the chat, the thread may still take to answer. */
-const ANSWER_GRACE_MS = 2000;
+const ANSWER_GRACE_MS = 10_000;
 const ABORT_GRACE_MS = 1000;
 const MEMORY_MB = 256;
 const BUSY = "Another try is running. Wait for it to end, then try again.";
@@ -22,8 +24,10 @@ const BROKE = "The try broke off and gave no result.";
 /** All that crosses into the thread. */
 export interface TrialInput {
 	params: TrialParams;
-	draft: AppletVersion | undefined;
+	tried: AppletVersion;
+	activeVersion?: number;
 	dailyAiTokens: number;
+	copy?: StoreCopy;
 	secretsSet: string[];
 	connected: boolean;
 	states: HaEntityState[];
@@ -49,10 +53,11 @@ export interface ThreadOptions {
 let busy = false;
 
 function read({ applets, ha }: ThreadDeps, params: TrialParams): TrialInput {
-	const { draft, dailyAiTokens } = applets.draftOf(params.id);
+	const { tried, activeVersion, dailyAiTokens } = applets.versionFor(params.id, params.version);
+	const copy = params.real_store === true ? applets.storeCopy(params.id) : undefined;
 	const { connected, states } = ha.snapshot();
-	const secretsSet = (draft?.settings.secrets ?? []).filter((name) => applets.secrets.isSet(name));
-	return { params, draft, dailyAiTokens, secretsSet, connected, states, services: ha.serviceNames(), config: { time_zone: ha.homeConfig().time_zone } };
+	const secretsSet = tried.settings.secrets.filter((name) => applets.secrets.isSet(name));
+	return { params, tried, ...(activeVersion === undefined ? {} : { activeVersion }), dailyAiTokens, ...(copy === undefined ? {} : { copy }), secretsSet, connected, states, services: ha.serviceNames(), config: { time_zone: ha.homeConfig().time_zone } };
 }
 
 /** Anything but one text or one refusal is a thread that broke off. */
@@ -104,7 +109,7 @@ function answerOf(input: TrialInput, signal: AbortSignal | undefined, { entry = 
 	});
 }
 
-/** Try the saved draft, and give what the agent reads. One at a time in the whole server; `signal` is the chat's run. */
+/** Try a version, and give what the agent reads. One at a time in the whole server; `signal` is the chat's run. */
 export async function tryInThread(deps: ThreadDeps, params: TrialParams, signal?: AbortSignal, options: ThreadOptions = {}): Promise<string> {
 	if (busy) throw new Error(BUSY);
 	if (signal?.aborted) throw new Error(ABORTED);

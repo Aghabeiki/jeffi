@@ -314,12 +314,13 @@ describe("what a run records and hands over", () => {
 		}
 	});
 
-	it("keeps 5,000 log lines, then says the log is full", async () => {
-		const rig = await appletRig();
-		const lines = (n: number) => rig.execute(`for (let i = 0; i < ${n}; i++) log("x")`);
-		expect((await lines(5000)).log.at(-1)).toBe("x");
-		const { log } = await lines(5002);
-		expect([log.length, log.at(-2), log.at(-1)]).toEqual([5001, "x", "The log is full (256 KB or 5,000 lines)."]);
+	it.each<[string, number, number, string]>([
+		["keeps 5,000 log lines", 5000, 5000, "x"],
+		["says after 5,000 log lines that the log is full", 5002, 5001, "The log is full (256 KB or 5,000 lines)."],
+	])("%s", async (_what, written, kept, last) => {
+		const rig = await appletRig({ connect: false });
+		const { log } = await rig.execute(`for (let i = 0; i < ${written}; i++) log("x")`);
+		expect([log.length, log[4999], log.at(-1)]).toEqual([kept, "x", last]);
 	});
 
 	it("takes a sensor of 256 KB with its attributes and refuses a larger one before it masks it", async () => {
@@ -341,8 +342,9 @@ describe("what a run records and hands over", () => {
 	});
 
 	it("answers 10,000 helper calls and fails the next; log and steps do not count", async () => {
-		const rig = await appletRig();
-		const body = `await Promise.all(Array.from({ length: 10000 }, () => store.has("a")));
+		const rig = await appletRig({ connect: false });
+		// Straight to the host: ten thousand wrapped promises in the sandbox say nothing about the limit.
+		const body = `await Promise.all(Array.from({ length: 10000 }, () => __applet("store.has", "a")));
 			log("x"); await step("s", () => 1); step.skip("t", "no");
 			try { await store.has("a") } catch (e) { return e.message }`;
 		expect(await rig.execute(body)).toMatchObject({ ok: true, value: "Too many calls: a run can make at most 10,000." });

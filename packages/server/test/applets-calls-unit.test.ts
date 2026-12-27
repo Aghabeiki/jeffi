@@ -154,7 +154,7 @@ const PERSONAL = { personalFields: [{ type: "text", key: "station", name: "Stati
 
 function rigWithTools(options: Parameters<typeof serviceRig>[0] = {}) {
 	const rig = serviceRig(options);
-	const tools = createAppletTools({ applets: rig.service, ha: rig.home.ha });
+	const tools = createAppletTools({ applets: rig.service, ha: rig.home.ha, actor: () => undefined });
 	const chat = async (args: Record<string, unknown>) => {
 		const tool = tools.find((t) => t.name === "applet_runs")!;
 		return ((await tool.execute(args, {} as never, {} as never)) as { output: { text: string }[] }).output.map((o) => o.text).join("");

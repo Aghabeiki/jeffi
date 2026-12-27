@@ -97,6 +97,17 @@ describe.skipIf(problem !== undefined)("gatekeeper against Docker", { timeout: 1
 		expect(await ask(gk, "list")).toEqual({ ok: true, sessions: [] });
 	});
 
+	it("stop answers only when a browser that is ending by itself is gone, and its name is free", async () => {
+		const gk = await gatekeeper();
+		sessionDirs(gk, "c0000006");
+		for (let i = 0; i < 5; i++) {
+			expect(await ask(gk, `start c0000006 ${LOCALE}`)).toEqual({ ok: true });
+			docker(["kill", gk.containers()[0]!]);
+			expect(await ask(gk, "stop c0000006")).toEqual({ ok: true });
+			expect(gk.containers()).toEqual([]);
+		}
+	});
+
 	it("refuses an image without the open-network label by name, and leaves no container behind", async () => {
 		const gk = await gatekeeper({ GK_IMAGE: "alpine:3" });
 		sessionDirs(gk, "c0000003");

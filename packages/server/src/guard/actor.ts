@@ -85,7 +85,7 @@ function objectOf(value: Json | undefined): { [key: string]: Json } | undefined 
 interface ReferencedTargets {
 	entities: string[];
 	areas: string[];
-	/** The `domain` argument, or the domain of a dotted `service`; undefined when neither is given. */
+	/** The `domain` argument, or the domain of a dotted `service`; undefined when neither names one. */
 	domain: string | undefined;
 	/** The service name without its domain (`turn_on` of `light.turn_on`); undefined without `service`. */
 	service: string | undefined;
@@ -104,18 +104,17 @@ function referencedTargets(args: Json): ReferencedTargets {
 		UNSUPPORTED_KEYS.some((k) => k in top || k in target) ||
 		(rawTarget !== undefined && rawTarget !== null && objectOf(rawTarget) === undefined) ||
 		Object.keys(target).some((k) => k !== "entity_id" && k !== "area_id");
-	const service = typeof top.service === "string" ? norm(top.service) : undefined;
-	const fromService = service?.includes(".") === true ? service.split(".")[0] : undefined;
-	const fromDomain = typeof top.domain === "string" ? norm(top.domain) : undefined;
+	const read = serviceOf(args);
+	const { prefix } = read;
+	const domain = read.domain || prefix || undefined;
 	const domainConflict =
-		(fromDomain !== undefined && !DOMAIN_PATTERN.test(fromDomain)) ||
-		(fromService !== undefined && !DOMAIN_PATTERN.test(fromService)) ||
-		(fromDomain !== undefined && fromService !== undefined && fromDomain !== fromService);
+		(typeof top.domain === "string" && !DOMAIN_PATTERN.test(read.domain)) ||
+		(prefix !== undefined && (!DOMAIN_PATTERN.test(prefix) || prefix !== read.domain));
 	return {
 		entities: [...strings(top.entity_id), ...strings(top.entity_ids), ...strings(target.entity_id)],
 		areas: [...strings(top.area_id), ...strings(top.area_ids), ...strings(target.area_id), ...strings(top.area)],
-		domain: fromDomain ?? fromService,
-		service: service === undefined ? undefined : service.slice(service.indexOf(".") + 1),
+		domain,
+		service: typeof top.service === "string" ? read.name : undefined,
 		domainConflict,
 		unsupportedTarget,
 	};
@@ -165,6 +164,30 @@ export function isRoomSwitch(input: GuardInput, lookup: ActorLookups["entity"]):
 		const switches = domain === kind ? listed(kind) : domain === "homeassistant" && kind in ROOM_SWITCH_SERVICES && HOMEASSISTANT_ENTITY_SERVICES.has(service);
 		return switches && (kind !== "cover" || Boolean(lookup?.(id)?.deviceClass));
 	});
+}
+
+/**
+ * The domain and service an `ha_control` call names (`service` may be dotted), trimmed and lower-cased: the one reading of
+ * the two, for the guard and the tool. The name is all after the first dot, so a second dot is no service name. Dots
+ * before it all are read over, so that such a call is judged by what it names; the tool refuses it.
+ */
+export function serviceOf(args: Json): { domain: string; name: string; prefix: string | undefined } {
+	const top = objectOf(args) ?? {};
+	const service = typeof top.service === "string" ? norm(top.service).replace(/^[.\s]+/, "") : "";
+	const dot = service.indexOf(".");
+	const prefix = dot < 0 ? undefined : norm(service.slice(0, dot));
+	const name = norm(service.slice(dot + 1));
+	return { domain: typeof top.domain === "string" ? norm(top.domain) : (prefix ?? ""), name, prefix };
+}
+
+/**
+ * The `notify` service an `ha_control` call sends a notification with; undefined for any other call, `notify.send_message`
+ * included (it goes to a notify entity like a device call). The guard and the tool both decide by this.
+ */
+export function notifyService(args: Json): string | undefined {
+	const { domain, name, prefix } = serviceOf(args);
+	// Either place may say `notify`: a call where they differ is refused as the notification it may be.
+	return (domain === "notify" || prefix === "notify") && name !== "send_message" ? name : undefined;
 }
 
 /** A write to `ha_config` that deletes. */
@@ -274,26 +297,34 @@ function checkService(actor: ActorGuardPolicy, targets: Pick<ReferencedTargets, 
 	return runner ? "runner" : undefined;
 }
 
+/** Where the call comes from, when that is not an active admin's own typed chat ("in an unattended run", ...). */
+function outsideOwnAdminChat(input: GuardInput, lookups: ActorLookups): string | undefined {
+	if (input.origin === "unattended") return "in an unattended run";
+	if (input.subagent === true) return "to a sub-agent";
+	if (input.household === true) return "in a chat shared with the household";
+	if (input.satelliteAreaId !== undefined) return "by voice";
+	const actor = input.userId === undefined ? undefined : lookups.actor?.(input.userId);
+	return actor === undefined || actor.disabled === true || actor.role !== "admin" ? "without a signed-in admin" : undefined;
+}
+
 /**
  * `runbook_save` writes a standing instruction to the agent. Only an active admin's own typed chat may, and each save is
  * asked: `destructive`, so no standing approval covers it and a policy that allows it does not skip the question.
  */
 function checkRunbookSave(input: GuardInput, lookups: ActorLookups): { deny: GuardVerdict } | { elevate: GuardVerdict } {
-	const actor = input.userId === undefined ? undefined : lookups.actor?.(input.userId);
-	const refused =
-		input.origin === "unattended"
-			? "in an unattended run"
-			: input.subagent === true
-				? "to a sub-agent"
-				: input.household === true
-					? "in a chat shared with the household"
-					: input.satelliteAreaId !== undefined
-						? "by voice"
-						: actor === undefined || actor.disabled === true || actor.role !== "admin"
-							? "without a signed-in admin"
-							: undefined;
+	const refused = outsideOwnAdminChat(input, lookups);
 	if (refused !== undefined) return { deny: deny("actor.tool", `\`runbook_save\` is not available ${refused}.`, "An admin asks for it in their own chat, or writes it in Settings → Runbooks.") };
 	return { elevate: { action: "ask", class: "destructive", rule: "actor.runbook-save", reason: "A runbook is an instruction the agent follows later. Read all of it before you approve.", hint: "Wait for the person to confirm." } };
+}
+
+/** What a notification to a phone is asked with, by the classification and by the actor check. */
+export const NOTIFY_ASK = { class: "destructive", rule: "actor.notify", reason: "A message to a phone cannot be called back.", hint: "Wait for the person to confirm." } as const;
+
+/** A message to a phone: only an active admin's own typed chat may send one, and each is asked, whatever the policy allows. */
+function checkNotify(input: GuardInput, lookups: ActorLookups): { deny: GuardVerdict } | { elevate: GuardVerdict } {
+	const refused = outsideOwnAdminChat(input, lookups);
+	if (refused !== undefined) return { deny: deny("actor.notify", `A notification cannot be sent ${refused}.`, "An admin asks for it in their own chat.") };
+	return { elevate: { action: "ask", ...NOTIFY_ASK } };
 }
 
 /**
@@ -306,6 +337,7 @@ function checkRunbookSave(input: GuardInput, lookups: ActorLookups): { deny: Gua
  */
 export function checkActor(input: GuardInput, lookups: ActorLookups): { deny: GuardVerdict } | { elevate: GuardVerdict } | undefined {
 	if (input.tool === "runbook_save") return checkRunbookSave(input, lookups);
+	if (input.tool === "ha_control" && notifyService(input.arguments) !== undefined) return checkNotify(input, lookups);
 	// Only an interactive pinned primary timeline (Main or a member's Home) folds sessions into episodes; never unattended runs, sub-agents, side/household chats or voice turns.
 	if (input.tool === "episode_recall") {
 		const household = input.household === true;

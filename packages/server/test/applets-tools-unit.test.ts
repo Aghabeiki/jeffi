@@ -1,5 +1,5 @@
 /** What the agent's applet tools answer. Who gets the tools is applets-chat.test.ts. */
-import type { AppletDetail } from "@jeffi/shared/protocol";
+import type { ActorView, AppletDetail } from "@jeffi/shared/protocol";
 import { describe, expect, it } from "vitest";
 import { createAppletTools } from "../src/applets/tools.ts";
 import { redactText } from "../src/guard/redact.ts";
@@ -8,7 +8,8 @@ import { ADMIN, content, SAM, serviceRig } from "./applets-service-rig.ts";
 /** The tools over one service; `call` answers the text the model reads. */
 function toolsRig() {
 	const rig = serviceRig();
-	const tools = createAppletTools({ applets: rig.service, ha: rig.home.ha });
+	const account = { role: "admin" as ActorView["role"] };
+	const tools = createAppletTools({ applets: rig.service, ha: rig.home.ha, actor: () => account as ActorView });
 	const run = async (name: string, args: Record<string, unknown> = {}) => {
 		const tool = tools.find((t) => t.name === name)!;
 		return (await tool.execute(args, {} as never, {} as never)) as { output: { text: string }[]; details?: unknown };
@@ -32,7 +33,7 @@ function toolsRig() {
 		for (const { id: runId } of rig.service.runs(id, ADMIN).runs) answers.push(await call("applet_runs", { id, run: runId }));
 		return answers.join("\n");
 	};
-	return { ...rig, tools, run, call, idle, started, everything };
+	return { ...rig, tools, account, run, call, idle, started, everything };
 }
 
 const outsideFences = (text: string) => text.replace(/<untrusted [^>]*>\n[\s\S]*?\n<\/untrusted>/g, "");
@@ -61,7 +62,7 @@ describe("applet_draft", () => {
 	it("creates, replaces the draft by id, and names the draft for the app", async () => {
 		const rig = toolsRig();
 		const first = await rig.run("applet_draft", content());
-		expect(first.output[0]!.text).toBe('Saved the draft v1 of applet 1, "Bin day".\nNothing of it runs yet: an admin has to approve this version in Jeffi and then start it.');
+		expect(first.output[0]!.text).toBe('Saved the draft v1 (revision 1) of applet 1, "Bin day".\nNothing of it runs yet: an admin has to approve this version in Jeffi and then start it.');
 		expect(first.details).toEqual({ info: { applet: { id: 1, version: 1, revision: 1 } } });
 
 		expect((await rig.run("applet_draft", { id: 1, ...content({}, "return 2") })).details).toEqual({ info: { applet: { id: 1, version: 1, revision: 2 } } });
@@ -84,7 +85,7 @@ describe("applet_draft", () => {
 
 		rig.home.home.connected = true;
 		rig.home.ha.subsetOf = () => ({ connected: true, states: [{ entity_id: "light.hall", state: "on", attributes: {} }] }) as never;
-		const answered = await rig.call("applet_draft", { id: 1, ...draft });
+		const answered = await rig.call("applet_draft", { id: 1, ...draft, run: "return 2" });
 		expect(answered).toContain("Secrets not set yet: missing. Ask the admin to fill them in under Settings → Applet secrets.");
 		expect(answered).toContain("Home Assistant does not know: light.gone, sensor.gone.");
 	});
@@ -336,5 +337,169 @@ describe("what the answers hold", () => {
 		const other = rig.started({ name: "Other" }, "return 1");
 		await expect(rig.call("applet_runs", { id: other, run: run!.id })).rejects.toThrow("there is no such run");
 		expect(await rig.call("applet_runs", { id: other })).toBe("No runs.");
+	});
+});
+
+const CODE = 'const max = 10;\nconst sign = "$&";\nreturn max + max;';
+type Edit = { body: "run" | "forPerson"; oldText: string; newText: string };
+const inRun = (oldText: string, newText: string): Edit => ({ body: "run", oldText, newText });
+
+/** The tools over one applet with a draft of `CODE`, its revision 1. */
+async function editRig(settings: Record<string, unknown> = {}) {
+	const rig = toolsRig();
+	await rig.call("applet_draft", content(settings, CODE));
+	const edit = (revision: number, more: Record<string, unknown>) => rig.run("applet_edit", { id: 1, revision, change: "Changed", ...more });
+	const latest = () => (rig.service.read(1, ADMIN) as AppletDetail).versions[0]!;
+	return { ...rig, edit, latest };
+}
+
+describe("applet_edit", () => {
+	it("changes parts of the draft, each looked for in the original, and saves it as applet_draft does", async () => {
+		const rig = await editRig();
+		const saved = await rig.edit(1, { edits: [inRun("return max + max;", "return max;"), inRun("max = 10", "max = 25 /* $& $1 */")] });
+		expect(rig.latest().run).toBe('const max = 25 /* $& $1 */;\nconst sign = "$&";\nreturn max;');
+		expect(rig.latest().settings).toMatchObject({ name: "Bin day", change: "Changed" });
+		expect(saved.output[0]!.text).toContain('Saved the draft v1 (revision 2) of applet 1, "Bin day".');
+		expect(saved.details).toEqual({ info: { applet: { id: 1, version: 1, revision: 2 } } });
+		expect(await rig.call("applet_read", { id: 1 })).toContain("## v1 (draft, revision 2)");
+	});
+
+	it("starts from the active version without a draft, and refuses a revision that is not the base's", async () => {
+		const rig = await editRig();
+		rig.service.approve(1, rig.latest());
+		rig.service.start(1, 1);
+		await rig.edit(1, { edits: [inRun("max = 10", "max = 11")] });
+		expect(rig.latest()).toMatchObject({ version: 2, revision: 2 });
+		// Another chat read revision 1, the active version; then one that read nothing that is there.
+		await expect(rig.edit(1, { edits: [inRun("max = 10", "max = 12")] })).rejects.toThrow("Revision 1 is not the draft's. A draft v2 (revision 2) waits");
+		await rig.edit(2, { edits: [inRun("max = 11", "max = 13")] });
+		await expect(rig.edit(2, { edits: [inRun("max = 13", "max = 14")] })).rejects.toThrow("Revision 2 is not current: the applet changed since. Read it again with applet_read.");
+		expect(rig.latest().run).toContain("max = 13");
+	});
+
+	it("takes the place of whole settings, merges the limits, and has `change` for itself", async () => {
+		const rig = await editRig({ limits: { aiCalls: 40, aiTokens: 90_000 }, steps: ["A"] });
+		await rig.edit(1, { settings: { limits: { timeoutMs: 90_000 }, steps: ["B"] } });
+		expect(rig.latest().settings).toMatchObject({ limits: { timeoutMs: 90_000, aiCalls: 40, aiTokens: 90_000, memoryMb: 128 }, steps: ["B"], name: "Bin day" });
+		await expect(rig.edit(2, { settings: { change: "x" } })).rejects.toThrow('"change" is its own parameter');
+		await expect(rig.edit(2, { settings: { run: "return 1" } })).rejects.toThrow();
+		await expect(rig.edit(2, {})).rejects.toThrow("Give settings, edits or both.");
+		expect(rig.latest().revision).toBe(2);
+	});
+
+	it.each<[string, Edit[], string]>([
+		["no match", [inRun("max = 11", "")], "edit 1: oldText is not found in run."],
+		["two matches", [inRun("max = 10", "max = 1"), inRun("max", "min")], "edit 2: oldText stands 3 times in run."],
+		["an overlap", [inRun("max = 10;", "a"), inRun("= 10", "b")], "edits 1 and 2 overlap"],
+		["a missing forPerson", [{ body: "forPerson", oldText: "a", newText: "b" }], "edit 1: this version has no forPerson. An edit cannot add one: use applet_draft."],
+		["hidden text to find", [inRun("const key = ***", "x")], "edit 1: oldText holds *** or [REDACTED], which is how hidden text looks and is not in the code."],
+		["redacted text to find", [inRun("[REDACTED]", "x")], "edit 1: oldText holds"],
+		["hidden text to write", [inRun("max = 10", "max = '***'")], "edit 1: newText holds"],
+		["redacted text to write", [inRun("max = 10", "max = [REDACTED]")], "edit 1: newText holds"],
+		["a mistake the draft check knows", [inRun("max = 10", 'max = store.get("m")')], "takes the promise of"],
+	])("refuses %s, and saves nothing", async (_what, edits, why) => {
+		const rig = await editRig();
+		await expect(rig.edit(1, { edits })).rejects.toThrow(why);
+		expect(rig.latest()).toMatchObject({ revision: 1, run: CODE });
+	});
+});
+
+describe("saving what is saved already", () => {
+	/** The same settings, written in another order, with another `change`. */
+	const again = (run = CODE) => {
+		const { settings } = content({ limits: { aiCalls: 2, aiTokens: 1000 }, triggers: [{ every: "1h", kind: "schedule" }] });
+		return { id: 1, settings: { ...Object.fromEntries(Object.entries(settings).reverse()), change: "Again" }, run };
+	};
+
+	it("saves nothing and shows no card, for the draft and for the active version, by either tool", async () => {
+		const rig = await editRig({ limits: { aiCalls: 2, aiTokens: 1000 }, triggers: [{ kind: "schedule", every: "1h" }] });
+		const draft = await rig.run("applet_draft", again());
+		expect(draft).toEqual({ output: [{ type: "text", text: "Nothing was saved: the draft v1 (revision 1) of applet 1 says this already, apart from `change`. applet_try with version 1 can try it." }] });
+		expect((await rig.edit(1, { settings: { limits: { aiCalls: 2 } } })).details).toBeUndefined();
+		expect((await rig.edit(1, { edits: [inRun("max = 10", "max = 10")] })).details).toBeUndefined();
+		expect(rig.latest().revision).toBe(1);
+
+		rig.service.approve(1, rig.latest());
+		rig.service.start(1, 1);
+		expect((await rig.run("applet_draft", again())).output[0]!.text).toContain("Nothing was saved: the active version v1");
+		await rig.run("applet_draft", again("return 2"));
+		expect((await rig.run("applet_draft", again())).output[0]!.text).toContain("The draft v2 still waits.");
+		expect(rig.latest()).toMatchObject({ version: 2, run: "return 2" });
+	});
+
+	it("saves what an older approved version says, and what a new applet says", async () => {
+		const rig = await editRig();
+		rig.service.approve(1, rig.latest());
+		rig.approved(content({}, "return 2"), 1);
+		rig.service.start(1, 2);
+		expect((await rig.run("applet_draft", { id: 1, ...content({}, CODE) })).details).toBeDefined();
+		expect((await rig.run("applet_draft", content({}, CODE))).details).toEqual({ info: { applet: { id: 2, version: 1, revision: 1 } } });
+	});
+});
+
+describe("the version an edit is made from", () => {
+	/** v1 active, v2 approved and not started. */
+	async function twoApproved() {
+		const rig = await editRig();
+		rig.service.approve(1, rig.latest());
+		rig.service.start(1, 1);
+		await rig.edit(1, { edits: [inRun("max = 10", "max = 20")] });
+		rig.service.approve(1, rig.latest());
+		return rig;
+	}
+	const said = async (edit: Promise<{ output: { text: string }[] }>) => (await edit).output[0]!.text;
+
+	it("may be the newest approved one, which is named", async () => {
+		const rig = await twoApproved();
+		const text = await said(rig.edit(2, { edits: [inRun("max = 20", "max = 30")] }));
+		expect(text).toContain('Saved the draft v3 (revision 3) of applet 1, "Bin day". It was made from v2.');
+		expect(text).not.toContain("is newer");
+		// Now the draft is the base, and only it.
+		await expect(rig.edit(2, { edits: [inRun("max = 20", "max = 40")] })).rejects.toThrow("Revision 2 is not the draft's.");
+		expect(await said(rig.edit(3, { edits: [inRun("max = 30", "max = 40")] }))).toContain("It was made from v3.");
+	});
+
+	it("may be the active one, and then it says what is not in it", async () => {
+		const rig = await twoApproved();
+		const text = await said(rig.edit(1, { edits: [inRun("max = 10", "max = 30")] }));
+		expect(text).toContain("It was made from v1. v2 is newer and approved, and its change is not in this.");
+		expect(rig.latest()).toMatchObject({ version: 3, run: CODE.replace("max = 10", "max = 30") });
+	});
+
+	it("is named when nothing was saved, too", async () => {
+		const rig = await twoApproved();
+		const text = await said(rig.edit(1, { edits: [inRun("max = 10", "max = 10")] }));
+		expect(text).toMatch(/^Nothing was saved: .* It was made from v1\. v2 is newer/);
+	});
+
+	it("is said to the listeners only when the transaction is over", async () => {
+		const rig = await editRig();
+		const open: boolean[] = [];
+		rig.service.onChange(() => open.push(rig.settings.db.isTransaction));
+		await rig.edit(1, { edits: [inRun("max = 10", "max = 11")] });
+		expect(open).toEqual([false]);
+	});
+});
+
+describe("a copy of the real store", () => {
+	const chat = { origin: "interactive", kind: "chat" };
+	const copying = async (meta: unknown, role: "admin" | "member" = "admin", run: unknown = { entry: 1, userId: 1 }) => {
+		const rig = await editRig();
+		rig.account.role = role;
+		const tool = rig.tools.find((t) => t.name === "applet_try")!;
+		const api = { conversationId: 1, snapshot: async () => meta, memo: async () => run };
+		return tool.execute({ id: 1, runs: [{}], real_store: true }, api as never, {} as never);
+	};
+
+	it.each<[string, Parameters<typeof copying>]>([
+		["an unattended run", [{ origin: "unattended", kind: "chat" }]],
+		["a sub-agent", [{ origin: "interactive", kind: "subagent" }]],
+		["a chat nobody knows the start of", [undefined]],
+		["a household chat", [{ ...chat, visibility: "household" }]],
+		["a room speaker", [chat, "admin", { entry: 1, satelliteAreaId: "kitchen" }]],
+		["a member", [chat, "member"]],
+		["a run without a person", [chat, "admin", { entry: 1 }]],
+	])("is refused to %s", async (_who, args) => {
+		await expect(copying(...args)).rejects.toThrow("Only an admin's own chat can copy the real store, not an unattended run or a sub-agent.");
 	});
 });

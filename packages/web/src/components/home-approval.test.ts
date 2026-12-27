@@ -50,6 +50,14 @@ describe("approval card of a Home Assistant call", () => {
 		expect(html).toContain("lock.door_number_29");
 	});
 
+	it("says of a message to a phone that each one is asked about", () => {
+		const html = render({ line: "Send a notification to the phone “pixel” (notify.mobile_app_pixel)", always: "message" });
+		expect(html).toContain("Always asks");
+		expect(html).toContain("Messages to phones are asked about every time.");
+		expect(html).not.toContain("Locks");
+		expect(html).not.toContain("Deletions");
+	});
+
 	it("shows a request without the field as before", () => {
 		const html = render(undefined);
 		expect(html).not.toContain("approval-line");

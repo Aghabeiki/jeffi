@@ -29,6 +29,7 @@ function renderInlineCode(text: string): React.ReactNode {
 const ALWAYS = {
 	security: { word: "Always asks", sentence: "Locks, alarms and doors are asked about every time." },
 	delete: { word: "Deletes", sentence: "Deletions are asked about every time." },
+	message: { word: "Always asks", sentence: "Messages to phones are asked about every time." },
 } as const;
 
 /**

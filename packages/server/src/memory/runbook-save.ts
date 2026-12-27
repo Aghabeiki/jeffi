@@ -12,8 +12,7 @@ import { obj, str } from "@earendil-works/pi-schema";
 import { CALL_MEMO } from "../approvals/call-context.ts";
 import { holdsInvisible } from "../approvals/card-changes.ts";
 import type { StoredApprovalRequest, ToolCard } from "../approvals/gate.ts";
-import { memoizedRun } from "../approvals/run-ref.ts";
-import { ConversationMetaDoc } from "../harness/docs.ts";
+import { inOwnAdminChat, memoizedRun } from "../approvals/run-ref.ts";
 import { checkRunbook, type CustomRunbook, RunbookError, type SkillsLibrary } from "./skills.ts";
 
 export const RUNBOOK_SAVE = "runbook_save";
@@ -94,10 +93,9 @@ export function createRunbookSaveExtension(options: RunbookSaveOptions): Extensi
 		}),
 		async execute(args, api, context) {
 			// The guard decides who may save; what can be seen from here is checked again.
-			const meta = await api.snapshot(ConversationMetaDoc, api.conversationId, context);
 			const run = await memoizedRun(api, context);
 			const person = run?.userId === undefined ? undefined : options.actor(run.userId);
-			if (meta?.origin !== "interactive" || meta.kind === "subagent" || meta.visibility === "household" || run?.satelliteAreaId !== undefined || person?.role !== "admin") {
+			if (!(await inOwnAdminChat(api, context, run, person?.role))) {
 				throw new RunbookError("Only an admin's own chat can save a runbook.");
 			}
 			const card = await api.memo<JsonValue>(CALL_MEMO.request, context);
@@ -107,7 +105,7 @@ export function createRunbookSaveExtension(options: RunbookSaveOptions): Extensi
 			if (stateOf(old) !== seen) throw new RunbookError(`The runbook "${book.name}" changed while the approval waited, so nothing was saved. Read it again and ask anew.`);
 			skills.save(book);
 			const how = old === undefined ? "new" : "replaced";
-			options.audit(`${person.username} saved Runbooks settings from a chat (${book.name}: ${how})`, String(api.conversationId), String(api.callId));
+			options.audit(`${person!.username} saved Runbooks settings from a chat (${book.name}: ${how})`, String(api.conversationId), String(api.callId));
 			const info: ToolInfo = { memory: { kind: "skill", skill: book.name, action: "save" } };
 			return { output: [{ type: "text" as const, text: `Saved the runbook ${book.name} (${how}).` }], details: { info: info as unknown as JsonValue } };
 		},

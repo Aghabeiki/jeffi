@@ -3,7 +3,10 @@
  * what Home Assistant says, the result shape, and the id patterns.
  */
 import type { JsonValue } from "@earendil-works/chord/json";
+import type { Json } from "@jeffi/shared/protocol";
+import { serviceOf } from "../guard/actor.ts";
 import { wrapUntrusted } from "../guard/untrusted.ts";
+import type { HaClient } from "./client.ts";
 
 export const ENTITY_ID = /^[a-z0-9_]+\.[a-z0-9_]+$/;
 export const CONFIG_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -13,6 +16,12 @@ export type ConfigKind = keyof typeof CONFIG_KINDS;
 export const TEXT_MAX = 14_000;
 
 export class Refusal extends Error {}
+
+/** Why Home Assistant cannot be used now. */
+export function notConnected(ha: Pick<HaClient, "status"> | undefined): string {
+	const error = ha?.status().error;
+	return `Home Assistant is not connected${error === undefined ? "" : ` (${error})`}. Ask an admin to check Settings → Home Assistant.`;
+}
 
 export const infoOf = (ha: Record<string, unknown>) => ({ info: { ha } as unknown as JsonValue });
 
@@ -38,13 +47,17 @@ export interface ControlArgs {
 	data?: Record<string, unknown> | undefined;
 }
 
+/** The domain and service of an `ha_control` call, or why they are none. */
+export function readService(args: ControlArgs): { domain: string; name: string } {
+	const { domain, name, prefix } = serviceOf(args as unknown as Json);
+	if (prefix !== undefined && args.domain !== undefined && prefix !== domain) throw new Refusal("`domain` and the domain in `service` differ");
+	if (!NAME.test(domain) || !NAME.test(name) || args.service.trim().startsWith(".")) throw new Refusal("give a domain and a service, e.g. domain `light`, service `turn_on`");
+	return { domain, name };
+}
+
 /** What an `ha_control` call calls and on what: the one reading of its arguments, for the tool and for its approval card. */
 export function parseControl(args: ControlArgs): { domain: string; name: string; entityIds: string[]; areaIds: string[] } {
-	const dotted = args.service.trim().toLowerCase();
-	const [prefix, name] = dotted.includes(".") ? (dotted.split(".") as [string, string]) : [undefined, dotted];
-	const domain = (args.domain ?? prefix ?? "").trim().toLowerCase();
-	if (prefix !== undefined && args.domain !== undefined && prefix !== domain) throw new Refusal("`domain` and the domain in `service` differ");
-	if (!NAME.test(domain) || !NAME.test(name)) throw new Refusal("give a domain and a service, e.g. domain `light`, service `turn_on`");
+	const { domain, name } = readService(args);
 	const entityIds = ids(args.entity_id).map((id) => id.trim().toLowerCase());
 	const areaIds = ids(args.area_id).map((id) => id.trim().toLowerCase());
 	if (entityIds.some((id) => !ENTITY_ID.test(id))) throw new Refusal("entity_id must look like `light.kitchen`");

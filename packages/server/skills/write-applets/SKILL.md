@@ -5,10 +5,10 @@ description: "Connect an app or web API to Home Assistant, or write any other ap
 
 # Writing applets
 
-An applet is a small program that runs on a trigger and ends. You write it with `applet_draft`; an admin reads the code,
-approves it and starts it in the app. You cannot approve, start, stop or delete one, so never say that it runs.
-You can try a saved draft with made-up answers (`applet_try`, below).
-Never save a draft just to try something out.
+An applet is a small program that runs on a trigger and ends. You write it with `applet_draft` and change it with
+`applet_edit`; an admin reads the code, approves it and starts it in the app. You cannot approve, start, stop or delete
+one, so never say that it runs. You can try a saved version with made-up answers (`applet_try`, below).
+Never save a draft just to try something out: try the version that exists.
 Approving the code approves every call in it: nothing is checked or asked again while it runs.
 
 ## Applet or Home Assistant automation?
@@ -23,8 +23,8 @@ Approving the code approves every call in it: nothing is checked or asked again 
 1. Look up the real entity ids and service names (`ha_entities`). Never guess one. `applet_list` names the `notify` services.
    Use a state as Home Assistant writes it, looked up first: a `person` is `home`, `not_home` or a zone's name, never
    `away`.
-2. `applet_list` and `applet_read`: change an existing applet by passing its `id` to `applet_draft`. Without `id` you
-   make a second applet, even with the same name.
+2. `applet_list` and `applet_read`: change an existing applet with `applet_edit`, or rewrite it by passing its `id` to
+   `applet_draft`. Without `id` you make a second applet, even with the same name.
 3. Read an example: `skill_read` with `file` `examples/family-budget.md` (a web API and a form),
    `examples/daycare.md` (a login, news to phones and calendar) or `examples/morning-brief.md` (AI and a personal part).
 
@@ -130,19 +130,37 @@ Every form:
 
 One run at a time per applet; up to 10 wait and more are dropped.
 
-## Try the draft
+## Change a version
+
+`applet_edit` changes parts of the draft, or without one of the active or the newest approved version (the one `revision`
+is of), and saves the result as the draft. The answer names the version it was made from. Use it for a small change; use `applet_draft` to rewrite, or to add or remove `forPerson`.
+
+- `revision`: of the version you change, from `applet_read` or your last save. If it changed since, read it again.
+- `change`: what the new version changes, in one line.
+- `settings`: only the keys that change, each whole (all of `triggers`, say); `limits` is merged.
+- `edits`: `[{ "body": "run", "oldText": "…", "newText": "…" }]`. `oldText` stands exactly once in that body; edits do
+  not overlap. Copy code, never hidden text (`***`, `[REDACTED]`).
+
+Saving what the draft or the active version says already saves nothing.
+
+## Try it
 
 Try every draft once it is saved, before you say that it is ready, and tell the admin that you tried it with made-up
-answers. `applet_try` runs the saved draft in the real engine. Nothing leaves Jeffi and the draft stores nothing: no
-service call, request or AI model, and secrets and people are made up. The try itself stays in the chat like any call.
-Entity states are the real ones, as they were when the try began, with yours on top. It finds mistakes; it is no proof.
-All runs together have 30 s, and the draft at most 128 MB. A try that runs out of time or memory can end with no result:
+answers. `applet_try` runs a saved version in the real engine: the draft, else the active version, else the newest
+approved one, or the `version` you name. No service call, request or AI model is made and nothing is stored; secrets and
+people are made up. What a try shows goes into the chat, like any tool's answer. Entity states are the real ones, as
+they were when the try began, with yours on top. It finds mistakes; it is no proof.
+All runs together 30 s, the applet at most 128 MB. A try that runs out of time or memory can end with no result:
 try fewer runs or less data. Real calls happen only after the admin approves and presses Run now.
 
 Give up to 10 `runs`. Storage, sensors and follow-ups are kept from one to the next; so are `states`, `inputs` and
 `answers`; new answers to the same call replace the earlier ones. A run takes `trigger` (`{ kind, data }`, `data` as `ctx.trigger.data`; default `manual`), `at` (ISO with `Z`
-or an offset; the clock then stands still between helper calls), `states`, `inputs` and `answers`. Beside `runs`: `store` (what it holds at the start) and `people` (up to
-2 sets of personal fields, for `forPerson`).
+or an offset; the clock then stands still between helper calls), `states`, `inputs` and `answers`. Beside `runs`: `version`, `store` (what it holds at the start), `people` (up to
+2 sets of personal fields, for `forPerson`) and `real_store`. The more runs, the shorter each one's details.
+
+`real_store: true` starts `run`'s store as a copy of the applet's real one, known secrets hidden, with `store` on top; the
+real one is not changed. Use it only to test against data that exists, else make values up. Do not repeat private values from
+it in the chat. Saved inputs, sensors and waiting follow-ups are not copied, nor is what `forPerson` stored.
 
 ```json try
 {

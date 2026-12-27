@@ -261,7 +261,7 @@ export interface ToolInfo {
 	memory?: { kind: "skill" | "incident" | "memory" | "episode"; host?: string; skill?: string; action?: string; id?: string; count?: number };
 	browser?: BrowserToolInfo;
 	ha?: HaToolInfo;
-	/** `applet_draft`: the draft it saved, as the app approves it. */
+	/** `applet_draft` and `applet_edit`: the draft saved, as the app approves it. */
 	applet?: { id: number; version: number; revision: number };
 }
 

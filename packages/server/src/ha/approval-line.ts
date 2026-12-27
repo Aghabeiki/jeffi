@@ -5,13 +5,14 @@
  * is announced ("with more settings: …", "new contents below").
  */
 import type { ActorView, GuardVerdict, HomeApproval, Json } from "@jeffi/shared/protocol";
-import { haCallClass } from "../guard/actor.ts";
+import { haCallClass, notifyService } from "../guard/actor.ts";
 import type { ToolCard } from "../approvals/gate.ts";
 import type { RunRef } from "../harness/docs.ts";
 import type { HaClient } from "./client.ts";
 import { type ConfigArgs, configItem, configKind, previewConfigChange } from "./config-tool.ts";
+import { notificationCard } from "./notification.ts";
 import { personOf, refuseEntity } from "./scope.ts";
-import { type ConfigKind, parseControl } from "./tool-support.ts";
+import { type ConfigKind, type ControlArgs, parseControl } from "./tool-support.ts";
 import { isObject } from "./undo.ts";
 import type { HaSnapshot } from "./types.ts";
 
@@ -327,6 +328,7 @@ function configLine(call: HomeCall, ha: Home, snapshot: HaSnapshot, names: Namer
  * reason not to ask at all (the call would be refused when it ran). `account` gives the live account behind a user id.
  */
 export async function homeCard(ha: HaClient, call: HomeCall, redact: (text: string) => string, account: (userId: number) => ActorView | undefined, key: string): Promise<ToolCard> {
+	if (call.tool === "ha_control" && notifyService(call.args as Json) !== undefined) return notificationCard(ha, call.args as unknown as ControlArgs, redact);
 	const preview = call.tool === "ha_config" ? await configPreview(ha, call, redact, account, key) : {};
 	const home = describeHomeCall(ha, call, redact);
 	return { ...preview, ...(home === undefined ? {} : { home }) };

@@ -3,9 +3,9 @@
  * parts as "ok or failed, and how long", and of what parts stored or scheduled only how much and when; a member gets its
  * sensors and their own part, and nothing else.
  */
-import type { AppletDetail, AppletPartView, AppletRun, AppletRunView, AppletSummary, AppletVersion, MemberApplet } from "@jeffi/shared/protocol";
+import type { AppletDetail, AppletPartView, AppletRun, AppletRunView, AppletSecretView, AppletSummary, AppletVersion, MemberApplet } from "@jeffi/shared/protocol";
 import { SecretMask } from "../vault/mask.ts";
-import { entitiesOf, inputValues, usesAi } from "./model.ts";
+import { type AppletContent, entitiesOf, inputValues, sameContent, usesAi } from "./model.ts";
 import type { AppletQueue } from "./runs.ts";
 import type { AppletSecrets } from "./secrets.ts";
 import type { AppletStateStore } from "./state-store.ts";
@@ -32,6 +32,65 @@ export interface ViewDeps {
 /** The version that describes the applet: the active one, else the newest approved, else the draft. */
 export function currentVersion(applet: Applet, versions: readonly AppletVersion[]): AppletVersion {
 	return versions.find((v) => v.version === applet.activeVersion) ?? versions.find((v) => v.approvedAt !== undefined) ?? versions[0]!;
+}
+
+export const standingOf = (applet: { activeVersion?: number }, v: AppletVersion) => (v.approvedAt === undefined ? "draft" : v.version === applet.activeVersion ? "active" : "approved");
+
+/** The version that is worked on: `wanted`, else the draft, else the one that describes the applet. */
+export function pickVersion(applet: Applet, versions: readonly AppletVersion[], wanted?: number): AppletVersion {
+	const found = wanted === undefined ? (versions.find((v) => v.approvedAt === undefined) ?? currentVersion(applet, versions)) : versions.find((v) => v.version === wanted);
+	if (found === undefined) throw new Error(`there is no v${wanted}. It has: ${versions.map((v) => `v${v.version} (${standingOf(applet, v)})`).join(", ")}.`);
+	return found;
+}
+
+/**
+ * The version an edit is made from, whose revision the agent must have seen: the draft; without one the active or the
+ * newest approved one. `newer`: the number of an approved version after it, whose change the edit does not have.
+ */
+export function editBase(applet: Applet, versions: readonly AppletVersion[], revision: number): { base: AppletVersion; newer?: number } {
+	const draft = versions.find((v) => v.approvedAt === undefined);
+	const newest = versions.find((v) => v.approvedAt !== undefined);
+	const open = draft === undefined ? versions.filter((v) => v === newest || v.version === applet.activeVersion) : [draft];
+	const base = open.find((v) => v.revision === revision);
+	if (base !== undefined) return { base, ...(newest !== undefined && newest.version > base.version ? { newer: newest.version } : {}) };
+	if (draft !== undefined && versions.some((v) => v.revision === revision)) {
+		throw new Error(`Revision ${revision} is not the draft's. A draft v${draft.version} (revision ${draft.revision}) waits, and an edit is made from it: read it with applet_read first.`);
+	}
+	throw new Error(`Revision ${revision} is not current: the applet changed since. Read it again with applet_read.`);
+}
+
+/** Nothing to save: the version `same` says it already. `draft`: the number of the draft that waits, if one does. */
+export interface Unchanged {
+	id: number;
+	same: AppletVersion;
+	draft?: number;
+}
+
+/** Of the draft and the active version, the one that says what `content` says. */
+export function unchanged(applet: Applet, versions: readonly AppletVersion[], content: AppletContent): Unchanged | undefined {
+	const same = versions.find((v) => standingOf(applet, v) !== "approved" && sameContent(v, content));
+	if (same === undefined) return undefined;
+	const draft = versions.find((v) => v.approvedAt === undefined)?.version;
+	return { id: applet.id, same, ...(draft === undefined ? {} : { draft }) };
+}
+
+/** Every secret name that is set or that an applet declares, for Settings → Applet secrets. Never a value. */
+export function secretList(deps: ViewDeps): AppletSecretView[] {
+	// Of each applet the version in use and the newer ones: a secret is filled in before its version is started.
+	const using = deps.applets.list().map((applet) => {
+		const versions = deps.applets.versions(applet.id);
+		const { version } = currentVersion(applet, versions);
+		return { applet, versions: versions.filter((v) => v.version >= version).reverse() };
+	});
+	const names = new Set([...deps.secrets.names(), ...using.flatMap((u) => u.versions.flatMap((v) => v.settings.secrets))]);
+	return [...names].sort().map((name) => ({
+		name,
+		set: deps.secrets.isSet(name),
+		usedBy: using.flatMap(({ applet, versions }) => {
+			const first = versions.find((v) => v.settings.secrets.includes(name));
+			return first === undefined ? [] : [{ id: applet.id, name: first.settings.name, version: first.version, active: first.version === applet.activeVersion }];
+		}),
+	}));
 }
 
 export function summaryOf(deps: ViewDeps, applet: Applet, versions = deps.applets.versions(applet.id)): AppletSummary {

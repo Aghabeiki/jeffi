@@ -2,6 +2,16 @@
 
 Versions are `major.minor.patch`: a patch fixes, a minor adds, a major needs you to do something.
 
+## 2.5.0
+
+- Jeffi can try any saved version of an applet, not only a draft, and says which one ran.
+- A try can start from a copy of what the applet stored, with known secrets hidden. The real data is not changed.
+- Jeffi can change parts of an applet instead of writing it again. Saving what is saved already makes no new draft.
+- Every run of a try now shows its result, also in a long list of runs.
+- Jeffi can send a notification to a phone, so you can test one. It asks you before each message.
+- Closing the browser through the gatekeeper is done only when the browser is really gone.
+- Locks, alarms and garage doors are asked about each time, however the call is written.
+
 ## 2.4.0
 
 - The images for the browser (`gatekeeper`, `gatekeeper-ssh`, `browser`) now also have the version as their tag, and the

@@ -171,6 +171,8 @@ describe("the card and the sheet on screen", () => {
 		const { ctl, open } = await connected();
 		await open(BIN);
 		const admin = render(ctl, createElement(ToolCallView, { row }));
+		const edited: ToolRow = { ...row, call: { ...row.call, name: "applet_edit" }, result: { ...row.result!, name: "applet_edit" } };
+		expect(render(ctl, createElement(ToolCallView, { row: edited }))).toContain("draft-card");
 		expect(admin).toContain("draft-card");
 		expect(admin).toContain("v2 › v3");
 		expect(admin).toContain("v2 stays on until you start v3.");

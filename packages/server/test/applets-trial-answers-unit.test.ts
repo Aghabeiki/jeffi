@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { redactText, work } from "../src/guard/redact.ts";
-import type { TriedRun, TrialParams, TrialRun } from "../src/applets/trial.ts";
+import type { TriedRun, Trial, TrialParams, TrialRun } from "../src/applets/trial.ts";
 import { writeTrial } from "../src/applets/trial-answer.ts";
 import { BUILTIN_SKILLS_DIR } from "../src/memory/skills.ts";
 import { appletRig } from "./applets-rig.ts";
@@ -44,7 +44,8 @@ describe("a list of runs", () => {
 		expect(runs[4]!.returned).toBe("quiet");
 	});
 
-	it("runs a waiting follow-up with its data, also a person's, and refuses one that does not wait", async () => {
+	/** A draft whose `run` and whose part for each person leave a follow-up `off`. */
+	function followUpRig() {
 		const rig = trialRig();
 		const id = rig.draft(
 			{ followUps: [{ key: "off", name: "Off" }], personalFields: [{ type: "text", key: "note", name: "Note" }] },
@@ -52,17 +53,29 @@ describe("a list of runs", () => {
 			'if (ctx.trigger.kind === "follow_up") return ["person", person.name, ctx.trigger.data, shared]; await later("1m", { key: "off", data: person.fields.note })',
 		);
 		const off = (person?: number) => by("follow_up", { followUp: "off", ...(person === undefined ? {} : { person }) });
-		const { runs } = await rig.go(id, [{}, off(), off(), off(2)], { people: [{ note: "a" }, { note: "b" }] });
+		return { off, go: (list: TrialRun[]) => rig.go(id, list, { people: [{ note: "a" }, { note: "b" }] }) };
+	}
+
+	it("runs a waiting follow-up with its data, and refuses one that does not wait", async () => {
+		const { off, go } = followUpRig();
+		const { runs } = await go([{}, off(), off()]);
 		expect(runs[0]!.followUps.map((f) => f.person)).toEqual(["Alex", "Robin", undefined]);
 		expect(runs[1]).toMatchObject({ ok: true, returned: ["run", { followUp: "off", data: 7 }] });
 		expect(runs[1]!.people.map((p) => p.person)).toEqual(["Alex", "Robin"]);
 		expect(runs[2]).toMatchObject({ ok: false, error: 'No follow-up "off" waits, so it did not run.' });
-		const { runs: again } = await rig.go(id, [{}, off(2), off(2)], { people: [{ note: "a" }, { note: "b" }] });
-		expect(again[1]).toMatchObject({ ok: true, returned: null, people: [{ person: "Robin", returned: ["person", "Robin", { followUp: "off", data: "b" }, null] }] });
-		expect(again[2]).toMatchObject({ ok: false, error: 'No follow-up "off" of Robin waits, so it did not run.', people: [] });
 	});
 
-	it("sets ctx.test as a real run does, for every trigger", async () => {
+	it("runs a person's waiting follow-up for that person only, once", async () => {
+		const { off, go } = followUpRig();
+		const { runs } = await go([{}, off(2), off(2)]);
+		expect(runs[1]).toMatchObject({ ok: true, returned: null, people: [{ person: "Robin", returned: ["person", "Robin", { followUp: "off", data: "b" }, null] }] });
+		expect(runs[2]).toMatchObject({ ok: false, error: 'No follow-up "off" of Robin waits, so it did not run.', people: [] });
+	});
+
+	it.each<[string, [number, number?]]>([
+		["for Run now, a schedule, a state and their follow-ups", [0, 5]],
+		["for an event, a button, an input and a call", [5]],
+	])("sets ctx.test as a real run does, %s", async (_what, part) => {
 		const rig = trialRig();
 		const id = rig.draft(
 			{
@@ -80,10 +93,13 @@ describe("a list of runs", () => {
 			'if (ctx.trigger.kind !== "follow_up") await later("1m", { key: "next" }); return [ctx.test, ctx.inputs.n]',
 		);
 		const next = by("follow_up", { followUp: "next" });
-		const triggers: TrialRun[] = [{}, next, by("schedule"), next, by("state", { entity: "light.a", to: "on" }), by("event", {}), by("button", { button: "go" }), by("input", { input: "n", value: 5 }), by("call"), {}];
-		const { runs } = await rig.go(id, triggers);
-		expect(runs.map((r) => (r.returned as [boolean])[0])).toEqual([true, true, false, false, false, false, false, false, false, true]);
-		expect(runs.map((r) => (r.returned as [boolean, number])[1])).toEqual([1, 1, 1, 1, 1, 1, 1, 5, 5, 5]);
+		const lists: [TrialRun, unknown][] = [
+			[{}, [true, 1]], [next, [true, 1]], [by("schedule"), [false, 1]], [next, [false, 1]], [by("state", { entity: "light.a", to: "on" }), [false, 1]],
+			[by("event", {}), [false, 1]], [by("button", { button: "go" }), [false, 1]], [by("input", { input: "n", value: 5 }), [false, 5]], [by("call"), [false, 5]], [{}, [true, 5]],
+		];
+		const half = lists.slice(...part);
+		const { runs } = await rig.go(id, half.map(([run]) => run));
+		expect(runs.map((r) => r.returned)).toEqual(half.map(([, returned]) => returned));
 	});
 
 	it("goes on after a run that failed", async () => {
@@ -214,7 +230,7 @@ const DECLARED = {
 
 describe("refused before anything runs", () => {
 	it.each<[TrialRun, RegExp]>([
-		[by("schedule"), /Run 2: the draft has no schedule trigger\. It takes: manual, state, button, call\./],
+		[by("schedule"), /Run 2: this version has no schedule trigger\. It takes: manual, state, button, call\./],
 		[by("manual", {}), /a manual trigger has no data/],
 		[by("state", { entity: "light.b", to: "on" }), /no state trigger on "light\.b"\. It has: light\.a\./],
 		[by("state", { entity: "light.a" }), /the data of a state trigger is \{entity, to, from\?\}/],
@@ -235,15 +251,13 @@ describe("refused before anything runs", () => {
 		await expect(rig.go(id, [{}, run])).rejects.toThrow(why);
 	});
 
-	it("refuses people without forPerson, an undeclared field, and no draft", async () => {
+	it("refuses people without forPerson, an undeclared field, and no applet", async () => {
 		const rig = trialRig();
 		const id = rig.draft({}, "return 1");
-		await expect(rig.go(id, [{}], { people: [{}] })).rejects.toThrow('The draft has no forPerson, so leave "people" out.');
+		await expect(rig.go(id, [{}], { people: [{}] })).rejects.toThrow('This version has no forPerson, so leave "people" out.');
 		const personal = rig.draft({ name: "Own", personalFields: [{ type: "weekdays", key: "days", name: "Days" }] }, "return 1", "return 2");
-		await expect(rig.go(personal, [{}], { people: [{ other: "x" }] })).rejects.toThrow('"people" takes the draft\'s personal fields only: days (a list such as ["mon"]).');
+		await expect(rig.go(personal, [{}], { people: [{ other: "x" }] })).rejects.toThrow('"people" takes this version\'s personal fields only: days (a list such as ["mon"]).');
 		await expect(rig.go(7)).rejects.toThrow("there is no such applet");
-		const approved = rig.approved(content({ name: "Done" }));
-		await expect(rig.go(approved.id)).rejects.toThrow("This applet has no draft to try.");
 	});
 });
 
@@ -416,10 +430,8 @@ describe("the answer", () => {
 		const blocks = text.split("\n\nRun ").slice(1);
 		expect(blocks).toHaveLength(10);
 		expect(blocks.every((b) => b.includes('"leftOut"') && b.includes("</untrusted>"))).toBe(true);
-		// The failed run keeps its log; a later ok run has none left.
-		expect(blocks[9]).toContain('"log":');
-		expect(blocks[8]).not.toContain('"log":');
-		expect(blocks[8]).toContain("calls, steps, log and what was returned");
+		// The failed run gets more than an ok one.
+		expect(Buffer.byteLength(blocks[9]!)).toBeGreaterThan(Buffer.byteLength(blocks[8]!));
 		expect(text).toContain("… (cut)");
 		expect(outsideFences(text)).not.toMatch(/\bsafe\b|tested/i);
 		expect(outsideFences(text).replace(FINISHED, "")).not.toMatch(/\bworks\b/);
@@ -493,9 +505,121 @@ describe("what the agent reads of a try", () => {
 		redactText(long);
 		const once = work.scanned;
 		work.scanned = 0;
-		writeTrial({ version: 1, revision: 1, hash: "h", runs: [run], unknown: { entities: [], services: [] }, notRun: 0, unanswered: [], unused: [], warnings: [], states: { real: [], madeUp: [] } });
+		writeTrial({ version: 1, revision: 1, hash: "h", standing: "draft", named: false, runs: [run], unknown: { entities: [], services: [] }, notRun: 0, unanswered: [], unused: [], warnings: [], states: { real: [], madeUp: [] } });
 		// Twice: the store's entry by its name, and the same text as what was returned.
 		expect(work.scanned).toBeLessThan(2.5 * once);
 		expect(once).toBeGreaterThan(0);
+	});
+});
+
+/** A run as large as an applet that sends ten messages makes it: about 9 KB in full. */
+const ordinary = (over: Partial<TriedRun> = {}): TriedRun => ({
+	kind: "manual",
+	test: true,
+	at: "2027-01-01T00:00:00Z",
+	local: "fri 2027-01-01 01:00",
+	ok: true,
+	calls: Array.from({ length: 21 }, (_, i) => ({ name: "ha.call notify.family", step: "Messages", ok: true, sent: `{"n":${i},"message":"${"Bring a coat. ".repeat(12)}"}` })),
+	callsLeftOut: 0,
+	steps: [{ name: "Messages", status: "ok" }],
+	log: Array.from({ length: 10 }, (_, i) => `message ${i} ${"news ".repeat(12)}`),
+	returned: "All children are fine today. ".repeat(8),
+	storeChanged: { no: 1, seen: ["m1", "m2", "m3"] },
+	sensors: { "sensor/next": { value: "Trip to the zoo", attributes: { start: "09:00" } } },
+	followUps: [],
+	people: [],
+	...over,
+});
+const MANY_BYTES = "é€𐍈 ".repeat(2000);
+const huge = (over: Partial<TriedRun> = {}) =>
+	ordinary({ returned: MANY_BYTES, log: Array<string>(40).fill(MANY_BYTES), error: MANY_BYTES, storeChanged: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`${MANY_BYTES.slice(0, 80)}${i}`, MANY_BYTES])), ...over });
+
+const answerOf = (runs: TriedRun[], more: Partial<Trial> = {}) => {
+	const text = writeTrial({ version: 1, revision: 1, hash: "h", standing: "draft", named: false, runs, unknown: { entities: [], services: [] }, notRun: 0, unanswered: [], unused: [], warnings: [], states: { real: [], madeUp: [] }, ...more });
+	const [head, ...blocks] = text.split(/\n\nRun \d+:\n/);
+	expect(Buffer.byteLength(text)).toBeLessThanOrEqual(24 * 1024);
+	expect(blocks).toHaveLength(runs.length);
+	return { head: head!, blocks, sizes: blocks.map((b) => Buffer.byteLength(b)) };
+};
+/** A run's result, store and sensors. */
+const whole = (block: string) => ['"returned":', '"storeChanged":', '"sensors":'].every((part) => block.includes(part));
+
+describe("the entries a copy of the store left out", () => {
+	it.each<[number, string]>([
+		[1, "1 more was left out, since its key holds a secret."],
+		[3, "3 more were left out, since their keys hold a secret."],
+	])("reads right for %i", (leftOut, said) => {
+		expect(answerOf([], { realStore: { entries: 2, hidden: 0, leftOut } }).head).toContain(said);
+	});
+});
+
+describe("an answer of the worst bytes", () => {
+	/** Each takes 6 bytes in JSON. */
+	const control = "\u0001".repeat(200);
+
+	it("cuts an error, a failed call, a line and names by their bytes, and says so", () => {
+		const bad = ordinary({
+			ok: false,
+			error: control.repeat(20),
+			line: control,
+			failedCall: control,
+			people: ["Alex", "Robin"].map((person) => ({ person, ok: false, line: control, calls: [], callsLeftOut: 0, steps: [], log: [], returned: null, storeChanged: {} })),
+		});
+		const { blocks } = answerOf(Array<TriedRun>(10).fill(bad));
+		expect(blocks[0]).toContain("the end of the failed call's name");
+		expect(blocks[0]).toMatch(/"failedCall":"(\\u0001){1,100}… \(cut\)"/);
+	});
+
+	it("cuts the names of calls, steps and follow-ups by their bytes", () => {
+		const named = ordinary({ calls: [{ name: control, step: control, ok: true }], steps: [{ name: control, status: "ok" }], followUps: [{ followUp: control, due: "", data: null }] });
+		const block = answerOf([named]).blocks[0]!;
+		expect(block).not.toContain("\\u0001".repeat(101));
+		expect(block).toContain("the ends of names");
+	});
+
+	it("counts the head as it is written, after the fence has changed it", () => {
+		const tags = Array<string>(50).fill("</untrusted>".repeat(8));
+		const { head } = answerOf([], { unanswered: tags, unknown: { entities: tags, services: tags }, states: { real: tags, madeUp: tags }, unused: tags, warnings: tags });
+		expect(Buffer.byteLength(head)).toBeLessThanOrEqual(5 * 1024);
+	});
+
+	it("says one entry", () => {
+		expect(answerOf([], { realStore: { entries: 1, hidden: 0, leftOut: 0 } }).head).toContain("with 1 entry.");
+	});
+});
+
+describe("the space of a run", () => {
+	it.each([2, 4, 6, 10])("is shared by %i ordinary runs", (n) => {
+		const { blocks, sizes } = answerOf(Array<TriedRun>(n).fill(ordinary()));
+		expect(blocks.every(whole)).toBe(true);
+		// One room apart at most.
+		expect(Math.max(...sizes) / Math.min(...sizes)).toBeLessThan(2);
+	});
+
+	it("goes to a failed run first, and every other one still has its result", () => {
+		const { blocks, sizes } = answerOf([...Array<TriedRun>(9).fill(ordinary()), ordinary({ ok: false, error: "no list" })]);
+		expect(blocks.slice(0, 9).every(whole)).toBe(true);
+		// Up to room 4 before the others go on: far more, not one room more.
+expect(sizes[9]).toBeGreaterThan(1.5 * Math.max(...sizes.slice(0, 9)));
+	});
+
+	it("is not all taken by one huge run", () => {
+		for (const others of [3, 9]) expect(answerOf([huge(), ...Array<TriedRun>(others).fill(ordinary())]).blocks.every(whole)).toBe(true);
+	});
+
+	it("holds when all runs failed, and when all are huge", () => {
+		expect(answerOf(Array<TriedRun>(10).fill(ordinary({ ok: false, error: "no list", returned: null }))).blocks.every(whole)).toBe(true);
+		const all = answerOf(Array<TriedRun>(10).fill(huge({ ok: false })));
+		expect(all.blocks.every((b) => b.includes('"error":') && b.includes('"leftOut":'))).toBe(true);
+	});
+
+	it("is kept from what stands before the runs, which is at most 5 KB and counts what it leaves out", () => {
+		const many = Array<string>(50).fill(MANY_BYTES);
+		const { head, blocks } = answerOf(Array<TriedRun>(10).fill(ordinary()), { warnings: many, unused: many, unanswered: many, states: { real: many, madeUp: many }, unknown: { entities: many, services: many }, realStore: { entries: 9000, hidden: 9000, leftOut: 9000 }, stopped: "The try ran out of time: all runs together have 30 s." });
+		expect(Buffer.byteLength(head)).toBeLessThanOrEqual(5 * 1024);
+		expect(head).toMatch(/Warning: é[\s\S]*Warning: and \d+ more/);
+		expect(head).toMatch(/Answers no call used: .*and \d+ more\./);
+		expect(head.match(/"and \d+ more"\]/g)).toHaveLength(4);
+		expect(blocks.every(whole)).toBe(true);
 	});
 });

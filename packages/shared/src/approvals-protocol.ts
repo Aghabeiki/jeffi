@@ -94,8 +94,8 @@ export interface HomeApproval {
 	 * Absent when the server does not understand every part of the call.
 	 */
 	line?: string;
-	/** Why the call is asked about every time: it can reach a lock, alarm or door (`security`), or it deletes (`delete`). */
-	always?: "security" | "delete";
+	/** Why the call is asked about every time: it can reach a lock, alarm or door (`security`), it deletes (`delete`), or it messages a phone (`message`). */
+	always?: "security" | "delete" | "message";
 }
 
 /** One credential the server may log in with: never a secret, only what it is and where it is kept. */

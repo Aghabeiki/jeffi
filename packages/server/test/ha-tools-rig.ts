@@ -83,6 +83,10 @@ export class MockHa {
 	failWrites = false;
 	/** Refuse an area on an entity that has a device, as Core does when the entity takes the device's area. */
 	refuseEntityArea = false;
+	/** What `get_services` answers. */
+	services: Record<string, Record<string, unknown>> = {};
+	/** How a `call_service` of `notify` ends instead of succeeding: never answered, or refused. */
+	notifyFails: "silent" | "refused" | undefined;
 	/** Entities whose service calls change nothing visible (a device that reports late). */
 	silent = new Set<string>();
 	onWrite: ((key: string) => void) | undefined;
@@ -162,8 +166,9 @@ export class MockHa {
 				return entry === undefined ? this.#fail(ws, msg.id, "not_found", "Entity not found") : reply(entry);
 			}
 			case "config/entity_registry/update": return this.#updateEntity(ws, msg, reply);
-			case "get_services": return reply({});
+			case "get_services": return reply(this.services);
 			case "call_service": {
+				if (msg.domain === "notify" && this.notifyFails !== undefined) return this.notifyFails === "silent" ? undefined : this.#fail(ws, msg.id, "invalid_format", "bad data");
 				const target = (msg.target as { entity_id?: string[] } | undefined)?.entity_id ?? [];
 				for (const id of target) {
 					const s = this.states.find((x) => x.entity_id === id);
@@ -222,24 +227,26 @@ export const ACTORS = new Map<number, ActorView>([
 	[7, actorOf(7, { allowedDomains: ["switch"] })],
 ]);
 
-export async function setup(prepare?: (mock: MockHa) => void, options: { redact?: (text: string) => string } = {}) {
+export async function setup(prepare?: (mock: MockHa) => void, options: { redact?: (text: string) => string; serviceTimeoutMs?: number } = {}) {
 	const mock = new MockHa();
 	prepare?.(mock);
 	const dir = await tempDir("jeffi-ha-tools-");
 	const settings = SettingsStore.open(dir);
 	settings.secrets.set(HA_TOKEN_SECRET, TOKEN);
 	settings.save(HA_SECTION, { mode: "external", url: "http://ha.test:8123" });
-	const ha = new HaClient({ settings, transport: { socket: (url) => mock.socket(url), fetch: mock.fetch }, minBackoffMs: 10 });
+	const ha = new HaClient({ settings, transport: { socket: (url) => mock.socket(url), fetch: mock.fetch }, minBackoffMs: 10, ...(options.serviceTimeoutMs === undefined ? {} : { serviceTimeoutMs: options.serviceTimeoutMs }) });
 	const undo = new HaUndoStore(dir);
 	cleanups.push(() => undo.close(), () => ha.stop(), () => settings.close(), () => mock.sockets.forEach((ws) => ws.terminate()), () => removeDir(dir));
 	await ha.reconfigure();
 	const tools = new Map((createHaTools({ ha: () => ha, undo: () => undo, actor: (id) => ACTORS.get(id), settleMs: 5, key: TEST_KEY, ...(options.redact === undefined ? {} : { redact: options.redact }) }) as unknown as (ToolRegistration & { name: string })[]).map((t) => [t.name, t]));
+	/** The conversation the calls come from: an admin's own chat unless a test says otherwise. */
+	const meta: Record<string, unknown> = { kind: "chat", origin: "interactive" };
 	/** Run one tool as `userId` (the run memo carries the user, as the gate writes it; `run` adds voice / satellite). */
 	const call = async (name: string, args: Record<string, unknown>, userId: number | null = 1, run: Partial<RunRef> = {}) => {
-		const api = { conversationId: 7, memo: async () => ({ entry: 1, ...(userId === null ? {} : { userId }), ...run }) };
+		const api = { conversationId: 7, memo: async () => ({ entry: 1, ...(userId === null ? {} : { userId }), ...run }), snapshot: async () => meta };
 		const out = await (tools.get(name) as unknown as { execute: (a: unknown, b: unknown, c: unknown) => Promise<{ output: { type: string; text?: string; data?: string }[]; details?: { info?: { ha?: Record<string, unknown> }; diff?: string }; isError?: boolean }> }).execute(args, api, {});
 		return { ...out, text: out.output.map((o) => o.text ?? "").join("\n") };
 	};
-	return { mock, ha, undo, call };
+	return { mock, ha, undo, call, meta };
 }
 

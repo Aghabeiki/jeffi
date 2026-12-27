@@ -1,21 +1,22 @@
 /**
- * The agent's chat tools for applets: it writes drafts, tries them with made-up surroundings (trial-thread.ts) and reads how
+ * The agent's chat tools for applets: it writes and edits drafts, tries versions with made-up surroundings (trial-thread.ts) and reads how
  * applets do. It never approves, starts, stops, runs for real or deletes. Who has them is decided by the actor sandbox and the member tool lists, like any admin tool. Main is
  * shared by all admins, so they never read as a person: of people's parts they show counts only. What an applet or Home
  * Assistant produced is fenced as untrusted data.
  */
-import type { AppletTrigger, AppletDetail, AppletVersion, ToolInfo } from "@jeffi/shared/protocol";
+import type { ActorView, AppletTrigger, AppletDetail, AppletVersion, ToolInfo } from "@jeffi/shared/protocol";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { defineExtension, defineTool, type Extension, type ToolRegistration } from "@earendil-works/pi-durable";
-import { arr, int, map, obj, oneOf, opt, str, unknown } from "@earendil-works/pi-schema";
+import { arr, bool, int, map, obj, oneOf, opt, str, unknown } from "@earendil-works/pi-schema";
 import { codeText } from "../guard/redact.ts";
 import { wrapUntrusted } from "../guard/untrusted.ts";
+import { inOwnAdminChat, memoizedRun } from "../approvals/run-ref.ts";
 import { capUtf8Bytes } from "../memory/memory-fields.ts";
 import type { AppletHa } from "./calls.ts";
-import { checkDraft } from "./draft-check.ts";
-import { type AppletService, NO_APPLET } from "./service.ts";
+import { checkDraft, editedContent } from "./draft-check.ts";
+import { type AppletService, type Edited, NO_APPLET, type Proposed } from "./service.ts";
 import { tryInThread } from "./trial-thread.ts";
-import type { Viewer } from "./views.ts";
+import { standingOf, type Viewer } from "./views.ts";
 
 /** No account has id 0, so no one's fields, parts or results are "own". */
 const NOBODY: Viewer = { userId: 0, admin: true, wholeHome: true };
@@ -26,6 +27,8 @@ const REMOVED_SHOWN = 20;
 export interface AppletToolOptions {
 	applets: AppletService;
 	ha: Pick<AppletHa, "subsetOf" | "notifyServices" | "homeConfig" | "snapshot" | "serviceNames">;
+	/** The live account behind a user id. */
+	actor: (userId: number) => ActorView | undefined;
 }
 
 const text = (t: string) => [{ type: "text" as const, text: t }];
@@ -57,7 +60,7 @@ const namedTrigger = (trigger: AppletTrigger) => {
 	return trigger.kind === "input" ? { kind: trigger.kind, input: trigger.key } : trigger;
 };
 
-export function createAppletTools({ applets, ha }: AppletToolOptions): ToolRegistration[] {
+export function createAppletTools({ applets, ha, actor }: AppletToolOptions): ToolRegistration[] {
 	function detail(id: number): AppletDetail {
 		const found = applets.read(id, NOBODY) as AppletDetail | undefined;
 		if (found === undefined) throw new Error(NO_APPLET);
@@ -77,11 +80,32 @@ export function createAppletTools({ applets, ha }: AppletToolOptions): ToolRegis
 		return missing.length === 0 ? undefined : `Home Assistant does not know: ${missing.join(", ")}.`;
 	}
 
+	/** What the agent is told of what it wrote, and the card the app shows for a draft that was saved. */
+	function answer(result: Proposed | Edited) {
+		const missing = "newer" in result && result.newer !== undefined ? ` v${result.newer} is newer and approved, and its change is not in this.` : "";
+		const from = "from" in result ? ` It was made from v${result.from}.${missing}` : "";
+		if ("same" in result) {
+			const { same, draft } = result;
+			const which = same.approvedAt === undefined ? "the draft" : "the active version";
+			const waits = draft !== undefined && draft !== same.version ? ` The draft v${draft} still waits.` : "";
+			return { output: text(`Nothing was saved: ${which} v${same.version} (revision ${same.revision}) of applet ${result.id} says this already, apart from \`change\`. applet_try with version ${same.version} can try it.${waits}${from}`) };
+		}
+		const version = detail(result.id).versions.find((v) => v.version === result.version)!;
+		const notSet = secretsNotSet(version);
+		const lines = [
+			`Saved the draft v${result.version} (revision ${result.revision}) of applet ${result.id}, "${version.settings.name}".${from}`,
+			"Nothing of it runs yet: an admin has to approve this version in Jeffi and then start it.",
+			notSet.length === 0 ? undefined : `Secrets not set yet: ${notSet.join(", ")}. Ask the admin to fill them in under Settings → Applet secrets.`,
+			entityNote(version),
+		];
+		return { output: text(lines.filter((line) => line !== undefined).join("\n")), details: info({ applet: { id: result.id, version: result.version, revision: result.revision } }) };
+	}
+
 	const draft = defineTool({
 		name: "applet_draft",
 		deferred: true,
 		description:
-			"Save the draft of an applet: without id a new applet (also when one has the same name), with id it replaces that applet's draft. Load the write-applets runbook first. It only saves a draft: an admin approves and starts it in the app.",
+			"Save the draft of an applet: without id a new applet (also when one has the same name), with id it replaces that applet's draft. To change parts of a version, applet_edit is shorter. Load the write-applets runbook first. It only saves a draft: an admin approves and starts it in the app.",
 		parameters: obj({
 			id: opt(appletId()),
 			settings: map(unknown(), { description: "The settings object, as the write-applets runbook describes it" }),
@@ -90,16 +114,35 @@ export function createAppletTools({ applets, ha }: AppletToolOptions): ToolRegis
 		}),
 		async execute({ id, ...content }) {
 			checkDraft(content);
-			const saved = applets.draft(content, id);
-			const version = detail(saved.id).versions.find((v) => v.version === saved.version)!;
-			const notSet = secretsNotSet(version);
-			const lines = [
-				`Saved the draft v${saved.version} of applet ${saved.id}, "${version.settings.name}".`,
-				"Nothing of it runs yet: an admin has to approve this version in Jeffi and then start it.",
-				notSet.length === 0 ? undefined : `Secrets not set yet: ${notSet.join(", ")}. Ask the admin to fill them in under Settings → Applet secrets.`,
-				entityNote(version),
-			];
-			return { output: text(lines.filter((line) => line !== undefined).join("\n")), details: info({ applet: { id: saved.id, version: saved.version, revision: saved.revision } }) };
+			return answer(applets.propose(content, id));
+		},
+	});
+
+	const editing = defineTool({
+		name: "applet_edit",
+		deferred: true,
+		description:
+			"Change parts of an applet's draft (without one: of its active or its newest approved version, the one `revision` is of) and save the result as the draft. Give `settings`, `edits` or both. Load the write-applets runbook first. It only saves a draft: an admin approves and starts it in the app.",
+		parameters: obj({
+			id: appletId(),
+			revision: int({ minimum: 1, description: "Of the version you change, from applet_read or the last save" }),
+			change: str({ minLength: 1, maxLength: 200, description: "What this changes, in one line" }),
+			settings: opt(map(unknown(), { description: "Only the settings that change, each whole; `limits` is merged" })),
+			edits: opt(
+				arr(obj({ body: oneOf(["run", "forPerson"]), oldText: str({ minLength: 1, description: "Exactly once in that body" }), newText: str() }), {
+					minItems: 1,
+					description: "Replacements in the code, all looked for in the version as it is",
+				}),
+			),
+		}),
+		async execute({ id, revision, ...change }) {
+			return answer(
+				applets.edit(id, revision, (base) => {
+					const content = editedContent(base, change);
+					checkDraft(content);
+					return content;
+				}),
+			);
 		},
 	});
 
@@ -107,15 +150,22 @@ export function createAppletTools({ applets, ha }: AppletToolOptions): ToolRegis
 		name: "applet_try",
 		deferred: true,
 		description:
-			"Try the saved draft of an applet with made-up answers, to find mistakes. Nothing leaves Jeffi: no service call, request or AI model, and nothing it does is stored. Load the write-applets runbook first.",
+			"Try an applet with made-up answers, to find mistakes: the draft, else the active version, else the newest approved one, or the version you name. No service call, request or AI model is made, and nothing it does is stored. What a try shows goes into this chat, like any tool's answer. Load the write-applets runbook first.",
 		parameters: obj({
 			id: appletId(),
+			version: opt(int({ minimum: 1, description: "A saved version to try" })),
 			runs: arr(trialRun, { minItems: 1, maxItems: 10, description: "Run one after another; storage, sensors and follow-ups are kept between them" }),
 			store: opt(map(unknown(), { description: "What run's store holds at the start" })),
+			real_store: opt(bool({ description: "Start run's store as a copy of the real one, known secrets hidden, with `store` on top. Only to test against data that exists" })),
 			people: opt(arr(map(unknown()), { maxItems: 2, description: "The personal fields of made-up people, for forPerson" })),
 		}),
 		replay: "safe",
-		async execute(args, _api, context) {
+		async execute(args, api, context) {
+			if (args.real_store === true) {
+				const run = await memoizedRun(api, context);
+				const role = run?.userId === undefined ? undefined : actor(run.userId)?.role;
+				if (!(await inOwnAdminChat(api, context, run, role))) throw new Error("Only an admin's own chat can copy the real store, not an unattended run or a sub-agent. Leave real_store out.");
+			}
 			return { output: text(await tryInThread({ applets, ha }, args, context?.abortSignal)) };
 		},
 	});
@@ -169,7 +219,7 @@ export function createAppletTools({ applets, ha }: AppletToolOptions): ToolRegis
 			const state = {
 				id, name, on, activeVersion, draftVersion, lastDraftRejected: iso(draftRejectedAt), nextVersion, running, waiting, dropped,
 				model: ownModel?.name ?? "default", thinking: ownThinking ?? "default", dailyAiTokens, aiTokensToday,
-				versions: found.versions.map((v) => ({ version: v.version, approved: v.approvedAt !== undefined, pinned: v.pinned, change: v.settings.change })),
+				versions: found.versions.map((v) => ({ version: v.version, revision: v.revision, approved: v.approvedAt !== undefined, pinned: v.pinned, change: v.settings.change })),
 				followUps: found.followUps.map(({ key, ...f }) => ({ followUp: key, ...f, dueAt: iso(f.dueAt) })),
 				peopleWhoFilledIn: filledIn,
 				personalStore,
@@ -177,7 +227,7 @@ export function createAppletTools({ applets, ha }: AppletToolOptions): ToolRegis
 			const versions = shown.map((v) => {
 				const notSet = secretsNotSet(v);
 				const lines = [
-					`## v${v.version} (${v.approvedAt === undefined ? "draft" : v.version === activeVersion ? "active" : "approved"})`,
+					`## v${v.version} (${standingOf(found, v)}, revision ${v.revision})`,
 					`settings: ${JSON.stringify(v.settings)}`,
 					...(notSet.length === 0 ? [] : [`Secrets not set yet: ${notSet.join(", ")}.`]),
 					`run:\n\`\`\`js\n${v.run}\n\`\`\``,
@@ -233,7 +283,7 @@ export function createAppletTools({ applets, ha }: AppletToolOptions): ToolRegis
 		},
 	});
 
-	return [draft, trying, list, read, runs] as unknown as ToolRegistration[];
+	return [draft, editing, trying, list, read, runs] as unknown as ToolRegistration[];
 }
 
 export function createAppletExtension(options: AppletToolOptions): Extension {

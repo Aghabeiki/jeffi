@@ -5,11 +5,16 @@ import { DatabaseSync } from "node:sqlite";
 import { CodemodeSandbox } from "@earendil-works/pi-codemode";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseContent } from "../src/applets/model.ts";
-import { type TrialAnswer, type TrialRun, tryDraft } from "../src/applets/trial.ts";
+import { AppletStateStore } from "../src/applets/state-store.ts";
+import { copyStore } from "../src/applets/state.ts";
+import { type TrialAnswer, type TrialRun, tryVersion } from "../src/applets/trial.ts";
+import { writeTrial } from "../src/applets/trial-answer.ts";
+import { redactText } from "../src/guard/redact.ts";
+import { SecretMask } from "../src/vault/mask.ts";
 import { BUILTIN_SKILLS_DIR } from "../src/memory/skills.ts";
 import { appletRig, heldLimit } from "./applets-rig.ts";
 import { ADMIN, content, fullRuns } from "./applets-service-rig.ts";
-import { by, trialRig } from "./applets-trial-rig.ts";
+import { by, outsideFences, trialRig } from "./applets-trial-rig.ts";
 import { answer } from "./helpers.ts";
 
 afterEach(() => void vi.restoreAllMocks());
@@ -73,15 +78,15 @@ describe("isolation", () => {
 		expect(rig.service.runs(id, ADMIN).runs).toEqual([]);
 	});
 
-	it("needs nothing of the applets but the draft and which secrets are set", async () => {
+	it("needs nothing of the applets but the version and which secrets are set", async () => {
 		const rig = trialRig();
 		const id = rig.draft(EVERYTHING.settings, EVERYTHING.run, EVERYTHING.forPerson);
-		const draft = rig.service.draftOf(id);
+		const version = rig.service.versionFor(id);
 		// Any other use of the database, the people or a secret would now throw.
 		rig.service.close();
 		rig.settings.close();
 		const closed = vi.spyOn(DatabaseSync.prototype, "close");
-		const trial = await tryDraft({ ...rig.deps, applets: { draftOf: () => draft, secrets: { isSet: () => false } } }, { id, runs: [{ answers: EVERY_ANSWER }] });
+		const trial = await tryVersion({ ...rig.deps, applets: { versionFor: () => version, storeCopy: () => rig.service.storeCopy(id), secrets: { isSet: () => false } } }, { id, runs: [{ answers: EVERY_ANSWER }] });
 		expect(trial.runs[0]).toMatchObject({ ok: true });
 		expect(closed).toHaveBeenCalledTimes(1);
 	});
@@ -345,5 +350,186 @@ describe("limits", () => {
 		const id = rig.draft({}, "return 1");
 		await expect(rig.go(id, [{}], { store: { big: "x".repeat(1024 * 1024) } })).rejects.toThrow("the store is full");
 		expect((await rig.go(id)).runs[0]).toMatchObject({ ok: true });
+	});
+});
+
+/** A rig whose daemon redaction holds a vault value, and a way to put entries in an applet's store. */
+function storeRig() {
+	const vault = new SecretMask();
+	vault.add(["vault-VALUE-5"]);
+	const rig = trialRig({ redact: (text) => redactText(vault.apply(text)) });
+	const kept = new AppletStateStore(rig.settings.db, () => rig.clock.at);
+	const put = (id: number, entries: Record<string, unknown>, userId?: number, expiresAt?: number) => {
+		for (const [key, value] of Object.entries(entries)) kept.setValue(id, key, JSON.stringify(value), expiresAt, userId);
+	};
+	return { ...rig, kept, put };
+}
+
+const PRIVATE = ["login-TOKEN-1", "jar-COOKIE-2", "bare-AUTH-3", "deep-TOKEN-4", "vault-VALUE-5", "applet-SECRET-6", "ghp_abcdefghijklmnopqrstuvwxyz0123456789", "older-SECRET-8", "sam-OWN-7"];
+const spread = (text: string) => text.split("").join(" ");
+
+describe("a copy of the real store", () => {
+	function filled() {
+		const rig = storeRig();
+		rig.service.secrets.set("api_key", "applet-SECRET-6");
+		rig.service.secrets.set("old_key", "older-SECRET-8");
+		// Only the version kept from before declares this one.
+		const { id } = rig.approved(content({ secrets: ["old_key"] }));
+		rig.service.draft(
+			content(
+				{ secrets: ["api_key"] },
+				`const seen = {};
+				for (const key of ["token", "session", "auth", "login", "note", "echo", "model", "before", "for applet_SECRET-6", "by vault_VALUE-5", "map", "count", "mine"]) seen[key] = await store.get(key.replace("_", "-"));
+				const text = JSON.stringify(seen);
+				await store.set("count", 100);
+				return [text, text.split("").join(" "), await store.has("mine")]`,
+			),
+			id,
+		);
+		rig.put(id, {
+			token: "login-TOKEN-1",
+			session: { cookie: "jar-COOKIE-2" },
+			auth: "bare-AUTH-3",
+			login: { token: "deep-TOKEN-4", user: "alex" },
+			note: "the door code is vault-VALUE-5",
+			echo: "sent applet-SECRET-6 today",
+			model: "ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+			before: ["older-SECRET-8"],
+			"for applet-SECRET-6": 1,
+			"by vault-VALUE-5": 2,
+			map: { "vault-VALUE-5": 3 },
+			count: 5,
+		});
+		rig.put(id, { mine: "sam-OWN-7", token: "sam-OWN-7" }, 2);
+		return { ...rig, id };
+	}
+
+	it("hides secrets from the tried code, not only from the answer, and leaves the real one as it was", async () => {
+		const rig = filled();
+		const before = dump(rig.settings.db);
+		const trial = await rig.go(rig.id, [{}], { real_store: true });
+		const [text, spelled, mine] = trial.runs[0]!.returned as [string, string, boolean];
+		const everything = `${JSON.stringify(trial)}\n${text}\n${writeTrial(trial)}`;
+		for (const value of PRIVATE) {
+			expect(everything).not.toContain(value);
+			expect(everything).not.toContain(spread(value));
+		}
+		expect(spelled).toContain("a l e x");
+		expect(JSON.parse(text)).toMatchObject({ count: 5, token: "[REDACTED]", login: { user: "alex" }, mine: null, map: null, "for applet_SECRET-6": null });
+		expect(mine).toBe(false);
+		expect(trial.realStore).toEqual({ entries: 9, hidden: 8, leftOut: 3 });
+		expect(outsideFences(writeTrial(trial))).toContain(
+			"The store began as a copy of the real store, with 9 entries. 8 of them had something hidden, so the applet may act differently there. 3 more were left out, since their keys hold a secret. Nothing was changed in the real one.",
+		);
+		expect(dump(rig.settings.db)).toEqual(before);
+	});
+
+	it("is not made unless asked for, and says nothing then", async () => {
+		const rig = filled();
+		const trial = await rig.go(rig.id);
+		expect(JSON.parse((trial.runs[0]!.returned as string[])[0]!)).toMatchObject({ count: null });
+		expect(writeTrial(trial)).not.toContain("copy of the real store");
+	});
+
+	it("keeps each entry's expiry by the try's clock, with what `store` gives on top", async () => {
+		const rig = storeRig();
+		const id = rig.draft({}, 'return [await store.get("short"), await store.get("over"), await store.get("given")]');
+		const inAnHour = rig.clock.at + 3_600_000;
+		rig.put(id, { short: "s", over: "real" }, undefined, inAnHour);
+		rig.put(id, { gone: "g" }, undefined, rig.clock.at - 1);
+		const at = (ms: number) => ({ at: new Date(ms).toISOString() });
+		const trial = await rig.go(id, [at(rig.clock.at), at(inAnHour + 1000)], { real_store: true, store: { over: "mine", given: 1 } });
+		expect(trial.runs.map((r) => r.returned)).toEqual([["s", "mine", 1], [null, "mine", 1]]);
+		expect(trial.realStore).toEqual({ entries: 2, hidden: 0, leftOut: 0 });
+	});
+
+	it("starts over a store at its limit, also when what is hidden takes more room than it did", async () => {
+		const rig = storeRig();
+		const id = rig.draft({}, 'return [(await store.get("big3")).length, await store.get("password_0")]');
+		for (let i = 0; i < 4; i++) rig.put(id, { [`big${i}`]: "ab ".repeat(87_000) });
+		for (let i = 0; i < 200; i++) rig.put(id, { [`password_${i}`]: "abcd" });
+		const trial = await rig.go(id, [{}], { real_store: true, store: { extra: "y".repeat(10_000) } });
+		expect(trial.runs[0]).toMatchObject({ ok: true, returned: [261_000, "[REDACTED]"] });
+		expect(trial.realStore).toMatchObject({ entries: 204, hidden: 200 });
+	});
+});
+
+describe("what a copy of the store hides more than a run's record", () => {
+	const S = "Qx7Lm2Rt9Vb4Kp1Z";
+	const UNDER_A_NAME: [string, unknown][] = [
+		["token", { value: S, expires: 5 }],
+		["auth", { access: S, refresh: S }],
+		["cookies", { JSESSIONID: S }],
+		["cookie", { value: S }],
+		["session", { id: S, data: [{ n: 918273645 }] }],
+		["password", { current: S }],
+		["tokens", [{ value: S }]],
+		["holder", { my_credentials: { user: S } }],
+	];
+
+	it.each(UNDER_A_NAME)("hides every text and number under %s, whatever the inner names", (key, value) => {
+		const rig = storeRig();
+		const id = rig.draft({}, "return 1");
+		rig.put(id, { [key]: value });
+		const { entries, hidden } = rig.service.storeCopy(id);
+		expect(entries[0]!.json).not.toMatch(/Qx7Lm2|918273645|:5/);
+		expect(hidden).toBe(1);
+	});
+
+	it("masks an applet secret of 8 characters or more that no kept version declares", () => {
+		const rig = storeRig();
+		rig.service.secrets.set("pruned", "left-SECRET-9");
+		rig.service.secrets.set("short", "tiny-1");
+		const id = rig.draft({}, "return 1");
+		rig.put(id, { note: "was left-SECRET-9", other: "tiny-1 stays" });
+		const { entries, hidden } = rig.service.storeCopy(id);
+		expect(entries.map((e) => e.json)).toEqual(['"was ***"', '"tiny-1 stays"']);
+		expect(hidden).toBe(1);
+	});
+
+	it("is not made of more than 5,000 entries", () => {
+		const entries = Array.from({ length: 5001 }, (_, i) => ({ key: `k${i}`, json: "1" }));
+		const none = { declared: [], all: [] };
+		expect(() => copyStore(entries, none, (text) => text)).toThrow("The store has more than 5,000 entries, so it is not copied. Leave real_store out.");
+		expect(copyStore(entries.slice(1), none, (text) => text).entries).toHaveLength(5000);
+	});
+});
+
+describe("which version a try runs", () => {
+	function versions() {
+		const rig = trialRig();
+		const { id } = rig.approved(content({}, "return 'one'"));
+		rig.service.start(id, 1);
+		rig.approved(content({}, "return 'two'"), id);
+		rig.service.draft(content({}, "return 'three'"), id);
+		const tried = async (version?: number) => {
+			const text = await rig.read(id, [{}], version === undefined ? {} : { version });
+			return [text.split("\n")[1]!.replace(/, hash \w+/, ""), /"returned":"(\w+)"/.exec(text)![1]];
+		};
+		return { ...rig, id, tried };
+	}
+
+	it("is the draft, else the active one, else the newest approved, or the one named, and says which", async () => {
+		const rig = versions();
+		const before = dump(rig.settings.db);
+		expect(await rig.tried()).toEqual(["Draft v3, revision 3.", "three"]);
+		expect(await rig.tried(1)).toEqual(["Active version v1, revision 1.", "one"]);
+		expect(await rig.tried(2)).toEqual(["Version v2, revision 2.", "two"]);
+		expect(dump(rig.settings.db)).toEqual(before);
+		rig.service.reject(rig.id, "owner");
+		expect(await rig.tried()).toEqual(["Active version v1, revision 1. No version was named and there is no draft, so the active version ran.", "one"]);
+
+		const never = rig.approved(content({ name: "Never started" }, "return 'x'")).id;
+		expect(await rig.read(never)).toContain("No version was named and there is no draft, so the newest approved one ran.");
+		await expect(rig.go(never, [by("schedule")])).rejects.toThrow("Run 1: this version has no schedule trigger.");
+	});
+
+	it("refuses one that is not there with those that are, also after it was pruned", async () => {
+		const rig = versions();
+		await expect(rig.go(rig.id, [{}], { version: 9 })).rejects.toThrow("there is no v9. It has: v3 (draft), v2 (approved), v1 (active).");
+		for (let i = 0; i < 4; i++) rig.approved(content({}, `return 'n${i}'`), rig.id);
+		await expect(rig.go(rig.id, [{}], { version: 2 })).rejects.toThrow("there is no v2. It has: v6 (approved), v5 (approved), v4 (approved), v1 (active).");
+		rig.service.delete(rig.id, "owner");
+		await expect(rig.go(rig.id, [{}], { version: 1 })).rejects.toThrow("there is no such applet");
 	});
 });

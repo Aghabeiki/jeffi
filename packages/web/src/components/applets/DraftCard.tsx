@@ -1,6 +1,6 @@
 /**
- * The draft an `applet_draft` call saved, under that call, for an admin. Where it stands comes from the applet as the
- * server has it now, never from the chat's text; only the card of the draft that is there can be acted on.
+ * The draft an `applet_draft` or `applet_edit` call saved, under that call, for an admin. Where it stands comes from the
+ * applet as the server has it now, never from the chat's text; only the card of the draft that is there can be acted on.
  */
 import type { AppletDetail, AppletSecretView, AppletVersion } from "@jeffi/shared/protocol";
 import { useEffect, useMemo, useState } from "react";
