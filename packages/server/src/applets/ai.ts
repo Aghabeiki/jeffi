@@ -2,8 +2,10 @@
  * `ai.text`, `ai.json` and `ai.choose` of one execution: plain requests to the applet's model, with no tools, counted
  * against the execution's call and token limits.
  */
-import type { ModelChoice, OwnModel, ThinkingLevelName } from "@jeffi/shared/protocol";
+import type { ModelChoice, OwnModel, ModelThinkingLevel } from "@jeffi/shared/protocol";
 import { missingModelText } from "@jeffi/shared/protocol";
+import { type Api, type Model, normalizeContext, type TranscriptContext } from "@earendil-works/pi-ai";
+import { clampMaxTokensToContext } from "@earendil-works/pi-ai/api/simple-options";
 import { compile } from "@earendil-works/pi-schema";
 import { wrapUntrusted } from "../guard/untrusted.ts";
 import { schemaBudget } from "./model.ts";
@@ -21,8 +23,16 @@ interface AiOptions {
 	data?: unknown;
 }
 
-const reasoningOf = (thinking: ThinkingLevelName | undefined) => (thinking === undefined || thinking === "off" ? {} : { reasoning: thinking });
+const reasoningOf = (thinking: ModelThinkingLevel | undefined) => (thinking === undefined || thinking === "off" ? {} : { reasoning: thinking });
 const unfenced = (text: string) => text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+
+/** Which bound cut an answer off: `cap` is what was asked for, and pi-ai lowers it to the room the data leaves. */
+function cutBy(model: Model<Api>, transcript: TranscriptContext, cap: number, name: string): string {
+	const room = clampMaxTokensToContext(model, transcript, cap);
+	if (room < cap) return `the data left only ${room} tokens in ${name}'s context window`;
+	if (cap < model.maxTokens) return `the applet had ${cap} tokens left (aiTokens, or a lower daily or per-person limit)`;
+	return `the model's own maximum is ${model.maxTokens} tokens`;
+}
 
 /** `inTurn`: how the host's own work for a call is run, so that large schemas and many replies do not hold the server in a row. */
 export function createAi(source: AppletModels, choice: AppletModel, limits: AiLimits, inTurn: <T>(work: () => T) => Promise<T>) {
@@ -37,14 +47,27 @@ export function createAi(source: AppletModels, choice: AppletModel, limits: AiLi
 		const model = source.models.getModel(choice.provider, choice.modelId);
 		if (model === undefined || !(await source.available(choice))) throw new Error(missingModelText(choice.name, true));
 		const content = options?.data === undefined ? prompt : `${prompt}\n\n${wrapUntrusted("data", JSON.stringify(options.data))}`;
+		const context = { systemPrompt: system, messages: [{ role: "user" as const, content, timestamp: Date.now() }], tools: [] };
+		const transcript = normalizeContext(context);
+		// pi-ai would still send it, with 1 token left for the answer.
+		if (clampMaxTokensToContext(model, transcript, 2) < 2) throw new Error(`The request is too large for ${choice.name}: it leaves no room for an answer.`);
+		const cap = Math.min(limits.aiTokens - tokens, model.maxTokens);
 		const reply = await source.models.completeSimple(
-			model,
-			{ systemPrompt: system, messages: [{ role: "user", content, timestamp: Date.now() }], tools: [] },
-			{ maxTokens: Math.min(limits.aiTokens - tokens, model.maxTokens), cacheRetention: "none", signal, ...reasoningOf(choice.thinking) },
+			// With no level chosen the service keeps its default: for a model that reasons, pi-ai would switch thinking off.
+			choice.thinking === undefined ? { ...model, reasoning: false } : model,
+			context,
+			{ maxTokens: cap, cacheRetention: "none", signal, ...reasoningOf(choice.thinking) },
 		);
 		tokens += reply.usage.totalTokens;
 		if (reply.stopReason === "error" || reply.stopReason === "aborted") throw new Error(reply.errorMessage ?? "the model returned an error");
-		return reply.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
+		const text = reply.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
+		const empty = text.trim() === "";
+		if (reply.stopReason === "length") {
+			const what = empty ? "The model used its room before it answered" : "The answer was cut off";
+			throw new Error(`${what}: ${cutBy(model, transcript, cap, choice.name)}.`);
+		}
+		if (empty) throw new Error("The model gave an empty answer.");
+		return text;
 	}
 
 	/**

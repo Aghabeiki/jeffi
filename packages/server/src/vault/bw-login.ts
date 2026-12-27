@@ -5,7 +5,7 @@
  * Why this one bw command runs WITHOUT `--nointeraction` (every other bw call keeps it):
  *  - `--code <code>` would put the two-step code in argv (visible to every local user in /proc/<pid>/cmdline);
  *  - bw has no flag at all for the new-device verification code: with `--nointeraction` it can only answer
- *    "Code is required." (bw 2026.11.1, login.command.ts).
+ *    "Code is required." (bw 2026.11.2, login.command.ts).
  * So bw runs with a piped stdin (never a TTY) and the server answers bw's OWN prompts on that pipe: "Two-step login code:"
  * and "New device verification required. Enter OTP sent to login email:". Any other prompt (email, master password,
  * method list, SSO, API key) is never expected and kills bw at once; so do a 90 s step timeout, a 5 min overall

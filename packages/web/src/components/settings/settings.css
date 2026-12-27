@@ -707,7 +707,7 @@
 .ep-pins-head,
 .ep-pin {
 	display: grid;
-	grid-template-columns: minmax(140px, 1fr) 74px 74px 116px 176px;
+	grid-template-columns: minmax(110px, 1fr) 74px 74px 116px 176px;
 	gap: 8px;
 	align-items: center;
 }
@@ -760,10 +760,15 @@
 	gap: 3px;
 }
 
-.ep-pin-caps select {
+.ep-pin-caps select,
+.ep-pin-caps input {
 	min-height: 26px;
 	font-size: 0.75rem;
 	padding: 2px 4px;
+}
+
+.ep-pin-caps input {
+	text-align: left;
 }
 
 .ep-pins-foot {
@@ -1144,6 +1149,11 @@ button.f-model:hover {
 	.ep-pin-caps,
 	.ep-pin-cost {
 		grid-column: 1 / -1;
+	}
+	/* As the other text fields here: tall enough to tap, and no zoom on focus. */
+	.ep-pin-caps input {
+		min-height: 44px;
+		font-size: max(16px, 1rem);
 	}
 	.ep-pins-rows {
 		max-height: none;

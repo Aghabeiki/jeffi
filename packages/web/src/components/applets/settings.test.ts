@@ -11,7 +11,8 @@ import { modelChange } from "../settings/models-lib.ts";
 import { ClearDialog } from "./AppletDialogs.tsx";
 import { CodeTab } from "./CodeTab.tsx";
 import { headerOf, pressHeader } from "./header-lib.ts";
-import { effortChange, goneModel, modelView } from "./model-lib.ts";
+import { AppletModelRow } from "./AppletModelRow.tsx";
+import { goneModel, modelView } from "./model-lib.ts";
 import { Overview } from "./Overview.tsx";
 import { limitText, parseLimit, triggerRows } from "./settings-lib.ts";
 import { SettingsTab } from "./SettingsTab.tsx";
@@ -53,9 +54,9 @@ const chatModels: ChatModels = {
 
 describe("an applet's model", () => {
 	it("is the default, its own, or its own that is gone", () => {
-		expect(modelView({}, chatModels)).toEqual({ name: "Default (Big)", gone: false, levels: ["low", "high"] });
-		expect(modelView({ ownModel: { provider: "a", modelId: "small", name: "Small" } }, chatModels)).toEqual({ name: "Small", gone: false, levels: [] });
-		expect(modelView({ ownModel: { provider: "a", modelId: "was", name: "Was" } }, chatModels)).toEqual({ name: "Was", gone: true, levels: [] });
+		expect(modelView({}, chatModels)).toEqual({ name: "Default (Big)", gone: false, levels: ["low", "high"], unset: "Model default" });
+		expect(modelView({ ownModel: { provider: "a", modelId: "small", name: "Small" } }, chatModels)).toEqual({ name: "Small", gone: false, levels: [], unset: "Model default" });
+		expect(modelView({ ownModel: { provider: "a", modelId: "was", name: "Was" } }, chatModels)).toEqual({ name: "Was", gone: true, levels: [], unset: "Model default" });
 	});
 
 	it("says above every tab that its own model is gone, only when the applet uses one", () => {
@@ -66,9 +67,21 @@ describe("an applet's model", () => {
 		expect(headerOf(brief(), {}, "Was").bars.map((b) => b.text)).toEqual(["Was is not available. Pick another model."]);
 	});
 
-	it("sends the effort of the row alone, so the model stays", () => {
-		expect(effortChange("high")).toEqual({ thinking: "high" });
-		expect(effortChange("")).toEqual({ thinking: null });
+	it("names what a run without an own level gets, and shows a saved level the model does not offer", () => {
+		const followed: ChatModels = { ...chatModels, default: { ...chatModels.default, thinking: "high" } };
+		const small = { provider: "a", modelId: "small", name: "Small" };
+		expect(modelView({}, followed).unset).toBe("default (high)");
+		expect(modelView({ ownModel: small }, followed).unset).toBe("Model default");
+		const row = (own: { ownModel?: typeof small }) => {
+			const shown = new Controller({ createSocket: () => { throw new Error("no socket in this test"); } });
+			shown.store.dispatch({ type: "frame", frame: { type: "chat_models", chatModels: followed } });
+			const detail = { ...brief(), ...own, ...(own.ownModel ? {} : { ownModel: undefined }), ownThinking: "max" as const };
+			return renderToStaticMarkup(createElement(ControllerContext.Provider, { value: shown }, createElement(AppletModelRow, { detail, busy: false })));
+		};
+		expect(row({})).toContain('<option value="">default (high)</option>');
+		expect(row({})).toContain('<option value="max" selected="">max (not offered)</option>');
+		// A model without any level still shows the saved one, so it can be cleared.
+		expect(row({ ownModel: small })).toContain('<option value="">Model default</option><option value="max" selected="">max (not offered)</option>');
 	});
 
 	it("keeps a chosen effort only where the picked model has it", () => {

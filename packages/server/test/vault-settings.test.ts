@@ -155,7 +155,7 @@ describe("Settings → Vault", () => {
 		const { client, root, hello, seen } = await start();
 		expect(hello.agent.vault).toBe("absent");
 		const view = await settings(client, (v) => v.bw.installed);
-		expect(view).toMatchObject({ enabled: false, folders: [], bw: { installed: true, version: "2026.11.1" }, account: { status: "unauthenticated" } });
+		expect(view).toMatchObject({ enabled: false, folders: [], bw: { installed: true, version: "2026.11.2" }, account: { status: "unauthenticated" } });
 		const unlock = await client.request({ type: "vault_unlock", password: MASTER });
 		expect(unlock).toMatchObject({ ok: false, error: "the vault is not set up — the owner can enable it in Settings → Vault" });
 		await client.request({ type: "submit", conversationId: root, text: "investigate web-1", requestId: "a" });

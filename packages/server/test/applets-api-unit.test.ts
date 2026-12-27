@@ -85,6 +85,8 @@ describe("applet frames", () => {
 		await rig.send({ type: "applet_pin", id, version: 1, pinned: true });
 		await rig.send({ type: "applet_pin", id, version: 1, pinned: false });
 		await rig.send({ type: "applet_limit", id, dailyAiTokens: 1000 });
+		// "max" passes the frame check: the refusal, if any, is the model's, not the frame's.
+		await expect(rig.send({ type: "applet_model", id, thinking: "max" })).rejects.toThrow(/does not support thinking level max/);
 		await rig.send({ type: "applet_model", id, thinking: null });
 		await expect(rig.send({ type: "applet_test", id, version: 1 })).resolves.toEqual({ requested: "started" });
 		await rig.idle(id);

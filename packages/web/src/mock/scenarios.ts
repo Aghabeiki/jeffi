@@ -267,6 +267,41 @@ const retryOk: Scenario = {
 	},
 };
 
+const stepLimit: Scenario = {
+	name: "step-limit",
+	keywords: ["steplimit"],
+	prompt: "steplimit: check every host",
+	description: "a run that stops at the step limit",
+	async run(x) {
+		await x.say("Checked the first four hosts; the other three are next.");
+		x.commit();
+		x.fail("turn_limit", "60 turns");
+	},
+};
+
+const fullChat: Scenario = {
+	name: "full-chat",
+	keywords: ["fullchat"],
+	prompt: "fullchat: carry on",
+	description: "a run that fails because the chat is too long to summarize",
+	async run(x) {
+		await x.sleep(300);
+		x.fail("model_error", "Compaction failed: Summarization failed: 400: {\"error\":{\"code\":\"context_length_exceeded\"}}", "summary_too_long");
+	},
+};
+
+const summaryLost: Scenario = {
+	name: "summary-lost",
+	keywords: ["nosummary"],
+	prompt: "nosummary: how warm is the hall?",
+	description: "an answer while a background summary has failed",
+	async run(x) {
+		await x.say("The hall is at 20.5 °C.");
+		x.commit();
+		x.summaryFailed();
+	},
+};
+
 const untrusted: Scenario = {
 	name: "untrusted",
 	keywords: ["untrusted", "new-box", "new box"],
@@ -459,7 +494,7 @@ const renderCrash: Scenario = {
 	},
 };
 
-export const SCENARIOS: Scenario[] = [investigate, edit, failing, approve, ...APPROVAL_SHELL_SCENARIOS, expire, queue, retry, retryOk, untrusted, subagent, research, mcp, signin, long, markdown, vault, ...BROWSER_SCENARIOS, renderCrash, frontDoor];
+export const SCENARIOS: Scenario[] = [investigate, edit, failing, approve, ...APPROVAL_SHELL_SCENARIOS, expire, queue, retry, retryOk, stepLimit, fullChat, summaryLost, untrusted, subagent, research, mcp, signin, long, markdown, vault, ...BROWSER_SCENARIOS, renderCrash, frontDoor];
 
 const help: Scenario = {
 	name: "help",

@@ -1,6 +1,6 @@
 # SSH front for a gatekeeper on another Docker host: the server's key may run only gk-shell's fixed commands
 # (packages/server/src/browser/remote-backend.ts). No Docker socket here; deploy/remote-browser/docker-compose.yml.
-FROM alpine:3.21
+FROM alpine:3.25
 RUN apk add --no-cache openssh-server socat \
  && addgroup -g 1000 gatekeeper \
  && adduser -D -u 1000 -G gatekeeper -h /home/gatekeeper -s /bin/sh gatekeeper \

@@ -4,7 +4,7 @@
  * only the `removed` reads do. Its slug is `~<id>`, which no name makes, so the old one is free again. What an applet's runs leave behind is in state-store.ts.
  */
 import type { DatabaseSync } from "node:sqlite";
-import type { AppletVersion, OwnModel, RemovedApplet, ThinkingLevelName } from "@jeffi/shared/protocol";
+import type { AppletVersion, OwnModel, RemovedApplet, ModelThinkingLevel } from "@jeffi/shared/protocol";
 import type { AppletContent, AppletSettings } from "./model.ts";
 
 export interface Applet {
@@ -16,7 +16,7 @@ export interface Applet {
 	lastRevision: number;
 	/** Absent: the default model and effort. */
 	ownModel?: OwnModel;
-	ownThinking?: ThinkingLevelName;
+	ownThinking?: ModelThinkingLevel;
 	dailyAiTokens: number;
 	/** The tokens used on `aiDay`, the last day the applet used any. */
 	aiDay?: string;
@@ -45,7 +45,7 @@ const appletOf = (row: AppletRow): Applet => ({
 	lastVersion: row.last_version,
 	lastRevision: row.last_revision,
 	...(row.own_model === null ? {} : { ownModel: JSON.parse(row.own_model) as OwnModel }),
-	...(row.own_thinking === null ? {} : { ownThinking: row.own_thinking as ThinkingLevelName }),
+	...(row.own_thinking === null ? {} : { ownThinking: row.own_thinking as ModelThinkingLevel }),
 	dailyAiTokens: row.daily_ai_tokens,
 	...(row.ai_day === null ? {} : { aiDay: row.ai_day }),
 	aiDayTokens: row.ai_day_tokens,

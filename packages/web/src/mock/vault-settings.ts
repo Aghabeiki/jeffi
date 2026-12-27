@@ -16,7 +16,7 @@ export class MockVaultSettings {
 		idleMinutes: 480,
 		sshTtlMinutes: 60,
 		server: { kind: "us" },
-		bw: { installed: true, version: "2026.11.1" },
+		bw: { installed: true, version: "2026.11.2" },
 		account: { status: "locked", email: "owner@example.com", serverUrl: "https://vault.bitwarden.com" },
 	};
 

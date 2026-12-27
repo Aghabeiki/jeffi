@@ -5,6 +5,7 @@
 import type { ConversationSummary, ServerFrame } from "@jeffi/shared/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import { type ConversationId, LiveDoc } from "@earendil-works/pi-durable";
 import type { App } from "../src/app.ts";
 import { assertRunIsTheirs } from "../src/api/frames.ts";
 import { USER_ENTRY_KIND } from "../src/api/mapping.ts";
@@ -300,9 +301,11 @@ describe("runs in a shared household chat", () => {
 			expect([resumed.ok, resumed.ok ? "" : resumed.error]).toEqual([false, BUSY]);
 		};
 		await refused();
-		// Nothing to answer: the admin's continued run fails and names no first entry.
+		// Nothing to answer: the admin's continued run ends without an answer and names no first entry.
 		expect((await a.client.request({ type: "continue", conversationId: family })).ok).toBe(true);
-		await waitFor(async () => (await status()) === "failed", 10_000, "continued run failed");
+		const ended = async () => (await app!.runtime.harness.snapshot(LiveDoc, Number(family) as ConversationId, BACKGROUND_CONTEXT))?.runFailure;
+		await waitFor(async () => (await ended())?.reason === "nothing_to_answer", 10_000, "continued run ended");
+		expect((await ended())?.first).toBeUndefined();
 		await refused();
 	});
 });

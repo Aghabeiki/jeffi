@@ -1,13 +1,15 @@
 /**
- * Idle compaction of the chats that are not primary (Main and Home are folded into episodes instead): a chat whose
- * context is large and that has had no run for a while is compacted before anyone waits for it. Only chats with a run
+ * Idle compaction of the chats that are not primary (Main and Home are folded into episodes instead): a chat that has
+ * filled much of its room and has had no run for a while is compacted before anyone waits for it. Only chats with a run
  * since the server started are considered (`onRunEnd` notes them in memory), and each gets one attempt per such run,
  * successful or not. Settings → General turns it off and sets the size and the idle time, read at every check.
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { type ConversationId, defineExtension, type Extension, GenerationTask, hook } from "@earendil-works/pi-durable";
+import { estimateMessageTokens } from "@earendil-works/pi-ai/utils/estimate";
+import { type ConversationId, DEFAULT_COMPACTION_POLICY, defineExtension, type Extension, GenerationTask, hook } from "@earendil-works/pi-durable";
 import { nextRequestTokens } from "../api/mapping.ts";
 import { GENERAL_SECTION } from "../config/general.ts";
+import { compactionFor } from "../models/providers.ts";
 import { ConversationMetaDoc, isPrimaryConversation } from "./docs.ts";
 import { chatIsIdle } from "./episodes.ts";
 import type { AgentRuntime } from "./runtime.ts";
@@ -71,8 +73,11 @@ export class IdleCompaction {
 		const ref = (await conversation.agent(BACKGROUND_CONTEXT)).model;
 		const window = ref === undefined ? undefined : runtime.modelSetup.models.getModel(ref.provider, ref.modelId)?.contextWindow;
 		if (window === undefined || window <= 0) return;
-		const used = nextRequestTokens((await conversation.context(BACKGROUND_CONTEXT)).entries);
-		if (used * 100 < window * settings.compactIdlePercent) return;
+		const { entries, messages } = await conversation.context(BACKGROUND_CONTEXT);
+		// The system messages carry the prompt and the tools: no summary shrinks them, so only the room beside them counts.
+		const prompt = messages.reduce((sum, message) => (message.role === "system" ? sum + estimateMessageTokens(message) : sum), 0);
+		const room = window - (compactionFor(window)?.reserveTokens ?? DEFAULT_COMPACTION_POLICY.reserveTokens) - prompt;
+		if (room <= 0 || (nextRequestTokens(entries) - prompt) * 100 < room * settings.compactIdlePercent) return;
 		this.#ended.delete(id);
 		// A failed compaction is a task outcome (`pi.live.compactionFailure`): the chat stays usable.
 		await runtime.harness.waitForTask(await conversation.compact(undefined, BACKGROUND_CONTEXT), BACKGROUND_CONTEXT);

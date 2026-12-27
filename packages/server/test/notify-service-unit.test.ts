@@ -6,7 +6,7 @@ import { createECDH, randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ClientFrame, PushSubscriptionJson } from "@jeffi/shared/protocol";
+import { type ClientFrame, endedInFault, type PushSubscriptionJson } from "@jeffi/shared/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentRuntime } from "../src/harness/runtime.ts";
 import { HaMobileNotifySink } from "../src/notify/ha-mobile.ts";
@@ -29,6 +29,7 @@ let approvalListeners: Set<() => void>;
 let waiting: Wait[];
 let vaultListeners: Set<() => void>;
 let conversations: { id: string; title: string; status: string; ownerUserId?: number }[];
+let lives: Map<number, { runFailure?: { reason: string; detail?: string }; compactionFailure?: { error: string } }>;
 let observer: { advance: (p: { changes: unknown[] }) => void } | undefined;
 let limitListeners: Set<(limit: { id: number; name: string; stopped: boolean }) => void>;
 const heartbeat = { at: 0 };
@@ -61,7 +62,9 @@ function runtime(): AgentRuntime {
 			},
 		},
 		listConversations: async () => conversations,
+		conversation: async () => ({ agent: async () => ({ model: { provider: "lab", modelId: "mid" } }) }),
 		harness: {
+			snapshot: async (_doc: unknown, id: number) => lives.get(id),
 			observeCommits: (o: typeof observer) => {
 				observer = o;
 				return { detach: () => undefined };
@@ -80,6 +83,7 @@ beforeEach(() => {
 	waiting = [];
 	vaultListeners = new Set();
 	conversations = [];
+	lives = new Map();
 	observer = undefined;
 	limitListeners = new Set();
 	heartbeat.at = 0;
@@ -145,17 +149,47 @@ describe("what the owner is notified about", () => {
 		expect(limitListeners.size).toBe(0);
 	});
 
+	it.each([
+		["the step limit", { runFailure: { reason: "turn_limit", detail: "60 turns" } }, "Stopped after 60 steps"],
+		["a fault", { runFailure: { reason: "faulted", detail: "boom" } }, "Something went wrong in Jeffi"],
+		["a summary that failed", { runFailure: { reason: "model_error", detail: "Compaction failed: 401" }, compactionFailure: { error: "401" } }, "This chat could not be summarized"],
+		["a reset", { runFailure: { reason: "reset" } }, undefined],
+		["nothing to answer", { runFailure: { reason: "nothing_to_answer" } }, undefined],
+		["a stop", { runFailure: { reason: "aborted" } }, undefined],
+	])("how a run ended: %s", async (_name, live, title) => {
+		vi.useFakeTimers();
+		conversations = [{ id: "9", title: "Disk question", status: "running" }];
+		const notify = start();
+		await vi.advanceTimersByTimeAsync(0);
+		// As harness/conversations.ts lists it: a run that only stopped leaves the chat idle.
+		conversations = [{ id: "9", title: "Disk question", status: endedInFault(live.runFailure.reason) ? "failed" : "idle" }];
+		lives.set(9, live);
+		observer!.advance({ changes: [{}] });
+		await vi.advanceTimersByTimeAsync(1000);
+		await notify.notifier.flush();
+		expect(sent.map((n) => [n.category, n.title, n.body])).toEqual(title === undefined ? [] : [["run_failed", title, "Disk question"]]);
+		// The watcher goes on: a fault in another chat is told, in its own words.
+		sent.length = 0;
+		conversations = [...conversations, { id: "10", title: "Lamp question", status: "failed" }];
+		lives.set(10, { runFailure: { reason: "no_model" } });
+		observer!.advance({ changes: [{}] });
+		await vi.advanceTimersByTimeAsync(1000);
+		await notify.notifier.flush();
+		expect(sent.map((n) => [n.title, n.body])).toEqual([["The model is not available", "Lamp question"]]);
+	});
+
 	it("a run that fails after the first look at the conversations", async () => {
 		vi.useFakeTimers();
 		conversations = [{ id: "9", title: "Disk question", status: "running", ownerUserId: 1 }];
 		const notify = start();
 		await vi.advanceTimersByTimeAsync(0);
 		conversations = [{ id: "9", title: "Disk question", status: "failed", ownerUserId: 1 }];
+		lives.set(9, { runFailure: { reason: "model_error", detail: "529 overloaded" } });
 		observer!.advance({ changes: [{}] });
 		await vi.advanceTimersByTimeAsync(1000);
 		await notify.notifier.flush();
 		expect(sent).toHaveLength(1);
-		expect(sent[0]).toMatchObject({ category: "run_failed", title: "Run failed", body: "Disk question", url: "/?conv=9" });
+		expect(sent[0]).toMatchObject({ category: "run_failed", title: "The model did not answer", body: "Disk question", url: "/?conv=9" });
 		// A conversation that was already failed at the first look is not news.
 		observer!.advance({ changes: [{}] });
 		await vi.advanceTimersByTimeAsync(1000);

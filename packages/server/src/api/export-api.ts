@@ -11,6 +11,7 @@
 import type { AgentRuntime } from "../harness/runtime.ts";
 import { mcpNamespace } from "@earendil-works/pi-mcp";
 import { MCP_SECTION, type StoredMcpServer, validateStoredServer } from "../mcp/ui-store.ts";
+import { checkEfforts, checkPins, ModelError } from "../models/providers.ts";
 import { MODELS_SECTION, type StoredEndpoint } from "../models/store.ts";
 import { ITEM_KEY_SECRET } from "../ha/config-tool.ts";
 import { VAPID_SECRET } from "../notify/webpush.ts";
@@ -263,6 +264,21 @@ function applyMemory(memory: MemoryStore, entries: readonly ExportedMemoryEntry[
 
 const KNOWN_ENDPOINT_APIS = new Set(["openai-completions", "openai-responses", "anthropic-messages"]);
 
+const KNOWN_FORMATS = new Set<unknown>([undefined, "chat-template", "qwen-chat-template"]);
+
+/** One model of an imported endpoint: its pins by the rules of a save, its reported levels by the same list rules. */
+function checkEndpointModel(endpoint: string, m: StoredEndpoint["models"][number]): void {
+	if (!isRecord(m) || typeof m.id !== "string" || !isRecord(m.reported) || !isRecord(m.pins)) throw new ImportError(`endpoint ${endpoint}: a model entry is malformed`);
+	try {
+		m.pins = checkPins(m.pins);
+		const { thinking } = m.reported;
+		if (thinking !== undefined && (!isRecord(thinking) || !checkEfforts(thinking.efforts) || !KNOWN_FORMATS.has(thinking.format))) throw new ModelError("the reported thinking levels are malformed");
+	} catch (error) {
+		if (error instanceof ModelError) throw new ImportError(`endpoint ${endpoint}, model ${m.id}: ${error.message}.`);
+		throw error;
+	}
+}
+
 function checkModels(value: { endpoints: StoredEndpoint[]; choice?: unknown }): void {
 	const ids = new Set<string>();
 	for (const ep of value.endpoints) {
@@ -277,7 +293,7 @@ function checkModels(value: { endpoints: StoredEndpoint[]; choice?: unknown }): 
 		if (e.auth !== "keyless" && e.auth !== "apiKey") throw new ImportError(`endpoint ${e.name}: auth must be keyless or apiKey`);
 		if (typeof e.insecure !== "boolean") throw new ImportError(`endpoint ${e.name}: insecure must be true or false`);
 		if (!Array.isArray(e.models) || !Array.isArray(e.manualModels)) throw new ImportError(`endpoint ${e.name}: the model lists are missing`);
-		for (const m of e.models) if (!isRecord(m) || typeof m.id !== "string" || !isRecord(m.reported) || !isRecord(m.pins)) throw new ImportError(`endpoint ${e.name}: a model entry is malformed`);
+		for (const m of e.models) checkEndpointModel(e.name, m);
 	}
 	const { choice } = value;
 	if (choice !== undefined && (!isRecord(choice) || typeof choice.provider !== "string" || typeof choice.modelId !== "string")) throw new ImportError("the default model is malformed");

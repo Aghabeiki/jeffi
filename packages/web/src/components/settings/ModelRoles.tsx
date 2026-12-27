@@ -1,10 +1,10 @@
 /** Settings → Models, "In use": the default model that chats use unless they have their own. */
 import { useRef, useState } from "react";
-import type { ModelChoice, ModelsView, ThinkingLevelName } from "@jeffi/shared/protocol";
+import type { ModelChoice, ModelsView } from "@jeffi/shared/protocol";
 import { useController } from "../../hooks.ts";
-import { errorKind, formatPrice, formatTokens, modelLabel } from "./models-lib.ts";
+import { errorKind, formatPrice, formatTokens, modelLabel, smallWindowNote } from "./models-lib.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
-import { TestResult, deepLink, useTest } from "./ModelShared.tsx";
+import { TestResult, ThinkingSelect, deepLink, useTest } from "./ModelShared.tsx";
 import { Section } from "./owner-ui.tsx";
 
 export function RolesSection({ view }: { view: ModelsView }) {
@@ -28,6 +28,7 @@ function DefaultRow({ view }: { view: ModelsView }) {
 	const eff = info.effective;
 	const model = view.catalog.find((c) => c.provider === eff.provider && c.id === eff.modelId);
 	const levels = model?.thinkingLevels ?? [];
+	const small = smallWindowNote(model);
 	const closePicker = () => {
 		setPicking(false);
 		changeRef.current?.focus();
@@ -65,6 +66,11 @@ function DefaultRow({ view }: { view: ModelsView }) {
 						{model.image ? " · images" : ""}
 					</span>
 				)}
+				{small && (
+					<span className="role-reason dim" role="note">
+						{small}
+					</span>
+				)}
 				{!info.ready && info.reason && (
 					<span className="role-reason amber" role="note">
 						{info.reason}
@@ -82,23 +88,15 @@ function DefaultRow({ view }: { view: ModelsView }) {
 					>
 						{busy ? "Saving…" : "Change"}
 					</button>
-					{levels.length > 0 && (
-						<label className="role-thinking">
-							<span className="dim">thinking</span>
-							<select
-								value={eff.thinking ?? ""}
-								disabled={busy}
-								aria-label="Default thinking level"
-								onChange={(e) => void select({ provider: eff.provider, modelId: eff.modelId, ...(e.target.value ? { thinking: e.target.value as ThinkingLevelName } : {}) })}
-							>
-								<option value="">default</option>
-								{levels.map((l) => (
-									<option key={l} value={l}>
-										{l}
-									</option>
-								))}
-							</select>
-						</label>
+					{model && (
+						<ThinkingSelect
+							levels={levels}
+							value={eff.thinking}
+							first="default"
+							label="Default thinking level"
+							disabled={busy}
+							onChange={(thinking) => void select({ provider: eff.provider, modelId: eff.modelId, ...(thinking ? { thinking } : {}) })}
+						/>
 					)}
 					<button type="button" className="link-btn link-quiet" disabled={test === "busy"} onClick={() => void runTest(eff.provider, eff.modelId)} data-testid="role-default-test">
 						Test

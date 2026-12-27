@@ -4,10 +4,10 @@
  * Admin changes are audited by applet name and version. A secret's value goes in and is named nowhere.
  */
 import { APPLET_FRAME_TYPES, type AppletClientFrame, type AppletServerFrame, type ClientFrame, type Json } from "@jeffi/shared/protocol";
-import { bool, compile, int, map, nul, num, obj, oneOf, opt, str, union, unknown, type Validator } from "@earendil-works/pi-schema";
+import { ModelThinkingLevelSchema } from "@earendil-works/pi-ai/providers/model-schema";
+import { bool, compile, int, map, nul, num, obj, opt, str, union, unknown, type Validator } from "@earendil-works/pi-schema";
 import { seesWholeHome } from "../auth/household.ts";
 import type { Actor } from "../auth/store.ts";
-import { THINKING } from "../models/view.ts";
 import { type AppletService, NO_APPLET } from "./service.ts";
 import type { Viewer } from "./views.ts";
 
@@ -38,7 +38,7 @@ const SHAPES: Record<AppletClientFrame["type"], Validator<unknown>> = {
 	applet_undelete: applet,
 	applet_purge: applet,
 	applet_clear_store: applet,
-	applet_model: frame({ id, model: opt(union([obj({ provider: str(), modelId: str() }), nul()])), thinking: opt(union([oneOf(THINKING), nul()])) }),
+	applet_model: frame({ id, model: opt(union([obj({ provider: str(), modelId: str() }), nul()])), thinking: opt(union([ModelThinkingLevelSchema, nul()])) }),
 	applet_limit: frame({ id, dailyAiTokens: int() }),
 	applet_input: frame({ id, key: str(), value: union([num(), str({ maxLength: 10_000 })]) }),
 	applet_runs: frame({ id, before: opt(id), limit: opt(int({ minimum: 1, maximum: MAX_PAGE })) }),

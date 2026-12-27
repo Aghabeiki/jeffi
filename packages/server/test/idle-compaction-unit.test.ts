@@ -7,7 +7,7 @@ import type { GeneralValues } from "@jeffi/shared/protocol";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { fauxAssistantMessage, fauxProvider, fauxText } from "@earendil-works/pi-ai/providers/faux";
-import { type Conversation, type ConversationId, createRegistry, Harness, LiveDoc } from "@earendil-works/pi-durable";
+import { type Conversation, type ConversationId, createRegistry, DEFAULT_COMPACTION_POLICY, Harness, LiveDoc } from "@earendil-works/pi-durable";
 import { MemoryStorage } from "@earendil-works/pi-durable/storage/memory";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GENERAL_DEFAULTS } from "../src/config/general.ts";
@@ -17,8 +17,9 @@ import { IdleCompaction, type IdleCompactionRuntime } from "../src/harness/idle-
 const ctx = BACKGROUND_CONTEXT;
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 11, 1, 9, 0, 0);
-const WINDOW = 1_000;
-/** About 500 tokens: half the window. */
+/** Leaves a room of 1,000 tokens beside what is kept free for the answer. */
+const WINDOW = DEFAULT_COMPACTION_POLICY.reserveTokens + 1_000;
+/** About 500 tokens: half the room. */
 const BIG = "lamp ".repeat(400);
 
 let harness: Harness;
@@ -41,8 +42,8 @@ function install(): void {
 	stop = idle.start(runtime, Date.now, 60 * 60_000);
 }
 
-async function chat(meta: ConversationMeta = CHAT, modelId = "faux-1"): Promise<Conversation> {
-	return harness.createConversation({ ownership: { kind: "ownerless" }, agent: { model: { provider: "faux", modelId } }, init: async (tx, id) => writeMeta(await tx.doc(ConversationMetaDoc, id), meta) }, ctx);
+async function chat(meta: ConversationMeta = CHAT, modelId = "faux-1", instructions?: string): Promise<Conversation> {
+	return harness.createConversation({ ownership: { kind: "ownerless" }, agent: { model: { provider: "faux", modelId }, ...(instructions === undefined ? {} : { instructions }) }, init: async (tx, id) => writeMeta(await tx.doc(ConversationMetaDoc, id), meta) }, ctx);
 }
 
 async function turn(conversation: Conversation, text = BIG): Promise<void> {
@@ -73,7 +74,7 @@ async function check(minutes: number): Promise<number> {
 beforeEach(async () => {
 	vi.useFakeTimers({ toFake: ["Date"] });
 	at(0);
-	faux = fauxProvider({ models: [{ id: "faux-1", contextWindow: WINDOW }] });
+	faux = fauxProvider({ models: [{ id: "faux-1", contextWindow: WINDOW }, { id: "faux-32k", contextWindow: 32_000 }] });
 	const models = createModels();
 	models.setProvider(faux.provider);
 	registry = createRegistry();
@@ -126,6 +127,22 @@ describe("thresholds", () => {
 		await c.configure({ model: { provider: "faux", modelId: "gone" } }, ctx);
 		expect(await check(70)).toBe(0);
 		expect((await harness.snapshot(LiveDoc, c.id, ctx))?.compactions).toBeUndefined();
+	});
+});
+
+describe("beside a large prompt", () => {
+	/** 12,500 tokens of prompt as the model counts them (pi-ai's estimate says more), on a window of 32,000. */
+	const PROMPT = "rule ".repeat(10_000);
+
+	it("leaves a chat with one short turn alone, though the whole request is past the share, until it fills its room", async () => {
+		const c = await chat(CHAT, "faux-32k", PROMPT);
+		await turn(c, "lamp ".repeat(400));
+		expect(await check(70)).toBe(0);
+		await turn(c, "lamp ".repeat(3_000));
+		await turn(c, "lamp ".repeat(3_000));
+		summary();
+		expect(await check(135)).toBe(1);
+		expect(await summaries(c)).toBe(1);
 	});
 });
 

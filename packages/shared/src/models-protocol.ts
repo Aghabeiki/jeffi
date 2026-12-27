@@ -11,7 +11,12 @@
  *   back: a `KeyStatus` says whether one is set, its last four characters, and where it comes from.
  */
 
-export type ThinkingLevelName = "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
+import type { ModelThinkingLevel } from "@earendil-works/pi-ai/providers/model-schema";
+
+export type { ModelThinkingLevel };
+
+/** The smallest context window a chat works on: the prompt and tools alone fill much of a smaller one. */
+export const MIN_CHAT_WINDOW = 32_000;
 
 export interface KeyStatus {
 	set: boolean;
@@ -35,15 +40,33 @@ export interface EndpointModelPins {
 	maxTokens?: number;
 	reasoning?: boolean;
 	image?: boolean;
+	/** The owner's own list of thinking levels, in the server's words; "none": thinking can be switched off. */
+	efforts?: string[];
 	/** USD per million tokens; unset means unpriced (shown as such, not $0). */
 	costInput?: number;
 	costOutput?: number;
 }
 
+/** How a server says a model thinks. */
+export interface EndpointThinking {
+	/** The server's words for its levels; "none": thinking can be switched off. */
+	efforts: string[];
+	/** llama.cpp takes the level in the chat template's arguments; unset: the API's own field. */
+	format?: "chat-template" | "qwen-chat-template";
+}
+
+export interface EndpointReported {
+	contextWindow?: number;
+	maxTokens?: number;
+	reasoning?: boolean;
+	image?: boolean;
+	thinking?: EndpointThinking;
+}
+
 export interface EndpointModelInfo {
 	id: string;
-	/** What the endpoint's /models reported (empty for typed ids). */
-	reported: { contextWindow?: number; maxTokens?: number; reasoning?: boolean; image?: boolean };
+	/** What the endpoint reported (empty for typed ids). */
+	reported: EndpointReported;
 	/** The owner's pins; each unset field falls back to the reported value, then the default. */
 	pins: EndpointModelPins;
 	/** Typed by the owner, not listed by the endpoint. */
@@ -80,7 +103,7 @@ export interface CatalogModel {
 	maxTokens: number;
 	reasoning: boolean;
 	image: boolean;
-	thinkingLevels: ThinkingLevelName[];
+	thinkingLevels: ModelThinkingLevel[];
 	costInput?: number;
 	costOutput?: number;
 }
@@ -88,7 +111,7 @@ export interface CatalogModel {
 export interface ModelChoice {
 	provider: string;
 	modelId: string;
-	thinking?: ThinkingLevelName;
+	thinking?: ModelThinkingLevel;
 }
 
 /** A model by its ids. */
@@ -107,7 +130,8 @@ export interface DefaultModelInfo {
 export type ChatModelOption = Pick<CatalogModel, "provider" | "providerLabel" | "id" | "name" | "contextWindow" | "reasoning" | "thinkingLevels" | "image">;
 
 export interface ChatModels {
-	default: ModelPick & { name: string; ready: boolean; image: boolean };
+	/** `thinking`: the level chosen for the default model, which chats without their own follow. */
+	default: ModelPick & { name: string; ready: boolean; image: boolean; thinking?: ModelThinkingLevel };
 	catalog: ChatModelOption[];
 }
 

@@ -20,6 +20,7 @@ import {
 	pinDraft,
 	pinsPayload,
 	pinsProblem,
+	reportedEfforts,
 } from "./models-lib.ts";
 import { TestResult, deepLink, useTest } from "./ModelShared.tsx";
 import { Section } from "./owner-ui.tsx";
@@ -430,6 +431,17 @@ function EndpointEditor({
 											<option value="on">Images: accepted</option>
 											<option value="off">Images: text only</option>
 										</select>
+										<input
+											type="text"
+											value={d.efforts}
+											onChange={(e) => setDraft(m.id, { efforts: e.target.value })}
+											placeholder={reportedEfforts(m.reported) ? `Thinking: ${reportedEfforts(m.reported)}` : "Thinking levels"}
+											aria-label={`${m.id} thinking levels`}
+											disabled={pinsBusy}
+											autoComplete="off"
+											autoCapitalize="none"
+											spellCheck={false}
+										/>
 									</span>
 								</div>
 							);
@@ -454,7 +466,9 @@ function EndpointEditor({
 						cost is shown as unpriced, not $0.
 					</p>
 				)}
-				<p>Reasoning support is a capability declaration; “off” may not disable a backend's default thinking. The key is bound to this URL and is not sent elsewhere without your consent.</p>
+				<p>Reasoning support is a capability declaration; “off” may not disable a backend's default thinking.</p>
+				{!setup && models.length > 0 && <p>Thinking levels are the server's words, such as none, low, high. “none” means thinking can be switched off.</p>}
+				<p>The key is bound to this URL and is not sent elsewhere without your consent.</p>
 			</div>
 		</div>
 	);

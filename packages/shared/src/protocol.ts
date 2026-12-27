@@ -38,6 +38,8 @@ export * from "./browser-protocol.ts";
 export * from "./ha-protocol.ts";
 export * from "./approvals-protocol.ts";
 export * from "./address-checks.ts";
+export * from "./run-failure.ts";
+import type { RunFailureInfo } from "./run-failure.ts";
 export * from "./attachments-protocol.ts";
 import type { Attachment } from "./attachments-protocol.ts";
 export * from "./fork-protocol.ts";
@@ -150,7 +152,7 @@ export interface ConversationSummary {
 	/** This chat's own model (absent: it follows the default). */
 	ownModel?: import("./models-protocol.ts").OwnModel;
 	/** This chat's own thinking effort (absent: the default's on the default model, else the model's own). */
-	ownThinking?: import("./models-protocol.ts").ThinkingLevelName;
+	ownThinking?: import("./models-protocol.ts").ModelThinkingLevel;
 	/** Pinned primary timeline (`Main` for admins, `Home` for each member): episodic folding + minimap. */
 	isPrimary?: boolean;
 	/** A voice (Assist) chat: it can't be forked or rewound. */
@@ -342,7 +344,9 @@ export interface Live {
 	approvals: ApprovalRequest[];
 	queue: QueuedInput[];
 	/** Why the last run ended without an answer, until the next run starts. */
-	failure?: { reason: string; detail?: string };
+	failure?: RunFailureInfo;
+	/** A summary of the older part failed while the chat goes on; gone once a summary succeeds. */
+	summaryFailed?: true;
 	/** Retry backoff of the running generation. */
 	retry?: { attempt: number; at: number; error?: string };
 	compacting?: boolean;
@@ -552,7 +556,7 @@ export type ClientFrame =
 			visibility?: ConversationVisibility;
 			/** The chat's own model and thinking effort: absent leaves it, null goes back to the default. */
 			model?: import("./models-protocol.ts").ModelPick | null;
-			thinking?: import("./models-protocol.ts").ThinkingLevelName | null;
+			thinking?: import("./models-protocol.ts").ModelThinkingLevel | null;
 	  }
 	/**
 	 * Owner-only, permanent: delete a chat or run with its sub-agent chats and everything kept for them (transcript, tasks,

@@ -15,7 +15,7 @@
 //   GET /status, POST /unlock {password}, POST /lock, POST /sync, GET /list/object/folders,
 //   GET /list/object/items?folderid=, GET|PUT /object/item/:id, POST /object/item
 //
-// Email + master password login, like bw 2026.11.1's login.command.ts: the password from --passwordfile's first line
+// Email + master password login, like bw 2026.11.2's login.command.ts: the password from --passwordfile's first line
 // (or --passwordenv / the positional argument), checked against `email` + `password`. Then, from the state:
 //   "captcha": true      → fails "Captcha required." ;  "rateLimited": true → "Rate limit exceeded. Try again later."
 //   "twoFactor": [0,1,3] → the account's two-step providers, "codes": {"0": "...", "1": "...", "3": "..."}. --method
@@ -55,7 +55,7 @@ const args = process.argv.slice(2).filter((a) => a !== "--nointeraction");
 const FAKE_LOGIN_SESSION = "FAKE-LOGIN-SESSION-KEY-must-not-be-kept-7f3a";
 
 if (args[0] === "--version") {
-	process.stdout.write("2026.11.1\n");
+	process.stdout.write("2026.11.2\n");
 	process.exit(0);
 }
 if (args[0] === "status") {

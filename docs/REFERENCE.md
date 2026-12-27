@@ -209,6 +209,11 @@ and the pinned `pi-web-access` MCP server under `/opt/pi-web-access` so web tool
 1. **A model.** Open Settings → Models (`/model`) and save a provider key there (kept in `<data>/jeffi.sqlite`,
    mode 0600, never shown again; provider keys are not read from the environment). For a local or self-hosted model add a custom endpoint there (OpenAI-compatible
    or Anthropic-style URL, optional key, test button) and pick it. Choose the **default model** and its thinking effort.
+   The menus offer the levels a model has. For a custom endpoint Jeffi reads them when you connect it: from the
+   `reasoning.supported_efforts` of an OpenRouter-style model list, or from llama.cpp's `/props` (asked at the server
+   root; an unloaded model is not loaded for it and keeps what it said before). Connect again after the server's models
+   change. Where the server says nothing, type them in the endpoint's limits form under *thinking levels* (`none, low,
+   high`; `none` means thinking can be switched off).
    Every chat uses it unless it has its own: click the model name in the status bar (in a household chat only an
    admin can). Sub-agents use the model of the chat that started them, unless their role names one. [Applets](#applets)
    use the default too, unless an admin gives one its own. A change applies to the next request of a
@@ -376,9 +381,16 @@ else gets a markdown answer. Without the env flag the scripted model does not ex
   instructions. A model that cannot see pictures refuses a new one, and is only told that earlier ones were left out.
   Compaction summarizes text only, so afterwards the model no longer knows of a picture in the summarized part; you
   still see it. Files not sent yet are kept in memory for at most an hour, ten per person: the oldest makes room.
-- **Idle compaction.** A chat other than Main and Home whose context is at least 40% full is compacted once its last run
-  ended 65 minutes ago. Settings → General changes both numbers or turns it off. Only chats used since the last start
-  count, and each gets one attempt per use.
+- **Small models.** A chat needs a context window of at least 32,000 tokens. On a smaller one Jeffi says so and does
+  not summarize during a run, so a chat that grows too long fails. Applets can use smaller models.
+- **Idle compaction.** A chat other than Main and Home that is at least 40% full is compacted once its last run
+  ended 65 minutes ago. Full is measured against the room the chat can use: the model's window without the part kept
+  free for the answer and without the prompt and tools. Settings → General changes both numbers or turns it off. Only
+  chats used since the last start count, and each gets one attempt per use.
+- **A run without an answer.** The chat says why in one line. A stop (**Stop**, a reset, the step limit) is not marked
+  as an error; a fault is, with the technical text below it. Where there is something to resume, **Continue** or
+  **Retry** does it, for the person who started the run. If a summary of the older part fails while the chat goes on,
+  one quiet line says so until a summary succeeds.
 - **Delete chats.** *Delete…* in the same menu (and *Delete all archived chats* in the Archived list) removes a chat
   for good after a confirm: its sub-agent chats, transcript, tasks, documents and revisions in `agent.sqlite` (one
   transaction on pi-durable's own connection, only that conversation's rows), the browser files under
@@ -549,7 +561,7 @@ directory (`$XDG_RUNTIME_DIR/jeffi-<uid>/`, else `/dev/shm` or the temp dir). It
       Not `--passwordenv`: an environment variable stays readable in `/proc/<pid>/environ` for the whole time bw waits
       for a code, and is inherited by anything bw starts. The server keeps no copy; after a wrong code you type it again.
     - This one bw command runs **without** `--nointeraction` (every other bw call keeps it): `--code` would put the code
-      in argv, and bw 2026.11.1 has no flag at all for the new-device code. bw gets a pipe as stdin (never a TTY) and
+      in argv, and bw 2026.11.2 has no flag at all for the new-device code. bw gets a pipe as stdin (never a TTY) and
       the server answers only bw's own "Two-step login code:" / "New device verification required" prompts on it. Any
       other prompt (method list, email, SSO, …) stops bw at once, as do a 90 s step timeout and the 5 min limit.
     - bw's stdout is not read (it prints a session key there on success, which is not kept); its stderr is only
@@ -997,8 +1009,8 @@ approve it is the protection.
 
 Turn on *Notifications* in the sidebar to get Web Push on this device (VAPID keys in `<data>/jeffi.sqlite`, mode 0600).
 You are notified when an approval is needed (naming the host and the sub-agent, if any), when the vault must be
-unlocked for a parked call, when a run fails, and when an [applet](#applets) reaches its daily AI limit (a failed
-applet run sends nothing). Pushes per category are coalesced and
+unlocked for a parked call, when a run fails or reaches its step limit, and when an [applet](#applets) reaches its
+daily AI limit (a failed applet run sends nothing). A run that was only stopped sends nothing. Pushes per category are coalesced and
 rate-limited and carry a title and a short redacted summary, never command output or secrets. Optional outbound
 webhook (ntfy or JSON, with an optional bearer token) and a dead-man's switch URL pinged every 60 s (configurable) while
 the store is healthy: both are set in Settings → Notifications, kept in `<data>/jeffi.sqlite` (the token write-only),

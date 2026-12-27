@@ -13,15 +13,19 @@ import type {
 	Json,
 	Live,
 	LiveToolCall,
+	ModelErrorKind,
 	QueuedInput,
+	RunFailureInfo,
 	ToolCall,
 	ToolInfo,
 	ToolResultItem,
 	Usage,
 } from "@jeffi/shared/protocol";
+import { endedInFault } from "@jeffi/shared/protocol";
 import type { AssistantMessage, Message, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
 import type { ConversationView, EntryRecord, InboxState, LiveState, UsageState } from "@earendil-works/pi-durable";
 import { calculateContextTokens, estimateMessageTokens } from "@earendil-works/pi-ai/utils/estimate";
+import { isContextOverflow } from "@earendil-works/pi-ai/utils/overflow";
 import { speakerName } from "../auth/household.ts";
 import { attachmentsOf, backgroundOf, typedContent } from "./attachments.ts";
 import { redactJson } from "../guard/redact.ts";
@@ -385,18 +389,34 @@ function seen(map: Map<string, number>, key: string): number {
 	return at;
 }
 
+function modelErrorKind(live: LiveState, detail: string, provider: string | undefined): ModelErrorKind | undefined {
+	const tooLong = (errorMessage: string) => isContextOverflow({ stopReason: "error", errorMessage, provider } as AssistantMessage);
+	const summary = live.compactionFailure?.error;
+	// The error of a run whose summary failed quotes the summary's; an older summary failure is not in it.
+	if (summary !== undefined && detail.endsWith(summary)) return tooLong(summary) ? "summary_too_long" : "summary";
+	return tooLong(detail) ? "overflow" : undefined;
+}
+
+/** Why the newest run ended without an answer, as it is shown; `provider` is the chat's model's. */
+export function runFailureOf(live: LiveState, provider: string | undefined, guard: Pick<Guard, "redact">): RunFailureInfo | undefined {
+	if (live.runFailure === undefined) return undefined;
+	const { reason, detail } = live.runFailure;
+	const kind = reason === "model_error" && detail ? modelErrorKind(live, detail, provider) : undefined;
+	return { reason, ...(detail ? { detail: guard.redact(detail) } : {}), ...(kind === undefined ? {} : { modelError: kind }) };
+}
+
 export function buildLive(view: ConversationView, extras: LiveExtras): HubLive {
 	const { guard, calls } = extras;
 	const live = (view.docs["pi.live"] ?? {}) as unknown as LiveState;
 	const inbox = view.docs["pi.inbox"] as unknown as InboxState | undefined;
 	const usage = view.docs["pi.usage"] as unknown as UsageState | undefined;
-	const agent = view.docs["pi.agent"] as unknown as { model?: { modelId?: string } } | undefined;
+	const agent = view.docs["pi.agent"] as unknown as { model?: { provider?: string; modelId?: string } } | undefined;
 	const running = live.run !== undefined;
 	const status: Live["status"] = running
 		? extras.approvals.length > 0
 			? "waiting_approval"
 			: "running"
-		: live.runFailure !== undefined && live.runFailure.reason !== "aborted"
+		: live.runFailure !== undefined && endedInFault(live.runFailure.reason)
 			? "failed"
 			: "idle";
 	const result: HubLive = { status, tools: [], approvals: [...extras.approvals], queue: [], usage: sumUsage(usage) };
@@ -468,10 +488,10 @@ export function buildLive(view: ConversationView, extras: LiveExtras): HubLive {
 		result.queue.push(queued);
 	}
 
-	if (!running && live.runFailure !== undefined) {
-		result.failure = { reason: live.runFailure.reason, ...(live.runFailure.detail ? { detail: guard.redact(live.runFailure.detail) } : {}) };
-	}
+	const failure = running ? undefined : runFailureOf(live, agent?.model?.provider, guard);
+	if (failure !== undefined) result.failure = failure;
 	if ((live.compactions?.length ?? 0) > 0) result.compacting = true;
+	else if (live.compactionFailure !== undefined && live.runFailure === undefined) result.summaryFailed = true;
 	if (running) result.startedAt = seen(extras.firstSeen, `run:${live.run!.taskId}`);
 	const runFirst = (live.run?.first ?? live.runFailure?.first) as number | undefined;
 	// The remembered starter belongs to one run: a later run never inherits it.

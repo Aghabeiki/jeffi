@@ -25,13 +25,13 @@ function problem(image: string): string | undefined {
 	}
 }
 
-const missing = problem("alpine:3.21");
+const missing = problem("alpine:3.25");
 const noSocat = problem(SSH_IMAGE);
 for (const why of [missing, noSocat]) if (why !== undefined) console.warn(`\n[gk-shell.test] SKIPPED: ${why}\n`);
 
 /** gk-shell's answer (stderr) and exit code for one SSH_ORIGINAL_COMMAND. */
 function gk(command: string): { said: string; code: number | null } {
-	const run = spawnSync("docker", ["run", "--rm", "--network", "none", "-i", "-v", `${SHELL_DIR}:/gk:ro`, "-e", "SSH_ORIGINAL_COMMAND", "alpine:3.21", "sh", "/gk/gk-shell"], {
+	const run = spawnSync("docker", ["run", "--rm", "--network", "none", "-i", "-v", `${SHELL_DIR}:/gk:ro`, "-e", "SSH_ORIGINAL_COMMAND", "alpine:3.25", "sh", "/gk/gk-shell"], {
 		env: { ...process.env, SSH_ORIGINAL_COMMAND: command },
 		input: "",
 		encoding: "utf8",

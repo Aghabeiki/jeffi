@@ -1,5 +1,5 @@
 /** The server's own durable documents, stored next to the transcript in the pi-durable session. */
-import type { CommandClass, ConversationKind, ConversationVisibility, EpisodeCategory, OwnModel, ThinkingLevelName, UserRole } from "@jeffi/shared/protocol";
+import type { CommandClass, ConversationKind, ConversationVisibility, EpisodeCategory, OwnModel, ModelThinkingLevel, UserRole } from "@jeffi/shared/protocol";
 import { defineDoc } from "@earendil-works/pi-durable";
 import type { Origin } from "../guard/types.ts";
 import { HOST_EXECUTION_TOOLS } from "../guard/policy.ts";
@@ -27,7 +27,7 @@ export type ConversationMeta = {
 	slot?: "primary";
 	/** This chat's own model and effort (src/models/chat-model.ts); absent: it follows Settings → Models. */
 	ownModel?: OwnModel;
-	ownThinking?: ThinkingLevelName;
+	ownThinking?: ModelThinkingLevel;
 };
 
 /** A primary timeline: a private chat stamped `slot: "primary"` (a household chat or an Assist voice chat never is one). */

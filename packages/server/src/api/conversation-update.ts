@@ -2,7 +2,7 @@
  * Rename, archive/restore, change the visibility or the model of a conversation (the `conversation_update` frame): admins and the
  * members who own the chat. Not an owner-only frame, so it lives apart from src/api/settings-api.ts.
  */
-import { type ConversationVisibility, mayChangeChatModel, type ModelPick, type ThinkingLevelName, type UserRole } from "@jeffi/shared/protocol";
+import { type ConversationVisibility, mayChangeChatModel, type ModelPick, type ModelThinkingLevel, type UserRole } from "@jeffi/shared/protocol";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { seesWholeHome } from "../auth/household.ts";
@@ -23,7 +23,7 @@ import { SettingsApiError } from "./settings-api.ts";
  */
 export async function updateConversation(
 	runtime: AgentRuntime,
-	frame: { conversationId: unknown; title?: unknown; archived?: unknown; locked?: unknown; visibility?: unknown; model?: ModelPick | null; thinking?: ThinkingLevelName | null },
+	frame: { conversationId: unknown; title?: unknown; archived?: unknown; locked?: unknown; visibility?: unknown; model?: ModelPick | null; thinking?: ModelThinkingLevel | null },
 	actor: { userId: number; role: UserRole; allowedAreas?: readonly string[] },
 ): Promise<void> {
 	const id = String(frame.conversationId ?? "");
@@ -86,7 +86,7 @@ export async function updateConversation(
 	}
 }
 
-async function pickModel(runtime: AgentRuntime, id: string, meta: ConversationMeta | undefined, pick: { model?: ModelPick | null; thinking?: ThinkingLevelName | null }): Promise<void> {
+async function pickModel(runtime: AgentRuntime, id: string, meta: ConversationMeta | undefined, pick: { model?: ModelPick | null; thinking?: ModelThinkingLevel | null }): Promise<void> {
 	const conversation = await runtime.conversation(id);
 	if (conversation === undefined) throw new SettingsApiError(`unknown conversation ${id}`);
 	try {

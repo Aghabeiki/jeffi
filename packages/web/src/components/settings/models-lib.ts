@@ -2,7 +2,8 @@
  * Pure helpers of Settings → Models (no React): labels, the endpoint editor's form logic (pin drafts, the replace-whole pins payload, when Connect is allowed) and the model picker
  * filter.
  */
-import type { CatalogModel, ChatModelOption, EndpointApi, EndpointInfo, EndpointModelInfo, EndpointModelPins, KeyStatus, ModelPick, ThinkingLevelName } from "@jeffi/shared/protocol";
+import type { CatalogModel, ChatModelOption, EndpointApi, EndpointInfo, EndpointModelInfo, EndpointModelPins, EndpointReported, KeyStatus, ModelPick, ModelThinkingLevel } from "@jeffi/shared/protocol";
+import { MIN_CHAT_WINDOW } from "@jeffi/shared/protocol";
 
 /** Fallbacks the server uses for a custom model with no pin and no reported value (src/models/manager.ts). */
 export const DEFAULT_CONTEXT_WINDOW = 32768;
@@ -13,6 +14,11 @@ export const API_LABELS: Record<EndpointApi, string> = {
 	"openai-responses": "OpenAI responses",
 	"anthropic-messages": "Anthropic messages",
 };
+
+/** What to say of a model whose window is too small to chat on; nothing for one that is large enough, or unknown. */
+export function smallWindowNote(model: { contextWindow: number } | undefined): string | undefined {
+	return model !== undefined && model.contextWindow < MIN_CHAT_WINDOW ? "Too small for chats." : undefined;
+}
 
 /** `…ab12`, the only part of a key the UI ever sees. */
 export function maskedKey(key: KeyStatus): string {
@@ -52,6 +58,8 @@ export interface PinDraft {
 	maxTokens: string;
 	reasoning: "" | "on" | "off";
 	image: "" | "on" | "off";
+	/** The owner's thinking levels, as typed. */
+	efforts: string;
 	costInput: string;
 	costOutput: string;
 }
@@ -64,6 +72,7 @@ export function pinDraft(pins: EndpointModelPins | undefined): PinDraft {
 		maxTokens: pins?.maxTokens === undefined ? "" : String(pins.maxTokens),
 		reasoning: tri(pins?.reasoning),
 		image: tri(pins?.image),
+		efforts: pins?.efforts?.join(", ") ?? "",
 		costInput: pins?.costInput === undefined ? "" : String(pins.costInput),
 		costOutput: pins?.costOutput === undefined ? "" : String(pins.costOutput),
 	};
@@ -82,6 +91,8 @@ export function pinsPayload(drafts: Record<string, PinDraft>): Record<string, En
 		if (d.maxTokens.trim()) pin.maxTokens = Number(d.maxTokens.trim());
 		if (d.reasoning !== "") pin.reasoning = d.reasoning === "on";
 		if (d.image !== "") pin.image = d.image === "on";
+		const efforts = parseIds(d.efforts);
+		if (efforts.length > 0) pin.efforts = efforts;
 		if (d.costInput.trim()) pin.costInput = Number(d.costInput.trim());
 		if (d.costOutput.trim()) pin.costOutput = Number(d.costOutput.trim());
 		if (Object.keys(pin).length > 0) Object.defineProperty(out, id, { value: pin, enumerable: true });
@@ -115,6 +126,14 @@ export function limitSources(m: EndpointModelInfo, d: PinDraft): string {
 	const ctx = d.context.trim() ? "user pin" : m.reported.contextWindow ? `reported ${m.reported.contextWindow}` : `fallback ${DEFAULT_CONTEXT_WINDOW}`;
 	const out = d.maxTokens.trim() ? "user pin" : m.reported.maxTokens ? `reported ${m.reported.maxTokens}` : `fallback ${DEFAULT_MAX_TOKENS}`;
 	return `Context: ${ctx} · Output: ${out}`;
+}
+
+/** The reported levels as the owner would type them to get the same, "" when none were reported. */
+export function reportedEfforts({ thinking }: EndpointReported): string {
+	if (!thinking) return "";
+	// A llama.cpp template with levels can be switched off also when it has no word for that.
+	const efforts = thinking.format === "chat-template" && !thinking.efforts.includes("none") ? ["none", ...thinking.efforts] : thinking.efforts;
+	return efforts.join(", ");
 }
 
 // ------------------------------------------------------------------ connect
@@ -196,7 +215,7 @@ export function modelLabel(catalog: readonly CatalogModel[], provider: string, m
 }
 
 /** What a pick in the picker saves, for a chat and for an applet: Default takes the effort with it, a model keeps it if it can. */
-export function modelChange(model: ChatModelOption | null, thinking: ThinkingLevelName | undefined): { model: ModelPick | null; thinking: ThinkingLevelName | null } {
+export function modelChange(model: ChatModelOption | null, thinking: ModelThinkingLevel | undefined): { model: ModelPick | null; thinking: ModelThinkingLevel | null } {
 	if (model === null) return { model: null, thinking: null };
 	return { model: { provider: model.provider, modelId: model.id }, thinking: thinking && model.thinkingLevels.includes(thinking) ? thinking : null };
 }

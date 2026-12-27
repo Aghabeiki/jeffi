@@ -69,7 +69,7 @@ test("enable → self-hosted server → API-key login → unlock → the agent l
 	await expect(app.locator(".f-vault")).toHaveCount(0);
 	let screen = await openVault(app);
 	await expect(screen.getByTestId("vault-enabled")).toHaveText("Off");
-	await expect(screen.getByTestId("vault-bw-row")).toContainText("Installed (2026.11.1)");
+	await expect(screen.getByTestId("vault-bw-row")).toContainText("Installed (2026.11.2)");
 	await expect(screen.getByTestId("vault-account")).toHaveText("Not logged in");
 	// Email + master password is the default; this test uses the API key.
 	await screen.getByLabel("API key", { exact: true }).check();

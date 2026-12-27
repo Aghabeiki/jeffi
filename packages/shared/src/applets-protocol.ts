@@ -6,7 +6,7 @@
  *
  * `applets_changed` has no content: the client reads again.
  */
-import type { ModelPick, OwnModel, ThinkingLevelName } from "./models-protocol.ts";
+import type { ModelPick, OwnModel, ModelThinkingLevel } from "./models-protocol.ts";
 import type { Json } from "./protocol.ts";
 
 export type AppletWeekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
@@ -158,7 +158,7 @@ export interface AppletDetail extends AppletSummary {
 	versions: AppletVersion[];
 	/** Absent: the default model and effort. */
 	ownModel?: OwnModel;
-	ownThinking?: ThinkingLevelName;
+	ownThinking?: ModelThinkingLevel;
 	dailyAiTokens: number;
 	/** Used of that limit today, in Home Assistant's time zone. */
 	aiTokensToday: number;
@@ -238,7 +238,7 @@ export type AppletClientFrame = { reqId?: string } & (
 	/** Delete what `run` stored; refused while a run goes. */
 	| { type: "applet_clear_store"; id: number }
 	/** Absent leaves it, null goes back to the default. */
-	| { type: "applet_model"; id: number; model?: ModelPick | null; thinking?: ThinkingLevelName | null }
+	| { type: "applet_model"; id: number; model?: ModelPick | null; thinking?: ModelThinkingLevel | null }
 	| { type: "applet_limit"; id: number; dailyAiTokens: number }
 	| { type: "applet_input"; id: number; key: string; value: number | string }
 	/** A page of runs older than the run `before`. */

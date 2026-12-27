@@ -1,6 +1,6 @@
 /** Pieces the three Models sections share: the section frame, the test result, the source badge, the deep link. */
 import { useState } from "react";
-import type { ModelTestResult } from "@jeffi/shared/protocol";
+import type { ModelTestResult, ModelThinkingLevel } from "@jeffi/shared/protocol";
 import { useController } from "../../hooks.ts";
 
 /** `?settings=models` opens the screen on load (`&endpoint=<id|new>` opens an endpoint editor, `&pick=default` its picker). */
@@ -45,4 +45,43 @@ export function useTest() {
 
 export function SourceBadge({ source, label }: { source: string; label: string }) {
 	return <span className={`src-badge src-${source.replace(/\W/g, "")}`}>{label}</span>;
+}
+
+/**
+ * The thinking level of a chat, an applet or the default model. `first` names what applies with none saved; a saved level
+ * the model does not offer stays visible, so it can be cleared.
+ */
+export function ThinkingSelect({
+	levels,
+	value,
+	first,
+	label,
+	className = "",
+	disabled,
+	onChange,
+}: {
+	levels: readonly ModelThinkingLevel[];
+	value: ModelThinkingLevel | undefined;
+	first: string;
+	label: string;
+	className?: string;
+	disabled?: boolean;
+	onChange: (level: ModelThinkingLevel | null) => void;
+}) {
+	const lost = value !== undefined && !levels.includes(value);
+	if (levels.length === 0 && !lost) return null;
+	return (
+		<label className={`role-thinking ${className}`}>
+			<span className="dim">thinking</span>
+			<select value={value ?? ""} aria-label={label} disabled={disabled} onChange={(e) => onChange((e.target.value || null) as ModelThinkingLevel | null)}>
+				<option value="">{first}</option>
+				{levels.map((level) => (
+					<option key={level} value={level}>
+						{level}
+					</option>
+				))}
+				{lost && <option value={value}>{value} (not offered)</option>}
+			</select>
+		</label>
+	);
 }
