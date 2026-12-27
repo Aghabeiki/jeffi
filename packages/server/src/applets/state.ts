@@ -2,13 +2,18 @@
  * The real `store`, `later`, `expose` and `secrets` of one execution, for the version that runs: what it may name is
  * what that version's settings declare. In a person's part, `store` and `later` are that person's own.
  */
+import type { Json } from "@jeffi/shared/protocol";
+import { redactJson } from "../guard/redact.ts";
+import { SecretMask } from "../vault/mask.ts";
 import { durationMs, type AppletSettings } from "./model.ts";
 import type { AppletState } from "./runner.ts";
 import type { AppletSecrets } from "./secrets.ts";
-import type { AppletStateStore } from "./state-store.ts";
+import type { AppletStateStore, StoredEntry } from "./state-store.ts";
 import type { AppletStore } from "./store.ts";
 
 const STORE_MAX_BYTES = 1024 * 1024;
+/** More than this is not copied for a try: each entry is redacted on the server's main thread. */
+const COPY_MAX_ENTRIES = 5000;
 /** Each person's own, so that one cannot fill the store for the others. */
 const PERSON_STORE_MAX_BYTES = 100 * 1024;
 const SENSOR_MAX_BYTES = 256 * 1024;
@@ -17,6 +22,41 @@ const SENSOR_MAX_BYTES = 256 * 1024;
 export function checkSensorSize(value: unknown, attributes?: unknown): void {
 	const bytes = Buffer.byteLength(JSON.stringify(value ?? null)) + Buffer.byteLength(JSON.stringify(attributes ?? {}));
 	if (bytes > SENSOR_MAX_BYTES) throw new Error("the sensor is too large (256 KB with its attributes)");
+}
+
+export interface StoreCopy {
+	entries: StoredEntry[];
+	/** How many of them had something hidden. */
+	hidden: number;
+	/** How many are not there, since a key holds a secret. */
+	leftOut: number;
+}
+
+/**
+ * A store's entries as a try may have them. An entry goes through the rule of a run's record under its key, so that the
+ * key's name counts, and stricter: under a credential name nothing stays, and every applet secret is masked as far as a
+ * known literal is, whether a version declares it or not. Keys are left as they are, so `redact` is asked about each.
+ */
+export function copyStore(entries: readonly StoredEntry[], secrets: { declared: readonly string[]; all: readonly string[] }, redact: (text: string) => string): StoreCopy {
+	if (entries.length > COPY_MAX_ENTRIES) throw new Error("The store has more than 5,000 entries, so it is not copied. Leave real_store out.");
+	const mask = new SecretMask();
+	mask.add(secrets.declared);
+	mask.setKnown(secrets.all);
+	const hide = (data: unknown) => redactJson(mask.applyDeep(data), redact, { whole: true });
+	const keyHolds = (value: unknown): boolean => value !== null && typeof value === "object" && Object.entries(value).some(([key, inner]) => (!Array.isArray(value) && redact(key) !== key) || keyHolds(inner));
+	const copy: StoreCopy = { entries: [], hidden: 0, leftOut: 0 };
+	for (const { key, json, expiresAt } of entries) {
+		const value = JSON.parse(json) as Json;
+		const shown = (hide({ [key]: value }) as Record<string, Json>)[key]!;
+		if (hide(key) !== key || keyHolds(shown)) {
+			copy.leftOut++;
+			continue;
+		}
+		const text = JSON.stringify(shown);
+		if (text !== JSON.stringify(value)) copy.hidden++;
+		copy.entries.push({ key, json: text, ...(expiresAt === undefined ? {} : { expiresAt }) });
+	}
+	return copy;
 }
 
 export interface StateDeps {

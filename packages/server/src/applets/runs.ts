@@ -11,10 +11,16 @@ import { type AppletContent, CheckTimedOut, misfit } from "./model.ts";
 import { shortened } from "./record.ts";
 import { type AppletExecution, type AppletResult, type AppletState, ERROR_MAX, runApplet, type RunnerDeps } from "./runner.ts";
 import { reportProblem } from "../diagnostics/problem.ts";
+import type { RunOutcome } from "./state-store.ts";
 
 const MAX_WAITING = 10;
 const MAX_RUNNING = 4;
 const PERSON_AI = { aiCalls: 2, aiTokens: 5_000 };
+
+/** How a run or a part ended, as it is stored. */
+export function outcomeOf({ ok, steps, calls, callsLeftOut, log, aiCalls, aiTokens, ...rest }: AppletResult): RunOutcome {
+	return { ok, steps, calls, callsLeftOut, log, aiCalls, aiTokens, value: "value" in rest ? rest.value : null, ...("error" in rest ? { error: rest.error } : {}) };
+}
 
 export interface RunRequest {
 	appletId: number;
@@ -73,6 +79,21 @@ export class AppletQueue {
 		this.#pump();
 		this.#changed();
 		return free ? "started" : "waiting";
+	}
+
+	/** Throws while a version switch waits. */
+	refuseSwitching(id: number): void {
+		const next = this.switching.get(id);
+		if (next !== undefined) throw new Error(`v${next.version} starts when the current run ends.`);
+	}
+
+	/** Throws while a switch waits or a run goes or waits: `version` cannot be made the active one then. */
+	refuseBusy(id: number, version: number): void {
+		this.refuseSwitching(id);
+		const running = this.runningVersion(id);
+		if (running !== undefined) throw new Error(`v${running} is running now. Wait for it to finish, then start v${version}.`);
+		const waiting = this.waiting(id);
+		if (waiting > 0) throw new Error(`${waiting === 1 ? "1 run is waiting. Wait for it" : `${waiting} runs are waiting. Wait for them`} to finish, then start v${version}.`);
 	}
 
 	runningVersion(id: number): number | undefined {

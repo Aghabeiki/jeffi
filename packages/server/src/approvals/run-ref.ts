@@ -1,7 +1,7 @@
 /** The run a tool call belongs to: the user message that started it, and who sent it (read from that entry). */
 import type { Context } from "@earendil-works/chord/context";
-import { type EntryId, type HookApi, LiveDoc } from "@earendil-works/pi-durable";
-import type { RunRef } from "../harness/docs.ts";
+import { type EntryId, type HookApi, LiveDoc, type ToolExecutionApi } from "@earendil-works/pi-durable";
+import { ConversationMetaDoc, type RunRef } from "../harness/docs.ts";
 import { CALL_MEMO } from "./call-context.ts";
 
 /** The user-message entry kind (api/mapping.ts USER_ENTRY_KIND; not imported: mapping imports the gate). */
@@ -61,6 +61,15 @@ export async function runOf(api: HookApi, context: Context): Promise<RunRef> {
 	if (known !== undefined) return known;
 	const first = (await api.snapshot(LiveDoc, api.conversationId, context))?.run?.first;
 	return api.memo<RunRef>(CALL_MEMO.run, await runRefFrom(api, first, context), context);
+}
+
+/**
+ * Whether a call comes from an admin's own typed chat, as far as a running tool can see: what one checks again after the
+ * guard. `role`: of the enabled account behind the run's user.
+ */
+export async function inOwnAdminChat(api: Pick<ToolExecutionApi, "snapshot" | "conversationId">, context: Context, run: RunRef | undefined, role: string | undefined): Promise<boolean> {
+	const meta = await api.snapshot(ConversationMetaDoc, api.conversationId, context);
+	return meta?.origin === "interactive" && meta.kind !== "subagent" && meta.visibility !== "household" && run?.satelliteAreaId === undefined && role === "admin";
 }
 
 /** The run's person or room as `GuardInput` expects them. */

@@ -269,6 +269,7 @@ const TOOL_CLASSES: Record<string, { class: string; args?: Record<string, unknow
 	runbook_save: { class: "destructive", asAdmin: true },
 	incident_record: { class: "read" },
 	applet_draft: { class: "read" },
+	applet_edit: { class: "read" },
 	applet_try: { class: "read" },
 	applet_list: { class: "read" },
 	applet_read: { class: "read" },

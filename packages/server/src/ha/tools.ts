@@ -7,16 +7,18 @@
  * counts, refusals and hints stay outside the fence so the model follows them. Every `ha_config` change reserves its
  * undo row before the write (src/ha/undo.ts) and returns a diff and an `undoId` the card turns into a 1-tap Undo.
  */
-import type { ActorView } from "@jeffi/shared/protocol";
+import type { ActorView, Json } from "@jeffi/shared/protocol";
 import type { Context } from "@earendil-works/chord/context";
 import { defineExtension, defineTool, type Extension, type ToolExecutionApi, type ToolRegistration } from "@earendil-works/pi-durable";
 import { arr, bool, map, nullable, num, obj, oneOf, opt, str, union, unknown } from "@earendil-works/pi-schema";
-import { memoizedRun } from "../approvals/run-ref.ts";
+import { inOwnAdminChat, memoizedRun } from "../approvals/run-ref.ts";
+import { notifyService } from "../guard/actor.ts";
 import { redactText } from "../guard/redact.ts";
 import type { HaClient } from "./client.ts";
 import { resolveConfigTarget, runConfig } from "./config-tool.ts";
 import { EDITS_MAX } from "./document.ts";
-import { type ConfigKind, ENTITY_ID, fence, ids, infoOf, makeResult, parseControl, Refusal } from "./tool-support.ts";
+import { checkNotification } from "./notification.ts";
+import { type ConfigKind, type ControlArgs, ENTITY_ID, fence, ids, infoOf, makeResult, notConnected, parseControl, Refusal } from "./tool-support.ts";
 import { mayUseArea, mayUseDomain, mayUseEntity, type Person, personOf, refuseEntity } from "./scope.ts";
 import { type HaUndoStore, isObject } from "./undo.ts";
 import {
@@ -63,10 +65,7 @@ export function createHaTools(options: HaToolsOptions): ToolRegistration[] {
 
 	async function caller(api: ToolExecutionApi, context: Context): Promise<Caller> {
 		const ha = options.ha();
-		if (ha === undefined || !ha.status().connected) {
-			const why = ha?.status().error === undefined ? "" : ` (${ha.status().error})`;
-			throw new Refusal(`Home Assistant is not connected${why}. Ask an admin to check Settings → Home Assistant.`);
-		}
+		if (ha === undefined || !ha.status().connected) throw new Refusal(notConnected(ha));
 		const run = await memoizedRun(api, context);
 		return { ha, userId: run?.userId, ...personOf(run, options.actor) };
 	}
@@ -79,6 +78,19 @@ export function createHaTools(options: HaToolsOptions): ToolRegistration[] {
 				return failure(kind, error);
 			}
 		};
+
+	/** A message to a phone: who may send it is checked again here, and nothing is said about whether it arrived. */
+	async function notifyPhone(who: Caller, args: ControlArgs, api: ToolExecutionApi, context: Context) {
+		if (!(await inOwnAdminChat(api, context, await memoizedRun(api, context), who.actor?.role))) throw new Refusal("only an admin's own chat can send a notification");
+		const { service, data } = await checkNotification(who.ha, args, redact);
+		try {
+			await who.ha.callService("notify", service, data);
+		} catch (error) {
+			if ((error as { remote?: boolean }).remote === true) throw error;
+			return result(`Home Assistant did not confirm the notification for notify.${service}. It may have been sent. Do not send it again.`, infoOf({ kind: "control" }), { isError: true });
+		}
+		return result(`Home Assistant accepted the notification for notify.${service}. Whether it arrived is not known.`, infoOf({ kind: "control" }));
+	}
 
 	const entities = defineTool({
 		name: "ha_entities",
@@ -248,7 +260,7 @@ export function createHaTools(options: HaToolsOptions): ToolRegistration[] {
 
 	const control = defineTool({
 		name: "ha_control",
-		description: "Call a Home Assistant service on named entities or areas, e.g. {domain:'light', service:'turn_on', entity_id:'light.kitchen', data:{brightness_pct:40}} (`service` may also be 'light.turn_on'). Name the exact `entity_id` or `area_id`; the result shows each entity's state before -> after (with brightness, setpoint, position and similar), or says the device has not reported yet: then do not repeat the call. Locks, alarms, garage/door/gate covers ask for confirmation on every call. `data` carries service fields only (no targets).",
+		description: "Call a Home Assistant service on named entities or areas, e.g. {domain:'light', service:'turn_on', entity_id:'light.kitchen', data:{brightness_pct:40}} (`service` may also be 'light.turn_on'). Name the exact `entity_id` or `area_id`; the result shows each entity's state before -> after (with brightness, setpoint, position and similar), or says the device has not reported yet: then do not repeat the call. Locks, alarms, garage/door/gate covers ask for confirmation on every call. `data` carries service fields only (no targets). A phone notification: {service:'notify.mobile_app_<device>', data:{message, title?}} with no entity or area.",
 		parameters: obj({
 			domain: opt(str()),
 			service: str({ description: "turn_on, or light.turn_on" }),
@@ -260,6 +272,7 @@ export function createHaTools(options: HaToolsOptions): ToolRegistration[] {
 		execute: guarded("control", async (args, api, context) => {
 			const who = await caller(api, context);
 			const { ha, actor, voice } = who;
+			if (notifyService(args as unknown as Json) !== undefined) return notifyPhone(who, args, api, context);
 			const { domain, name, entityIds, areaIds } = parseControl(args);
 			for (const id of entityIds) may(who, id);
 			for (const area of areaIds) if (actor !== undefined && !mayUseArea(actor, area)) throw new Refusal(`the area \`${area}\` is not available to this account`);

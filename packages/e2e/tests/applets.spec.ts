@@ -46,7 +46,7 @@ function draft(mark: string, id?: number): string {
 /** `times`: how often the chat has said it of this version, with this save. */
 async function saveDraft(page: Page, version: number, message: string, times = 1): Promise<void> {
 	await send(page, message);
-	await expect(assistant(page, `Saved the draft v${version} of applet 1`)).toHaveCount(times, { timeout: 30_000 });
+	await expect(assistant(page, new RegExp(`Saved the draft v${version} \\(revision \\d+\\) of applet 1`))).toHaveCount(times, { timeout: 30_000 });
 }
 
 const cards = (page: Page) => page.locator(".draft-card");

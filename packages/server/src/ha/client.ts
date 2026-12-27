@@ -191,9 +191,15 @@ export class HaClient {
 		return [...this.#services].flatMap((name) => (name.startsWith("notify.") ? [name.slice("notify.".length)] : []));
 	}
 
-	/** Every `domain.service` Home Assistant listed when it connected. */
+	/** Every `domain.service` Home Assistant listed when they were last read. */
 	serviceNames(): string[] {
 		return [...this.#services];
+	}
+
+	/** Read the services again: a phone's can appear after the connection was made. */
+	async loadServices(): Promise<void> {
+		const services = await this.wsCommand<Record<string, Record<string, unknown>> | null>({ type: "get_services" });
+		this.#services = new Set(Object.entries(services ?? {}).flatMap(([domain, of]) => Object.keys(of ?? {}).map((name) => `${domain}.${name}`)));
 	}
 
 	/** Home Assistant's own configuration (time zone, language, ...); empty until connected. */
@@ -616,13 +622,13 @@ export class HaClient {
 
 	async #loadSnapshot(generation: number, buffer: HaMessage[]): Promise<void> {
 		await this.wsCommand({ type: "subscribe_events", event_type: "state_changed" });
-		const [config, states, areas, devices, entities, services] = await Promise.all([
+		const [config, states, areas, devices, entities] = await Promise.all([
 			this.wsCommand<HaConfigInfo>({ type: "get_config" }),
 			this.wsCommand<HaEntityState[]>({ type: "get_states" }),
 			this.wsCommand<HaArea[]>({ type: "config/area_registry/list" }),
 			this.wsCommand<HaDevice[]>({ type: "config/device_registry/list" }),
 			this.wsCommand<HaEntityReg[]>({ type: "config/entity_registry/list" }),
-			this.wsCommand<Record<string, Record<string, unknown>>>({ type: "get_services" }),
+			this.loadServices(),
 		]);
 		// Best effort: a token without the scope for it still works for everything else.
 		const [urls, http] = await Promise.all([
@@ -637,7 +643,6 @@ export class HaClient {
 		this.#areas = new Map((Array.isArray(areas) ? areas : []).map((a) => [a.area_id, a]));
 		this.#devices = new Map((Array.isArray(devices) ? devices : []).map((d) => [d.id, d]));
 		this.#entities = new Map((Array.isArray(entities) ? entities : []).map((e) => [e.entity_id, e]));
-		this.#services = new Set(Object.entries(services ?? {}).flatMap(([domain, of]) => Object.keys(of ?? {}).map((name) => `${domain}.${name}`)));
 		this.#networkUrls = urls && typeof urls === "object" ? urls : {};
 		this.#serverPort = coreServerPort(http);
 		await Promise.all(Object.keys(REGISTRY_EVENTS).map((event_type) => this.wsCommand({ type: "subscribe_events", event_type })));

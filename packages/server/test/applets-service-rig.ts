@@ -89,7 +89,7 @@ function fakeHa() {
 }
 
 /** `fetch`: the test's own server, instead of calls held until it releases them. */
-export function serviceRig(options: { fetch?: typeof fetch } = {}) {
+export function serviceRig(options: { fetch?: typeof fetch; redact?: (text: string) => string } = {}) {
 	const dir = mkdtempSync(join(tmpdir(), "jeffi-applets-"));
 	cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
 	const clock = { at: Date.parse("2026-12-21T07:00:00Z") };
@@ -120,7 +120,7 @@ export function serviceRig(options: { fetch?: typeof fetch } = {}) {
 			}
 			clock.at = to;
 		};
-		const service = new AppletService({ settings, redact: redactText, now: () => clock.at, timer, ha: home.ha, models, people: () => people, fetch: options.fetch ?? http.fetcher });
+		const service = new AppletService({ settings, redact: options.redact ?? redactText, now: () => clock.at, timer, ha: home.ha, models, people: () => people, fetch: options.fetch ?? http.fetcher });
 		cleanups.push(() => service.close());
 		service.onDailyLimit((applet) => limitReached.push(applet));
 		return { settings, models, service, home, timers, advance };

@@ -300,7 +300,7 @@ describe("the frames", () => {
 
 describe("what the agent reads", () => {
 	const reader = (rig: ReturnType<typeof serviceRig>) => {
-		const tools = createAppletTools({ applets: rig.service, ha: rig.home.ha });
+		const tools = createAppletTools({ applets: rig.service, ha: rig.home.ha, actor: () => undefined });
 		return async (name: string, args: Record<string, unknown> = {}) => {
 			const answer = (await tools.find((t) => t.name === name)!.execute(args, {} as never, {} as never)) as { output: { text: string }[] };
 			return answer.output.map((o) => o.text).join("");

@@ -29,13 +29,13 @@ function refuse(run: number, why: string): never {
 	throw new Error(`Run ${run}: ${why}`);
 }
 
-/** The trigger of one run, checked against what the draft declares; the data is as `ctx.trigger.data` has it. */
+/** The trigger of one run, checked against what the version declares; the data is as `ctx.trigger.data` has it. */
 function checkTrigger(settings: AppletSettings, run: TrialRun, n: number, people: number): void {
 	const { kind = "manual", data } = run.trigger ?? {};
 	const declared = <K extends AppletTrigger["kind"]>(of: K) => settings.triggers.filter((t): t is Extract<AppletTrigger, { kind: K }> => t.kind === of);
 	const need = <K extends AppletTrigger["kind"]>(of: K) => {
 		const found = declared(of);
-		if (found.length === 0) refuse(n, `the draft has no ${of} trigger. It takes: ${["manual", ...new Set(settings.triggers.map((t) => t.kind))].join(", ")}.`);
+		if (found.length === 0) refuse(n, `this version has no ${of} trigger. It takes: ${["manual", ...new Set(settings.triggers.map((t) => t.kind))].join(", ")}.`);
 		return found;
 	};
 	/** The keys of `data`: all of `required`, and none but those and `optional`. */
@@ -44,7 +44,7 @@ function checkTrigger(settings: AppletSettings, run: TrialRun, n: number, people
 		return refuse(n, `the data of a ${kind} trigger is {${[...required, ...optional.map((k) => `${k}?`)].join(", ")}}.`);
 	};
 	const oneOf = (what: string, value: unknown, allowed: string[]) => {
-		if (!allowed.includes(value as string)) refuse(n, `the draft has no ${what} "${String(value)}". It has: ${allowed.join(", ") || "none"}.`);
+		if (!allowed.includes(value as string)) refuse(n, `this version has no ${what} "${String(value)}". It has: ${allowed.join(", ") || "none"}.`);
 	};
 	switch (kind) {
 		case "manual":
@@ -95,9 +95,9 @@ function checkTrigger(settings: AppletSettings, run: TrialRun, n: number, people
 export function checkRuns(version: AppletVersion, params: TrialParams, now: number): (number | undefined)[] {
 	const { settings, forPerson } = version;
 	const people = params.people ?? [];
-	if (people.length > 0 && forPerson === undefined) throw new Error('The draft has no forPerson, so leave "people" out.');
+	if (people.length > 0 && forPerson === undefined) throw new Error('This version has no forPerson, so leave "people" out.');
 	if (!people.every((fields) => fitsFields(settings.personalFields, fields))) {
-		throw new Error(`"people" takes the draft's personal fields only: ${settings.personalFields.map((f) => `${f.key} (${f.type === "text" ? "a text" : 'a list such as ["mon"]'})`).join(", ") || "none"}.`);
+		throw new Error(`"people" takes this version's personal fields only: ${settings.personalFields.map((f) => `${f.key} (${f.type === "text" ? "a text" : 'a list such as ["mon"]'})`).join(", ") || "none"}.`);
 	}
 	let before: number | undefined;
 	return params.runs.map((run, i) => {
@@ -105,7 +105,7 @@ export function checkRuns(version: AppletVersion, params: TrialParams, now: numb
 		checkTrigger(settings, run, n, people.length);
 		for (const [key, value] of Object.entries(run.inputs ?? {})) {
 			const input = settings.inputs.find((declared) => declared.key === key);
-			if (input === undefined) refuse(n, `the draft has no input "${key}". It has: ${settings.inputs.map((d) => d.key).join(", ") || "none"}.`);
+			if (input === undefined) refuse(n, `this version has no input "${key}". It has: ${settings.inputs.map((d) => d.key).join(", ") || "none"}.`);
 			if (!acceptsInput(input, value)) refuse(n, `the input "${key}" does not take this value.`);
 		}
 		for (const entity of Object.keys(run.states ?? {})) {

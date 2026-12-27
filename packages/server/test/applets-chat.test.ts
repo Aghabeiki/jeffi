@@ -22,7 +22,7 @@ import { parseMcpConfig } from "./mcp-config-fixture.ts";
 import type { BrainOverrides } from "../src/agents/brain.ts";
 import { answer, boot, type Faux, fauxModels, removeDir, sessionCookie, TestClient, tempDir, toolCall, waitFor } from "./helpers.ts";
 
-const TOOLS = ["applet_draft", "applet_try", "applet_list", "applet_read", "applet_runs"];
+const TOOLS = ["applet_draft", "applet_edit", "applet_try", "applet_list", "applet_read", "applet_runs"];
 const ADMIN = { userId: 1, admin: true, wholeHome: true };
 
 let app: App | undefined;
@@ -75,7 +75,7 @@ async function ask(a: App, faux: Faux, chat: Conversation, userId: number, calls
 const owned = (a: App, userId: number, role: "admin" | "member", visibility: "private" | "household", source?: string) =>
 	a.runtime.createConversation({ kind: "chat", title: "", ...(source === undefined ? {} : { source }), owner: { userId, role, canAutomations: false, visibility } });
 
-const SEARCH: [string, Record<string, unknown>] = ["tool_search", { query: "applet draft try list read runs" }];
+const SEARCH: [string, Record<string, unknown>] = ["tool_search", { query: "applet draft edit try list read runs", limit: 10 }];
 
 describe("who has the applet tools", () => {
 	it("an admin's private chat and Main do, with the two lines that say so", async () => {

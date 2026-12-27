@@ -116,6 +116,16 @@ export function hashOf({ settings, run, forPerson }: AppletContent): string {
 	return createHash("sha256").update(JSON.stringify([settings, run, forPerson ?? null])).digest("hex");
 }
 
+/** A JSON text with every object's keys in order, so that two of one value are the same text. */
+const ordered = (value: unknown) =>
+	JSON.stringify(value, (_key, v: unknown) => (v !== null && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
+
+/** Whether two say the same: the settings without `change`, and both bodies, whatever the order of keys. */
+export function sameContent(a: AppletContent, b: AppletContent): boolean {
+	const said = ({ settings: { change: _change, ...settings }, run, forPerson }: AppletContent) => ordered([settings, run, forPerson ?? null]);
+	return said(a) === said(b);
+}
+
 export function acceptsInput(input: AppletSettings["inputs"][number], value: unknown): boolean {
 	return input.type === "number" ? Number.isFinite(value) : typeof value === "string" && (input.options === undefined || input.options.includes(value));
 }

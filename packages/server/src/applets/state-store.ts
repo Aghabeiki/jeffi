@@ -20,6 +20,13 @@ const OWN_RESULT = "p.ok = 1 AND r.test = 0 AND NOT (r.trigger_kind = 'follow_up
 
 export type RunOutcome = Pick<AppletRun, "error" | "value" | "steps" | "calls" | "callsLeftOut" | "log" | "aiCalls" | "aiTokens"> & { ok: boolean };
 
+/** One entry of a store: its value as JSON text. */
+export interface StoredEntry {
+	key: string;
+	json: string;
+	expiresAt?: number;
+}
+
 export interface FollowUp {
 	appletId: number;
 	key: string;
@@ -122,6 +129,20 @@ export class AppletStateStore {
 	values(id: number, userId = SHARED): Map<string, string> {
 		const rows = this.#db.prepare("SELECT key, value FROM applet_kv WHERE applet_id = ? AND user_id = ? AND (expires_at IS NULL OR expires_at > ?)").all(id, userId, this.#now()) as { key: string; value: string }[];
 		return new Map(rows.map((row) => [row.key, row.value]));
+	}
+
+	/** Every live entry that `run` keeps, with when it expires. Never people's own. */
+	entries(id: number): StoredEntry[] {
+		const rows = this.#db
+			.prepare("SELECT key, value, expires_at FROM applet_kv WHERE applet_id = ? AND user_id = ? AND (expires_at IS NULL OR expires_at > ?) ORDER BY key")
+			.all(id, SHARED, this.#now()) as { key: string; value: string; expires_at: number | null }[];
+		return rows.map(({ key, value, expires_at }) => ({ key, json: value, ...(expires_at === null ? {} : { expiresAt: expires_at }) }));
+	}
+
+	/** Put these in as they are, where the key is free: unlike `setValue`, it looks at nothing else, so many go fast. */
+	load(id: number, entries: readonly StoredEntry[]): void {
+		const add = this.#db.prepare("INSERT INTO applet_kv (applet_id, user_id, key, value, expires_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(applet_id, user_id, key) DO NOTHING");
+		for (const { key, json, expiresAt } of entries) add.run(id, SHARED, key, json, expiresAt ?? null);
 	}
 
 	/** How many people have live entries of their own, and the bytes of all of those. */

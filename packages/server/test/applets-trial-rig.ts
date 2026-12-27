@@ -1,7 +1,7 @@
-/** A try (`tryDraft`) over a real `AppletService`, with a Home Assistant whose states and services the test sets. */
+/** A try (`tryVersion`) over a real `AppletService`, with a Home Assistant whose states and services the test sets. */
 import { afterEach } from "vitest";
 import type { HaEntityState, HaSnapshot } from "../src/ha/types.ts";
-import { type TrialDeps, type TrialParams, type TrialRun, tryDraft } from "../src/applets/trial.ts";
+import { type TrialDeps, type TrialParams, type TrialRun, tryVersion } from "../src/applets/trial.ts";
 import { writeTrial } from "../src/applets/trial-answer.ts";
 import { content, serviceRig } from "./applets-service-rig.ts";
 
@@ -15,7 +15,7 @@ afterEach(async () => {
 	running.clear();
 });
 
-export function trialRig(options: { fetch?: typeof fetch } = {}) {
+export function trialRig(options: { fetch?: typeof fetch; redact?: (text: string) => string } = {}) {
 	const rig = serviceRig(options);
 	const states: HaEntityState[] = [];
 	const services = new Set<string>();
@@ -29,7 +29,7 @@ export function trialRig(options: { fetch?: typeof fetch } = {}) {
 	const draft = (settings: Record<string, unknown>, run: string, forPerson?: string) => rig.service.draft(content(settings, run, forPerson)).id;
 	const go = (id: number, runs: TrialRun[] = [{}], more: Partial<TrialParams> = {}, signal?: AbortSignal) => {
 		const left = new AbortController();
-		const trial = tryDraft(deps, { id, runs, ...more }, signal === undefined ? left.signal : AbortSignal.any([signal, left.signal]));
+		const trial = tryVersion(deps, { id, runs, ...more }, signal === undefined ? left.signal : AbortSignal.any([signal, left.signal]));
 		running.set(trial, left);
 		return trial;
 	};

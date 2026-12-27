@@ -33,8 +33,9 @@ export const DEFAULT_TOOL_LABELS: Readonly<Record<string, CommandClass>> = {
 	runbook_save: "destructive",
 	incident_record: "read",
 	// Applets (src/applets/tools.ts): a draft changes nothing until an admin approves it in the app; the rest read, and
-	// a try runs the draft with made-up surroundings (src/applets/trial.ts), so nothing leaves Jeffi.
+	// a try runs a version with made-up surroundings (src/applets/trial.ts), so nothing is sent or changed.
 	applet_draft: "read",
+	applet_edit: "read",
 	applet_try: "read",
 	applet_list: "read",
 	applet_read: "read",

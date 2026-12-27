@@ -4,7 +4,7 @@
  * the admin's calls come from an admin is the caller's to check; what a member reads or saves takes the viewer.
  */
 import type { AppletDetail, AppletRunPage, AppletRunView, AppletSecretView, AppletSummary, AppletVersion, MemberApplet, ModelPick, RemovedApplet, ThinkingLevelName } from "@jeffi/shared/protocol";
-import { holdsKey, redactJson } from "../guard/redact.ts";
+import { redactJson } from "../guard/redact.ts";
 import { agentModel, pickOwnModel } from "../models/chat-model.ts";
 import type { SettingsStore } from "../store/settings.ts";
 import { SecretMask } from "../vault/mask.ts";
@@ -12,17 +12,18 @@ import type { AppletModels } from "./ai.ts";
 import type { AppletHa } from "./calls.ts";
 import type { Timer } from "./clock.ts";
 import { acceptsInput, type AppletContent, type AppletSettings, dayIn, fitsFields, hashOf, inputValues, parseContent, slugOf } from "./model.ts";
+import { checkKeys } from "./draft-check.ts";
 import { bringBack, purgeExpired, removedApplets, removedOne } from "./removed.ts";
 import type { AppletExecution, AppletResult, AppletState, RunnerDeps } from "./runner.ts";
-import { AppletQueue, type BegunRun, executeRun, type PartResult, type Requested, type RunRequest } from "./runs.ts";
+import { AppletQueue, type BegunRun, executeRun, outcomeOf, type PartResult, type Requested, type RunRequest } from "./runs.ts";
 import { type HaApplet, haApplets } from "./ha-entities.ts";
 import { AppletSecrets } from "./secrets.ts";
 import { entityClash, freeSlug } from "./slugs.ts";
-import { AppletStateStore, type OrdinaryRun, type RunOutcome } from "./state-store.ts";
-import { appletState } from "./state.ts";
+import { AppletStateStore, type OrdinaryRun } from "./state-store.ts";
+import { appletState, copyStore, type StoreCopy } from "./state.ts";
 import { type Applet, AppletStore } from "./store.ts";
 import { AppletTriggers } from "./triggers.ts";
-import { currentVersion, detailOf, memberViewOf, runViewOf, summaryOf, type ViewDeps, type Viewer } from "./views.ts";
+import { currentVersion, detailOf, editBase, memberViewOf, pickVersion, runViewOf, secretList, summaryOf, type Unchanged, unchanged, type ViewDeps, type Viewer } from "./views.ts";
 
 const VERSIONS_KEPT = 3;
 const INTERRUPTED = "Interrupted by a restart";
@@ -39,6 +40,13 @@ export interface DailyLimit {
 	name: string;
 	stopped: boolean;
 }
+
+type Saved = { id: number; version: number; revision: number; hash: string };
+
+/** What became of what the agent wrote: a new draft, or nothing. */
+export type Proposed = Saved | Unchanged;
+/** `from`: the version the edit was made from; `newer`: see views.ts `editBase`. */
+export type Edited = Proposed & { from: number; newer?: number };
 
 export class DraftChanged extends Error {
 	override name = "DraftChanged";
@@ -146,24 +154,35 @@ export class AppletService {
 	// ---- versions ----
 
 	/** A new applet, or the draft of an existing one (replacing the draft it has). */
-	draft(input: unknown, id?: number): { id: number; version: number; revision: number; hash: string } {
-		const content = parseContent(input);
-		this.#refuseKeys(content);
-		const drafted = this.#settings.transaction(() => {
-			const applet = id === undefined ? this.#create(content.settings.name) : this.#applet(id);
-			this.#refuseTakenEntities(applet, content.settings);
-			const current = this.#applets.versions(applet.id).find((v) => v.approvedAt === undefined);
-			const numbers = { version: current?.version ?? applet.lastVersion + 1, revision: applet.lastRevision + 1, hash: hashOf(content) };
-			this.#applets.putDraft(applet.id, { ...content, ...numbers });
-			return { id: applet.id, ...numbers };
-		});
-		this.#changed();
-		return drafted;
+	draft(input: unknown, id?: number): Saved {
+		return this.#told(this.#save(parseContent(input), id));
 	}
 
-	/** The draft and the daily AI limit, for a try: unlike `read`, this reads no secret. */
-	draftOf(id: number): { draft: AppletVersion | undefined; dailyAiTokens: number } {
-		return { dailyAiTokens: this.#applet(id).dailyAiTokens, draft: this.#applets.versions(id).find((v) => v.approvedAt === undefined) };
+	/** `draft` for the agent: nothing is saved when the draft or the active version says this already. */
+	propose(input: unknown, id?: number): Proposed {
+		return this.#told(this.#propose(input, id));
+	}
+
+	/** `propose` what `change` makes of the version `revision` is of (views.ts `editBase`). */
+	edit(id: number, revision: number, change: (base: AppletVersion) => unknown): Edited {
+		return this.#told(this.#settings.transaction(() => {
+			const { base, newer } = editBase(this.#applet(id), this.#applets.versions(id), revision);
+			return { ...this.#propose(change(base), id), from: base.version, ...(newer === undefined ? {} : { newer }) };
+		}));
+	}
+
+	/** The version a try runs (see `pickVersion`) and the daily AI limit: unlike `read`, this reads no secret. */
+	versionFor(id: number, version?: number): { tried: AppletVersion; activeVersion?: number; dailyAiTokens: number } {
+		const applet = this.#applet(id);
+		const tried = pickVersion(applet, this.#applets.versions(id), version);
+		return { tried, activeVersion: applet.activeVersion, dailyAiTokens: applet.dailyAiTokens };
+	}
+
+	/** The store of `run` for a try, with what a run's record would not hold hidden. */
+	storeCopy(id: number): StoreCopy {
+		this.#applet(id);
+		const secrets = { declared: this.secrets.declaredBy(this.#applets.versions(id)), all: this.secrets.values() };
+		return copyStore(this.#kept.entries(id), secrets, this.#redact);
 	}
 
 	/** Approve the draft as it was read. It changes neither what is active nor whether the applet is on. */
@@ -221,7 +240,7 @@ export class AppletService {
 	start(id: number, version: number): void {
 		this.#settings.transaction(() => {
 			const { settings, forPerson } = this.#startable(id, version);
-			this.#refuseBusy(id, version);
+			this.#queue.refuseBusy(id, version);
 			this.#applets.setActive(id, version);
 			this.#applets.setOn(id, true);
 			this.#kept.keepFollowUps(id, settings.followUps.map((f) => f.key), forPerson !== undefined);
@@ -239,7 +258,7 @@ export class AppletService {
 	 */
 	stopThenStart(id: number, version: number): Promise<void> | undefined {
 		this.#startable(id, version);
-		this.#refuseSwitching(id);
+		this.#queue.refuseSwitching(id);
 		this.#queue.clear(id);
 		if (this.#queue.runningVersion(id) === undefined) {
 			this.start(id, version);
@@ -318,13 +337,13 @@ export class AppletService {
 	/** Throws while nothing can start a run: the applet is off, or a version switch waits. */
 	requireReady(id: number): void {
 		if (!this.#applet(id).on) throw new Error("the applet is stopped");
-		this.#refuseSwitching(id);
+		this.#queue.refuseSwitching(id);
 	}
 
 	/** "Run now": any approved version, on or off. */
 	testRun(id: number, version: number): Requested {
 		this.#approved(id, version);
-		this.#refuseSwitching(id);
+		this.#queue.refuseSwitching(id);
 		return this.#queue.add({ appletId: id, trigger: { kind: "manual" }, testVersion: version });
 	}
 
@@ -380,29 +399,17 @@ export class AppletService {
 
 	/** Record that a run began; `finishRun` ends it. */
 	beginRun(run: { appletId: number; version: number; trigger: { kind: string; data?: unknown }; test: boolean }): number {
-		const mask = new SecretMask();
-		mask.add(this.state(run.appletId, run.version).secrets.values());
-		const data = redactJson(mask.applyDeep(run.trigger.data ?? null), this.#redact);
+		this.#approved(run.appletId, run.version);
+		const data = this.#hider(run.appletId)(run.trigger.data ?? null);
 		return this.#kept.startRun({ ...run, trigger: { kind: run.trigger.kind, data } });
 	}
 
 	/** `parts` are the `forPerson` results. Only what the runner redacted is stored. */
 	finishRun(runId: number, result: AppletResult, parts: readonly PartResult[] = []): void {
-		const outcome = ({ ok, steps, calls, callsLeftOut, log, aiCalls, aiTokens, ...rest }: AppletResult): RunOutcome => ({
-			ok,
-			steps,
-			calls,
-			callsLeftOut,
-			log,
-			aiCalls,
-			aiTokens,
-			value: "value" in rest ? rest.value : null,
-			...("error" in rest ? { error: rest.error } : {}),
-		});
 		const appletId = this.#closed ? undefined : this.#kept.run(runId)?.appletId;
 		if (appletId === undefined) return;
 		this.#counting(appletId, () => {
-			this.#kept.finishRun(runId, outcome(result), parts.map((p) => ({ userId: p.userId, ms: p.ms, ...outcome(p.result) })));
+			this.#kept.finishRun(runId, outcomeOf(result), parts.map((p) => ({ userId: p.userId, ms: p.ms, ...outcomeOf(p.result) })));
 			this.#applets.addAiTokens(appletId, this.#today(), parts.reduce((total, p) => total + p.result.aiTokens, result.aiTokens));
 		});
 		const ended = this.#finishedRun(runId);
@@ -446,26 +453,36 @@ export class AppletService {
 		return run === undefined || this.#applets.get(run.appletId) === undefined ? undefined : runViewOf(this.#views(), run, viewer.userId);
 	}
 
-	/** Every secret name that is set or that an applet declares, for Settings → Applet secrets. Never a value. */
+	/** See views.ts `secretList`. */
 	secretList(): AppletSecretView[] {
-		// Of each applet the version in use and the newer ones: a secret is filled in before its version is started.
-		const using = this.#applets.list().map((applet) => {
-			const versions = this.#applets.versions(applet.id);
-			const { version } = currentVersion(applet, versions);
-			return { applet, versions: versions.filter((v) => v.version >= version).reverse() };
-		});
-		const names = new Set([...this.secrets.names(), ...using.flatMap((u) => u.versions.flatMap((v) => v.settings.secrets))]);
-		return [...names].sort().map((name) => ({
-			name,
-			set: this.secrets.isSet(name),
-			usedBy: using.flatMap(({ applet, versions }) => {
-				const first = versions.find((v) => v.settings.secrets.includes(name));
-				return first === undefined ? [] : [{ id: applet.id, name: first.settings.name, version: first.version, active: first.version === applet.activeVersion }];
-			}),
-		}));
+		return secretList(this.#views());
 	}
 
 	// ---- inside ----
+
+	#propose(input: unknown, id?: number): Proposed {
+		const content = parseContent(input);
+		const same = id === undefined ? undefined : unchanged(this.#applet(id), this.#applets.versions(id), content);
+		return same ?? this.#save(content, id);
+	}
+
+	#save(content: AppletContent, id?: number): Saved {
+		checkKeys(content, this.secrets.values());
+		return this.#settings.transaction(() => {
+			const applet = id === undefined ? this.#create(content.settings.name) : this.#applet(id);
+			this.#refuseTakenEntities(applet, content.settings);
+			const current = this.#applets.versions(applet.id).find((v) => v.approvedAt === undefined);
+			const numbers = { version: current?.version ?? applet.lastVersion + 1, revision: applet.lastRevision + 1, hash: hashOf(content) };
+			this.#applets.putDraft(applet.id, { ...content, ...numbers });
+			return { id: applet.id, ...numbers };
+		});
+	}
+
+	/** Say that the views changed, if something was saved. Outside every transaction. */
+	#told<T extends Proposed>(result: T): T {
+		if (!("same" in result)) this.#changed();
+		return result;
+	}
 
 	/** The result of a run that ended; undefined for a run that still goes, a test run and a person's follow-up. */
 	#finishedRun(runId: number): FinishedRun | undefined {
@@ -473,6 +490,14 @@ export class AppletService {
 		if (run === undefined) return undefined;
 		const { appletId, ...rest } = run;
 		return { applet: this.#applet(appletId).slug, ...rest };
+	}
+
+	/** Hides the secrets that the kept versions declare, and what the daemon's redaction knows. */
+	#hider(id: number) {
+		const mask = new SecretMask();
+		// An older version may have left a secret behind, so every kept version's secrets count.
+		mask.add(this.secrets.declaredBy(this.#applets.versions(id)));
+		return (data: unknown) => redactJson(mask.applyDeep(data), this.#redact);
 	}
 
 	#changed(): void {
@@ -572,19 +597,6 @@ export class AppletService {
 		return found;
 	}
 
-	#refuseSwitching(id: number): void {
-		const next = this.#queue.switching.get(id);
-		if (next !== undefined) throw new Error(`v${next.version} starts when the current run ends.`);
-	}
-
-	#refuseBusy(id: number, version: number): void {
-		this.#refuseSwitching(id);
-		const running = this.#queue.runningVersion(id);
-		if (running !== undefined) throw new Error(`v${running} is running now. Wait for it to finish, then start v${version}.`);
-		const waiting = this.#queue.waiting(id);
-		if (waiting > 0) throw new Error(`${waiting === 1 ? "1 run is waiting. Wait for it" : `${waiting} runs are waiting. Wait for them`} to finish, then start v${version}.`);
-	}
-
 	#applet(id: number): Applet {
 		const applet = this.#applets.get(id);
 		if (applet === undefined) throw new Error(NO_APPLET);
@@ -623,15 +635,6 @@ export class AppletService {
 	#refuseTakenEntities(applet: Applet, settings: AppletSettings): void {
 		const clash = entityClash(this.#applets, applet.id, applet.slug, settings);
 		if (clash !== undefined) throw new Error(clash);
-	}
-
-	#refuseKeys({ settings, run, forPerson }: AppletContent): void {
-		const mask = new SecretMask();
-		// Short values are left out: a PIN such as 1000 is in every draft.
-		mask.setKnown(this.secrets.values());
-		if ([JSON.stringify(settings), run, forPerson ?? ""].some((text) => holdsKey(text) || mask.apply(text) !== text)) {
-			throw new Error("The draft holds what looks like a key or password. Declare a secret in the settings, ask the admin to fill it in under Settings, and read it with secrets.get.");
-		}
 	}
 
 	/** Keep the last 3 approved versions, the active one and the pinned ones. The draft is apart. */

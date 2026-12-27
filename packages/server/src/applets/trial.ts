@@ -1,7 +1,8 @@
 /**
- * A try of the saved draft: the real engine (`executeRun`) with made-up surroundings. Home Assistant states are real
+ * A try of a saved version: the real engine (`executeRun`) with made-up surroundings. Home Assistant states are real
  * ones with the agent's on top; service calls, web requests, AI answers, secrets and people are made up; storage,
- * sensors and follow-ups are kept in a database in memory. Nothing leaves Jeffi and nothing is recorded. It finds
+ * sensors and follow-ups are kept in a database in memory, the storage of `run` begun as a copy of the real one when
+ * that is asked for. Nothing is sent and nothing is recorded. It finds
  * mistakes; it is no proof. trial-answer.ts writes what the agent reads; trial-thread.ts runs both apart from the server.
  */
 import { STATUS_CODES } from "node:http";
@@ -17,9 +18,10 @@ import { executeRun, type PartResult } from "./runs.ts";
 import type { AppletSecrets } from "./secrets.ts";
 import type { AppletService } from "./service.ts";
 import { AppletStateStore } from "./state-store.ts";
-import { appletState, type StateDeps } from "./state.ts";
+import { appletState, type StateDeps, type StoreCopy } from "./state.ts";
 import { AppletStore } from "./store.ts";
 import { answerKey, checkRuns, isObject, SERVICE, wouldNotStart } from "./trial-check.ts";
+import { standingOf } from "./views.ts";
 
 /** All runs together. */
 export const TRY_MS = 30_000;
@@ -46,14 +48,18 @@ export interface TrialRun {
 }
 export interface TrialParams {
 	id: number;
+	/** Without it: the draft, else the active version, else the newest approved one. */
+	version?: number;
+	/** `run`'s store starts as a copy of the real one, with `store` on top. */
+	real_store?: boolean;
 	runs: TrialRun[];
 	store?: Record<string, unknown>;
 	people?: Record<string, unknown>[];
 }
 
 export interface TrialDeps {
-	/** All a try takes of the applets: the draft, and which secrets are set. */
-	applets: Pick<AppletService, "draftOf"> & { secrets: Pick<AppletSecrets, "isSet"> };
+	/** All a try takes of the applets: the version, the copy of its store, and which secrets are set. */
+	applets: Pick<AppletService, "versionFor" | "storeCopy"> & { secrets: Pick<AppletSecrets, "isSet"> };
 	ha: Pick<AppletHa, "subsetOf" | "homeConfig" | "serviceNames">;
 	now?: () => number;
 }
@@ -65,7 +71,7 @@ export interface TriedCall extends Pick<AppletCall, "name" | "ok" | "sent" | "an
 export interface TriedBody {
 	ok: boolean;
 	error?: string;
-	/** Where the draft's own code threw. */
+	/** Where the tried code's own lines threw. */
 	line?: string;
 	/** Instead of a line: the helper call that failed. */
 	failedCall?: string;
@@ -91,6 +97,11 @@ export interface Trial {
 	version: number;
 	revision: number;
 	hash: string;
+	/** What ran: a draft, the active version or another approved one, and whether none was named. */
+	standing: "draft" | "active" | "approved";
+	named: boolean;
+	/** Of a try that began with a copy of the real store. */
+	realStore?: { entries: number; hidden: number; leftOut: number };
 	runs: TriedRun[];
 	/** What Home Assistant does not have, of all that was named. */
 	unknown: { entities: string[]; services: string[] };
@@ -140,7 +151,7 @@ function surroundings(deps: TrialDeps) {
 			const found = wanted.flatMap((entity_id) => {
 				const real = snapshot.states.find((s) => s.entity_id === entity_id);
 				const mine = states.get(entity_id);
-				// Real attributes can hold credentials (a camera's access token), and a draft is not approved code.
+				// Real attributes can hold credentials (a camera's access token), and what is tried need not be approved code.
 				const attributes = () => redactJson(real?.attributes ?? {}) as Record<string, unknown>;
 				if (mine !== undefined) {
 					read.madeUp.add(entity_id);
@@ -154,7 +165,7 @@ function surroundings(deps: TrialDeps) {
 			return { ...snapshot, connected: snapshot.connected || wanted.some((id) => states.has(id)), states: found };
 		},
 		async callService(domain, service, data, target, returnResponse) {
-			// Named outside the fences, and the draft may have put it together from anything.
+			// Named outside the fences, and the code may have put it together from anything.
 			const full = `${domain}.${service}`;
 			const name = SERVICE.test(full) ? full : "(not a service name)";
 			services.add(name);
@@ -190,7 +201,7 @@ function surroundings(deps: TrialDeps) {
 				const answer = take("ai");
 				const problem = answer === undefined ? missing("ai") : answer.error;
 				const text = problem === undefined ? asText(answer!.value) : "";
-				// About four characters to a token, so that the draft's token limit can be reached.
+				// About four characters to a token, so that the applet's token limit can be reached.
 				const usage = { totalTokens: Math.ceil((JSON.stringify(context).length + text.length) / 4) };
 				return { content: [{ type: "text", text }], usage, stopReason: problem === undefined ? "stop" : "error", errorMessage: problem };
 			},
@@ -243,12 +254,12 @@ function triedBody(body: "run" | "forPerson", result: AppletResult, storeChanged
 	};
 }
 
-/** Try the saved draft, in the caller's thread; `signal` is the chat's run. */
-export async function tryDraft(deps: TrialDeps, params: TrialParams, signal?: AbortSignal): Promise<Trial> {
-	const { draft, dailyAiTokens } = deps.applets.draftOf(params.id);
-	if (draft === undefined) throw new Error("This applet has no draft to try. Save one with applet_draft.");
+/** Try a version, in the caller's thread; `signal` is the chat's run. */
+export async function tryVersion(deps: TrialDeps, params: TrialParams, signal?: AbortSignal): Promise<Trial> {
+	const { tried, activeVersion, dailyAiTokens } = deps.applets.versionFor(params.id, params.version);
+	const copy = params.real_store === true ? deps.applets.storeCopy(params.id) : undefined;
 	const realNow = deps.now ?? Date.now;
-	const ats = checkRuns(draft, params, realNow());
+	const ats = checkRuns(tried, params, realNow());
 
 	const ended = new AbortController();
 	const timer = setTimeout(() => ended.abort(new Error(OUT_OF_TIME)), TRY_MS);
@@ -258,7 +269,13 @@ export async function tryDraft(deps: TrialDeps, params: TrialParams, signal?: Ab
 		signal?.addEventListener("abort", stop, { once: true });
 		if (signal?.aborted) stop();
 		db = openScratchDb();
-		return await runList(deps, params, { draft, ats, db, signal: ended.signal, dailyAiTokens });
+		const trial = await runList(deps, params, { version: tried, copy, ats, db, signal: ended.signal, dailyAiTokens });
+		return {
+			...trial,
+			standing: standingOf({ activeVersion }, tried),
+			named: params.version !== undefined,
+			...(copy === undefined ? {} : { realStore: { entries: copy.entries.length, hidden: copy.hidden, leftOut: copy.leftOut } }),
+		};
 	} finally {
 		clearTimeout(timer);
 		signal?.removeEventListener("abort", stop);
@@ -267,18 +284,19 @@ export async function tryDraft(deps: TrialDeps, params: TrialParams, signal?: Ab
 }
 
 interface Begun {
-	draft: AppletVersion;
+	version: AppletVersion;
+	copy: StoreCopy | undefined;
 	ats: (number | undefined)[];
 	db: ReturnType<typeof openScratchDb>;
 	signal: AbortSignal;
 	dailyAiTokens: number;
 }
 
-async function runList(deps: TrialDeps, params: TrialParams, { draft, ats, db, signal, dailyAiTokens }: Begun): Promise<Trial> {
-	const { version, revision, hash, run, forPerson } = draft;
-	// The draft's own limits, never over what a whole try has.
-	const limits = { ...draft.settings.limits, timeoutMs: Math.min(draft.settings.limits.timeoutMs, TRY_MS), memoryMb: Math.min(draft.settings.limits.memoryMb, MEMORY_MAX_MB) };
-	const content = { settings: { ...draft.settings, limits }, run, forPerson };
+async function runList(deps: TrialDeps, params: TrialParams, { version: saved, copy, ats, db, signal, dailyAiTokens }: Begun): Promise<Omit<Trial, "standing" | "named" | "realStore">> {
+	const { version, revision, hash, run, forPerson } = saved;
+	// The version's own limits, never over what a whole try has.
+	const limits = { ...saved.settings.limits, timeoutMs: Math.min(saved.settings.limits.timeoutMs, TRY_MS), memoryMb: Math.min(saved.settings.limits.memoryMb, MEMORY_MAX_MB) };
+	const content = { settings: { ...saved.settings, limits }, run, forPerson };
 	const { settings } = content;
 
 	/** Set by the first run with `at`: from then on the try has its own time, which moves with the real one. */
@@ -304,6 +322,8 @@ async function runList(deps: TrialDeps, params: TrialParams, { draft, ats, db, s
 	const people = (params.people ?? []).map((fields, i) => ({ userId: i + 1, name: PEOPLE_NAMES[i]!, fields: fields as Record<string, Json> }));
 	const nameOf = (userId: number) => PEOPLE_NAMES[userId - 1]!;
 	for (const [key, value] of Object.entries(params.store ?? {})) stateFor(false, "manual").store.set(key, value);
+	// Under those, and not by `store.set`: a copy near the limit, with what is hidden spelled out, must not stop the start.
+	kept.load(id, copy?.entries ?? []);
 
 	const world = surroundings(deps);
 	const made: RunnerDeps = { ha: world.ha, models: world.models, redact: redactText, fetch: world.fetch, now, signal, timedOut: TIMED_OUT };

@@ -102,7 +102,7 @@ export async function installExtensions(deps: ExtensionWiring) {
 	// The Home Assistant tools read the live bridge, undo log and accounts through `live`, set once the runtime exists.
 	const itemKey = loadOrCreateItemKey(settingsStore);
 	registry.install(createHaExtension({ ha: () => ha, undo: () => live.runtime?.haUndo, actor: (userId) => auth.actor(userId), redact: (text) => guard.redact(text), key: itemKey }));
-	registry.install(createAppletExtension({ applets, ha }));
+	registry.install(createAppletExtension({ applets, ha, actor: (userId) => auth.actor(userId) }));
 	registry.install(createShowExtension());
 	registry.install(
 		createRunbookSaveExtension({

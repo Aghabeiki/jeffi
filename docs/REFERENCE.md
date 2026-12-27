@@ -457,6 +457,18 @@ that cannot run (the item changed since it was read, no `seen`, a YAML item, not
 read from Home Assistant) is refused without asking. An account that
 may not make the change gets no list and no such reason; the tool refuses it when the call runs.
 
+### Notifications to phones
+
+Jeffi can send a notification to a phone with the Home Assistant app, for a test or a note you ask for:
+`ha_control` with `notify.mobile_app_<device>`, a `message` of up to 1,000 characters and a `title` of up to 100.
+It is asked about every time, whatever the policy allows, with no standing approval, because a sent message cannot be
+called back; a policy that denies destructive calls denies it. Only an active admin's own typed chat may: not
+unattended runs, sub-agents, household chats, voice, members or limited accounts. The card shows the phone, the title
+and the whole message, and reads "Always asks". The app reads more than text in a notification, so no other data and no entity or area is
+possible, and a message of one word with `_` in it, or `TTS`, is refused: the phone could take it as a command. So is
+a text that reads as a secret, and every other `notify` service except `notify.send_message` on a notify entity. Jeffi
+knows only that Home Assistant accepted the message, not that it arrived.
+
 ### Changing Home Assistant configuration
 
 A change never overwrites what the model was not shown.
@@ -744,8 +756,8 @@ web app or API, AI text, memory between runs, or a part for each person. Example
 
 **From request to running.**
 
-1. Ask in chat. The agent saves a **draft**, shown as a card in the chat. It cannot approve, start, stop or delete. It
-   can try the draft with made-up answers (below).
+1. Ask in chat. The agent saves a **draft**, shown as a card in the chat; to change a version it can rewrite it or
+   edit parts of it. It cannot approve, start, stop or delete. It can try a version with made-up answers (below).
 2. **Review** shows the settings and all the code; for an update, also what changed. **Approve** or **Reject**.
 3. Approving starts nothing. **Start** it on its page (sidebar → *Applets*).
 
@@ -757,13 +769,18 @@ while the applet is off. It is not a dry run: it makes real calls and writes the
 triggers, drops waiting runs and cancels follow-ups; a run that is going finishes, and the Home Assistant device stays.
 **Delete** takes the applet off the list at once, with its follow-ups and its Home Assistant entities.
 
-**Trying a draft.** Before an admin approves it, the agent can run the saved draft with made-up surroundings, to find
-mistakes. Nothing leaves Jeffi and nothing is recorded: no service call, web request, AI model, secret or person, and no
-change to what the applet keeps. Entity states are read from Home Assistant as the try begins, with made-up ones on top;
-access tokens in their attributes are hidden. No approval is asked. A try does not show that the applet works: real
-answers, logins and devices can differ. A try runs apart from the rest of Jeffi. All runs of one try have 30 s together,
-the draft at most 128 MB, and one try runs at a time. A try that runs out of time or memory, or breaks off, says so and
-gives no result.
+**Trying a version.** The agent can run a saved version with made-up surroundings, to find mistakes: the draft, else
+the active version, else the newest approved one, or one it names. No service call, web request, AI model, secret or
+person is used, nothing is recorded and nothing the applet keeps changes. What a try shows goes into the chat, like any
+tool's answer, and so to your model provider. Entity states are read from Home Assistant as the try begins, with made-up
+ones on top; access tokens in their attributes are hidden. No approval is asked. A try does not show that the applet
+works: real answers, logins and devices can differ. A try runs apart from the rest of Jeffi. All runs of one try have
+30 s together, the applet at most 128 MB, and one try runs at a time. A try that runs out of time or memory, or breaks
+off, says so and gives no result.
+
+The agent can also start a try from a **copy of the applet's stored data**, in an admin's own chat only, not in an
+unattended run or a sub-agent. Secrets that Jeffi knows or recognizes are hidden before the applet's code gets the copy.
+What people stored for themselves is not copied, and a store of more than 5,000 entries is not copied at all.
 
 **Recently removed.** A deleted applet, and one you reject before it was ever approved, stays for 30 days with its
 versions, runs, store and what people stored in it. Admins find it under *Recently removed* on the Applets page, with

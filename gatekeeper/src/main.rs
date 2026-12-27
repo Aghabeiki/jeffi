@@ -430,9 +430,15 @@ fn list_own(cfg: &Config) -> Result<Vec<Own>, &'static str> {
     Ok(own_containers(cfg, &v))
 }
 
+/// Remove a container. When this answers `Ok`, Docker no longer lists it and its name is free.
 fn remove(cfg: &Config, id: &str) -> Result<(), &'static str> {
-    match docker(cfg, "DELETE", &format!("/containers/{id}?force=1"), None) {
-        Ok(r) if matches!(r.status, 204 | 404 | 409) => Ok(()), // 409: removal already in progress
+    let mut gone = docker(cfg, "DELETE", &format!("/containers/{id}?force=1"), None);
+    if matches!(&gone, Ok(r) if r.status == 409) {
+        // It ended by itself and Docker is removing it already: wait until that is done.
+        gone = docker(cfg, "POST", &format!("/containers/{id}/wait?condition=removed"), None);
+    }
+    match gone {
+        Ok(r) if matches!(r.status, 200 | 204 | 404) => Ok(()),
         Ok(_) => Err("docker refused"),
         Err(_) => Err("docker unavailable"),
     }

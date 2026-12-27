@@ -29,6 +29,7 @@ export const UNIT_TESTS = [
 	"test/address-checks-unit.test.ts",
 	"test/release-version-unit.test.ts",
 	"test/ha-approval-line.test.ts",
+	"test/ha-notify-unit.test.ts",
 	"test/browser-passkey.test.ts",
 	"test/browser-owner-fill.test.ts",
 	"test/vault-login-uri.test.ts",

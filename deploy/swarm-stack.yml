@@ -27,7 +27,7 @@ x-node: &node
 
 services:
   jeffi:
-    image: ghcr.io/aghabeiki/jeffi:2.4.0
+    image: ghcr.io/aghabeiki/jeffi:2.5.0
     ports:
       - target: 7420
         published: 7420
@@ -56,7 +56,7 @@ services:
         max-file: "3"
 
   gatekeeper:
-    image: ghcr.io/aghabeiki/jeffi/gatekeeper:2.4.0
+    image: ghcr.io/aghabeiki/jeffi/gatekeeper:2.5.0
     user: "0:1000"            # root for docker.sock only; gid 1000 = the server's, so the control socket needs no capability
     read_only: true
     cap_drop: [ALL]
@@ -66,7 +66,7 @@ services:
     # Only what differs from the gatekeeper's defaults (uid 1000, browsers as 1000:1000, volume jeffi-browser-sessions,
     # 2 sessions of at most 7200 s, 1g, 1.5 CPUs, Chromium sandbox on: gatekeeper/src/main.rs, Config::load).
     environment:
-      GK_IMAGE: ghcr.io/aghabeiki/jeffi/browser:2.4.0
+      GK_IMAGE: ghcr.io/aghabeiki/jeffi/browser:2.5.0
     volumes:
       - type: bind
         source: /var/run/docker.sock
@@ -88,7 +88,7 @@ services:
 
   # Pulls the browser image onto the node on each deploy, then exits.
   browser-image:
-    image: ghcr.io/aghabeiki/jeffi/browser:2.4.0
+    image: ghcr.io/aghabeiki/jeffi/browser:2.5.0
     entrypoint: ["true"]
     networks: [isolated]
     deploy:

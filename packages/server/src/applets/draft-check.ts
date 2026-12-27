@@ -1,9 +1,12 @@
 /**
- * Mistakes that compile and then go wrong silently, refused when the agent saves a draft: text copied from a redacted
- * answer, a helper's promise taken as its value, a personal field nobody declared. A small check on the text, not a
- * parser: whatever it cannot read for sure passes. Stored versions never go through it.
+ * What is made of a draft before it is saved: the parts `applet_edit` changes, and what is refused. A key or password in
+ * it, and mistakes that compile and then go wrong silently: text copied from a redacted answer, a helper's promise taken
+ * as its value, a personal field nobody declared. That last check is a small one on the text, not a parser: whatever it
+ * cannot read for sure passes, and stored versions never go through it.
  */
-import { REDACTED } from "../guard/redact.ts";
+import { holdsKey, REDACTED } from "../guard/redact.ts";
+import { MASK, SecretMask } from "../vault/mask.ts";
+import type { AppletContent } from "./model.ts";
 
 /** The helpers whose promise is of no use as a value. */
 const VALUE_HELPERS: ReadonlySet<string> = new Set(["store.get", "store.has", "secrets.get", "tools.http", "tools.ha.read", "tools.ha.call", "tools.time.local", "ai.text", "ai.json", "ai.choose", "later.cancel"]);
@@ -241,4 +244,72 @@ export function checkDraft({ settings, run, forPerson }: { settings: unknown; ru
 		const mistake = unawaited(label, body, tokens) ?? (label === "forPerson" ? undeclared(body, tokens, fields) : undefined);
 		if (mistake !== undefined) throw new Error(mistake);
 	}
+}
+
+/** Refuses a draft that holds a key or password, or the value of one of these applet secrets. */
+export function checkKeys({ settings, run, forPerson }: AppletContent, secrets: readonly string[]): void {
+	const mask = new SecretMask();
+	// Short values are left out: a PIN such as 1000 is in every draft.
+	mask.setKnown(secrets);
+	if ([JSON.stringify(settings), run, forPerson ?? ""].some((text) => holdsKey(text) || mask.apply(text) !== text)) {
+		throw new Error("The draft holds what looks like a key or password. Declare a secret in the settings, ask the admin to fill it in under Settings, and read it with secrets.get.");
+	}
+}
+
+export interface BodyEdit {
+	body: "run" | "forPerson";
+	oldText: string;
+	newText: string;
+}
+
+export interface Change {
+	/** What the new version changes, in one line. */
+	change: string;
+	/** Whole top-level settings that take the place of the base's; `limits` is merged. */
+	settings?: Record<string, unknown>;
+	edits?: readonly BodyEdit[];
+}
+
+const hidden = (text: string) => text.includes(MASK) || text.includes(REDACTED);
+
+/** `text` with the edits of one body made. Each is looked for in `text` as it is, not in what another edit wrote. */
+function edited(body: BodyEdit["body"], text: string, edits: readonly BodyEdit[]): string {
+	const found = edits.flatMap((edit, i) => {
+		if (edit.body !== body) return [];
+		const refuse = (why: string): never => {
+			throw new Error(`edit ${i + 1}: ${why}`);
+		};
+		if (hidden(edit.oldText)) refuse(`oldText holds ${MASK} or ${REDACTED}, which is how hidden text looks and is not in the code. Choose a part without it.`);
+		if (hidden(edit.newText)) refuse(`newText holds ${MASK} or ${REDACTED}, which is how hidden text looks and not code.`);
+		let times = 0;
+		for (let at = text.indexOf(edit.oldText); at >= 0; at = text.indexOf(edit.oldText, at + 1)) times++;
+		if (times === 0) refuse(`oldText is not found in ${body}. Read the version again and copy it exactly.`);
+		if (times > 1) refuse(`oldText stands ${times} times in ${body}. Give more of the text around it.`);
+		const start = text.indexOf(edit.oldText);
+		return [{ number: i + 1, start, end: start + edit.oldText.length, newText: edit.newText }];
+	});
+	found.sort((a, b) => a.start - b.start);
+	let out = "";
+	let done = 0;
+	for (const [i, { number, start, end, newText }] of found.entries()) {
+		if (start < done) throw new Error(`edits ${found[i - 1]!.number} and ${number} overlap. Make them one edit.`);
+		out += text.slice(done, start) + newText;
+		done = end;
+	}
+	return out + text.slice(done);
+}
+
+/** The draft that `base` becomes with this change. It is checked like any draft afterwards. */
+export function editedContent(base: AppletContent, { change, settings, edits = [] }: Change): { settings: Record<string, unknown>; run: string; forPerson?: string } {
+	if (settings === undefined && edits.length === 0) throw new Error("Give settings, edits or both.");
+	if (settings !== undefined && "change" in settings) throw new Error('"change" is its own parameter: leave it out of settings.');
+	const without = base.forPerson === undefined ? edits.findIndex((edit) => edit.body === "forPerson") : -1;
+	if (without >= 0) throw new Error(`edit ${without + 1}: this version has no forPerson. An edit cannot add one: use applet_draft.`);
+	const { limits } = settings ?? {};
+	const merged = limits !== null && typeof limits === "object" && !Array.isArray(limits) ? { limits: { ...base.settings.limits, ...limits } } : {};
+	return {
+		settings: { ...base.settings, ...settings, ...merged, change },
+		run: edited("run", base.run, edits),
+		...(base.forPerson === undefined ? {} : { forPerson: edited("forPerson", base.forPerson, edits) }),
+	};
 }

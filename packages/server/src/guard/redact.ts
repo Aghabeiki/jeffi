@@ -629,19 +629,20 @@ export function reachesPastLines(value: unknown): boolean {
 /**
  * Redact a JSON value: credential-named keys lose their whole value (and so does a patch operation's value for a
  * credential path), a list under such a name loses its strings and numbers (in lists inside it too, while an object's own
- * names decide), every string goes through `redact` (default
- * `redactText`; callers add the vault's mask), `undefined` members are dropped (stored documents hold strict JSON), and
- * anything deeper than 64 levels is replaced.
+ * names decide; with `whole` they do not: all texts and numbers under such a name go), every string goes through `redact`
+ * (default `redactText`; callers add the vault's mask), `undefined` members are dropped (stored documents hold strict
+ * JSON), and anything deeper than 64 levels is replaced. `depth`, `listOf` and `hidden` are the walk's own.
  */
-export function redactJson(value: unknown, redact: (text: string) => string = redactText, depth = 0, listOf?: string): Json {
+export function redactJson(value: unknown, redact: (text: string) => string = redactText, at: { whole?: boolean; depth?: number; listOf?: string | undefined; hidden?: boolean } = {}): Json {
+  const { whole, depth = 0, listOf, hidden } = at;
   if (depth > 64) return REDACTED;
-  if (listOf !== undefined && (typeof value === "string" || typeof value === "number") && hidesValue(listOf, value)) return REDACTED;
+  if ((typeof value === "string" || typeof value === "number") && (hidden || (listOf !== undefined && hidesValue(listOf, value)))) return REDACTED;
   if (typeof value === "string") return redact(value);
-  if (Array.isArray(value)) return value.map((v) => redactJson(v, redact, depth + 1, listOf));
+  if (Array.isArray(value)) return value.map((v) => redactJson(v, redact, { ...at, depth: depth + 1 }));
   if (value !== null && typeof value === "object") {
     // Not assigned one by one: a key called `__proto__` would set the object's prototype.
     return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined).map(([k, v]) =>
-      [k, (hidesValue(k, v) && v !== null && typeof v !== "object" && typeof v !== "boolean") || isSecretPatchValue(value, k) ? REDACTED : redactJson(v, redact, depth + 1, Array.isArray(v) ? k : undefined)]));
+      [k, (hidesValue(k, v) && v !== null && typeof v !== "object" && typeof v !== "boolean") || isSecretPatchValue(value, k) ? REDACTED : redactJson(v, redact, { whole, depth: depth + 1, listOf: Array.isArray(v) ? k : undefined, hidden: hidden || (whole && v !== null && typeof v === "object" && isCredentialName(k)) })]));
   }
   return typeof value === "number" || typeof value === "boolean" || value === null ? value : null;
 }

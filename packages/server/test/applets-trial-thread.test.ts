@@ -2,10 +2,11 @@
  * The thread of a try (trial-thread.ts): it gives one text or one refusal, a thread that does not end by itself is
  * ended, and the server's main thread goes on while a draft does its worst.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { hashOf, parseContent } from "../src/applets/model.ts";
 import { type ThreadDeps, type ThreadOptions, tryInThread } from "../src/applets/trial-thread.ts";
 import type { TrialParams } from "../src/applets/trial.ts";
+import { AppletStateStore } from "../src/applets/state-store.ts";
 import { createAppletTools } from "../src/applets/tools.ts";
 import { content, serviceRig } from "./applets-service-rig.ts";
 
@@ -17,7 +18,11 @@ function deps(run: string, settings: Record<string, unknown> = {}): ThreadDeps {
 	const parsed = parseContent(content(settings, run));
 	const draft = { ...parsed, version: 1, revision: 1, pinned: false, hash: hashOf(parsed) };
 	return {
-		applets: { draftOf: () => ({ draft, dailyAiTokens: 200_000 }), secrets: { isSet: () => false } },
+		applets: {
+			versionFor: () => ({ tried: draft, dailyAiTokens: 200_000 }),
+			storeCopy: () => ({ entries: [], hidden: 0, leftOut: 0 }),
+			secrets: { isSet: () => false },
+		},
 		ha: { snapshot: () => ({ connected: true, states: STATES }), serviceNames: () => ["light.turn_on"], homeConfig: () => ({ time_zone: "UTC" }) } as unknown as ThreadDeps["ha"],
 	};
 }
@@ -153,14 +158,60 @@ describe("a try in its thread", () => {
 	});
 
 	it("passes on a refusal made before anything runs", async () => {
-		await expect(watched(deps("return 1"), { runs: [{ trigger: { kind: "button" } }] }).text).rejects.toThrow("Run 1: the draft has no button trigger.");
+		await expect(watched(deps("return 1"), { runs: [{ trigger: { kind: "button" } }] }).text).rejects.toThrow("Run 1: this version has no button trigger.");
+	});
+
+	it("tries the version that was named", async () => {
+		const rig = serviceRig();
+		const { id } = rig.approved(content({}, "return 'approved'"));
+		rig.service.draft(content({}, "return 'drafted'"), id);
+		expect(await watched({ applets: rig.service, ha: rig.home.ha }, { id, version: 1 }).text).toContain('"returned":"approved"');
+	});
+
+	it("gives the thread 10 s after its own 30 s to write its answer", async () => {
+		const timers = vi.spyOn(globalThis, "setTimeout");
+		try {
+			await watched(deps("return 1"), {}, left.signal, { entry: program(`${BEGUN} parentPort.postMessage({ text: "done" })`) }).text;
+			// From the thread's start, and again from its beginning.
+			expect(timers.mock.calls.filter((call) => call[1] === 40_000)).toHaveLength(2);
+		} finally {
+			timers.mockRestore();
+		}
 	});
 
 	it("is what applet_try gives", async () => {
 		const rig = serviceRig();
 		const { id, hash } = rig.service.draft(content({}, "return 'done'"));
-		const tool = createAppletTools({ applets: rig.service, ha: rig.home.ha }).find((t) => t.name === "applet_try")!;
+		const tool = createAppletTools({ applets: rig.service, ha: rig.home.ha, actor: () => undefined }).find((t) => t.name === "applet_try")!;
 		const { output } = (await tool.execute({ id, runs: [{}] }, {} as never, {} as never)) as { output: { text: string }[] };
 		expect(output[0]!.text).toContain(`Draft v1, revision 1, hash ${hash}.\nResults: run 1 (manual) ok.`);
+	});
+});
+
+describe("a copy of the real store and the thread", () => {
+	function filled() {
+		const rig = serviceRig();
+		rig.service.secrets.set("api_key", "applet-SECRET-6");
+		const { id } = rig.service.draft(content({ secrets: ["api_key"] }, 'return [await store.get("n"), await store.get("token")]'));
+		const kept = new AppletStateStore(rig.settings.db, () => rig.clock.at);
+		for (const [key, value] of [["n", 7], ["token", "login-TOKEN-1"], ["echo", "applet-SECRET-6"], ["to applet-SECRET-6", 1]] as const) kept.setValue(id, key, JSON.stringify(value), undefined);
+		kept.setValue(id, "mine", '"sam-OWN-7"', undefined, 2);
+		return { id, of: { applets: rig.service, ha: rig.home.ha } };
+	}
+
+	it("hides it before it crosses, so the thread never holds a secret or a person's entry", async () => {
+		const { id, of } = filled();
+		const tells = program('const { workerData } = await import("node:worker_threads"); parentPort.postMessage({ text: JSON.stringify(workerData) })');
+		const crossed = await watched(of, { id, real_store: true }, left.signal, { entry: tells }).text;
+		expect(crossed).toContain('{"key":"n","json":"7"}');
+		expect(crossed).not.toMatch(/login-TOKEN|applet-SECRET|sam-OWN/);
+		expect(await watched(of, { id }, left.signal, { entry: tells }).text).not.toContain('"copy"');
+	});
+
+	it("is what the tried code starts with there", async () => {
+		const { id, of } = filled();
+		const text = await watched(of, { id, real_store: true }).text;
+		expect(text).toContain('"returned":[7,"[REDACTED]"]');
+		expect(text).toContain("with 3 entries. 2 of them had something hidden");
 	});
 });

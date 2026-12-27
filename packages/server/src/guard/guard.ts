@@ -14,7 +14,7 @@ import { argvMatches, looseArgvMatches, patternApplies, policyAction, toolLabel,
 import { redactKeyShapes, redactText } from "./redact.ts";
 import { createAuditWriter } from "./audit.ts";
 import { DEFAULT_HINTS, type AuditRecord, type Guard, type GuardInput, type GuardSettings, type Origin } from "./types.ts";
-import { checkActor, haCallClass, isRoomSwitch, type ActorLookups } from "./actor.ts";
+import { checkActor, haCallClass, isRoomSwitch, NOTIFY_ASK, notifyService, type ActorLookups } from "./actor.ts";
 
 /** Where messages say the owner changes the policy. */
 const POLICY_HOME = "Settings → Policy";
@@ -109,6 +109,7 @@ export function classifyToolCall(tool: string, args: Json, rules: PathRules, opt
 		case "hosts":
 			return one(F("read", "tool.hosts", "`hosts` lists the inventory."));
 	}
+	if (tool === "ha_control" && notifyService(args) !== undefined) return one(F(NOTIFY_ASK.class, NOTIFY_ASK.rule, NOTIFY_ASK.reason, NOTIFY_ASK.hint));
 	const haClass = haCallClass(tool, args, haEntity);
 	if (haClass === "destructive") return one(F("destructive", `tool.${tool}.destructive`, `\`${tool}\` touches a lock, an alarm, a garage, door or gate cover, or deletes configuration.`, DEFAULT_HINTS.destructive || undefined));
 	const label = policy && toolLabel(policy, tool);
